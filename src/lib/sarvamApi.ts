@@ -1,0 +1,993 @@
+import type {
+  Book,
+  Collection,
+  CrossBookSpark,
+  GraphNodeKind,
+  InlineNote,
+  IntelligentQuestion,
+  LanguagePreferences,
+  OntologyRelation,
+  PrismRecallAnswers,
+  ReaderBlock,
+  ReaderType,
+  ReadingGoal,
+  ReadingMode,
+  RecallSession,
+  SarvamStatus,
+  SarvamTelemetryEvent,
+  UserMemory,
+  UserMemoryCategory,
+} from '../types/mempa';
+
+type TelemetryListener = (event: SarvamTelemetryEvent) => void;
+
+const listeners = new Set<TelemetryListener>();
+let sessionApiKey = '';
+let sessionTtsModel = 'bulbul:v4-flash';
+
+export function setSessionSarvamConfig(opts: { apiKey?: string; ttsModel?: string }) {
+  if (typeof opts.apiKey === 'string') sessionApiKey = opts.apiKey.trim();
+  if (typeof opts.ttsModel === 'string' && opts.ttsModel.trim()) {
+    sessionTtsModel = opts.ttsModel.trim();
+  }
+}
+
+export function getSessionSarvamConfig() {
+  return {
+    hasSessionKey: Boolean(sessionApiKey),
+    ttsModel: sessionTtsModel,
+  };
+}
+
+export function subscribeTelemetry(listener: TelemetryListener) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function emitTelemetry(event: Omit<SarvamTelemetryEvent, 'id' | 'timestamp'>) {
+  const full: SarvamTelemetryEvent = {
+    ...event,
+    id: `tel-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    timestamp: new Date().toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }),
+  };
+  listeners.forEach((fn) => fn(full));
+}
+
+async function callGateway<T>(path: string, body?: unknown, method: 'GET' | 'POST' = 'POST'): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (method === 'POST') headers['Content-Type'] = 'application/json';
+  if (sessionApiKey) headers['X-Sarvam-Api-Key'] = sessionApiKey;
+  if (sessionTtsModel) headers['X-Sarvam-Tts-Model'] = sessionTtsModel;
+
+  const cleanPath = path.replace(/^\/?api\/sarvam\//, '').replace(/^\/+/, '');
+  const resp = await fetch(`/api/sarvam/${cleanPath}`, {
+    method,
+    headers,
+    ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
+  });
+  const data = await resp.json();
+  if (!resp.ok) {
+    throw new Error(data?.error || `Sarvam gateway returned HTTP ${resp.status}`);
+  }
+  return data as T;
+}
+
+export async function fetchSarvamStatus(): Promise<SarvamStatus> {
+  return callGateway<SarvamStatus>('status', undefined, 'GET');
+}
+
+export async function scanBookPageWithVision(params: {
+  fileBase64: string;
+  filename: string;
+  mimeType: string;
+  language: string;
+  contentType: 'mixed' | 'printed' | 'handwritten';
+  isSampleDemo?: boolean;
+}) {
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    awaitingKey?: boolean;
+    model: string;
+    endpoint: string;
+    latencyMs: number;
+    title: string;
+    detectedLanguage?: string;
+    pageCount?: number;
+    coverImage?: string;
+    blocks: ReaderBlock[];
+    marginNotes: Array<{ id: string; blockId?: string; text: string; source: 'handwritten-margin' }>;
+    highlights: string[];
+    note?: string;
+  }>('vision', params);
+
+  emitTelemetry({
+    apiName: 'Sarvam Vision (Doc AI)',
+    model: data.model,
+    endpoint: data.endpoint,
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `Parsed ${data.blocks.length} blocks & ${data.marginNotes.length} handwritten margin note(s)`,
+    payloadPreview: { title: data.title, blocks: data.blocks.length, marginNotes: data.marginNotes.length },
+  });
+  return data;
+}
+
+export async function synthesizeBulbulSpeech(params: {
+  text: string;
+  languageCode: string;
+  speaker: string;
+  pace: number;
+  dictId?: string | null;
+}) {
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    awaitingKey?: boolean;
+    model: string;
+    endpoint: string;
+    latencyMs: number;
+    speaker: string;
+    audioBase64: string | null;
+    mimeType?: string;
+    fallbackBrowserSpeech?: boolean;
+  }>('tts', { ...params, model: sessionTtsModel });
+
+  emitTelemetry({
+    apiName: 'Bulbul TTS',
+    model: data.model,
+    endpoint: data.endpoint,
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `Speaker ${data.speaker} (${params.languageCode})${params.dictId ? ' · custom dict' : ''}`,
+  });
+  return data;
+}
+
+export async function createBookPronunciationDict(params: {
+  bookTitle: string;
+  excerpt: string;
+}) {
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    model: string;
+    endpoint: string;
+    latencyMs: number;
+    dictId: string | null;
+    pronunciations: Record<string, Record<string, string>>;
+  }>('pronunciation', params);
+
+  const wordCount = Object.values(data.pronunciations || {}).reduce(
+    (sum, m) => sum + Object.keys(m || {}).length,
+    0,
+  );
+  emitTelemetry({
+    apiName: 'Pronunciation Dict',
+    model: data.model,
+    endpoint: data.endpoint,
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `Registered ${wordCount} book terms (${data.dictId || 'local'})`,
+    payloadPreview: data.pronunciations,
+  });
+  return data;
+}
+
+export async function translateParagraphWithSarvam(params: {
+  input: string;
+  sourceLanguageCode: string;
+  targetLanguageCode: string;
+  style: 'modern-colloquial' | 'code-mixed' | 'formal';
+}) {
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    model: string;
+    endpoint: string;
+    latencyMs: number;
+    translatedText: string;
+    sourceLanguageCode: string;
+    targetLanguageCode: string;
+  }>('translate', params);
+
+  emitTelemetry({
+    apiName: data.model.startsWith('mayura') ? 'Mayura Translate' : 'Sarvam Translate',
+    model: data.model,
+    endpoint: data.endpoint,
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `${params.sourceLanguageCode} → ${params.targetLanguageCode} (${params.style})`,
+  });
+  return data;
+}
+
+export async function transcribeRecallWithSaaras(params: {
+  audioBase64: string;
+  mimeType: string;
+  languageCode: string;
+  mode: 'codemix' | 'transcribe' | 'translate';
+  keyterms: string[];
+  bookTitle: string;
+}) {
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    model: string;
+    endpoint: string;
+    latencyMs: number;
+    transcript: string;
+    detectedLanguage: string;
+    keytermsCount: number;
+  }>('stt', params);
+
+  emitTelemetry({
+    apiName: 'Saaras v4 STT',
+    model: data.model,
+    endpoint: data.endpoint,
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `${params.mode} · ${data.detectedLanguage} · ${data.keytermsCount} book keyterms`,
+    payloadPreview: { transcript: data.transcript.slice(0, 120) },
+  });
+  return data;
+}
+
+export function buildMemoryContextSummary(memories?: UserMemory[]): string {
+  if (!memories || memories.length === 0) return '';
+  const ordered = [...memories].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+  return ordered
+    .slice(0, 6)
+    .map((m) => `[${m.category}] ${m.content}`)
+    .join('\n');
+}
+
+export async function evaluateRecallWithPrismAndCompanion(params: {
+  bookTitle: string;
+  chapterTitle: string;
+  sourcePassage: string;
+  highlights: string[];
+  userRecall: string;
+  preferredLanguage: string;
+  audioLanguage?: string;
+  memoryContext?: string;
+  speakReply: boolean;
+  speaker: string;
+}) {
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    prism: {
+      model: string;
+      endpoint: string;
+      latencyMs: number;
+      outputTokens: number;
+      answers: PrismRecallAnswers;
+    };
+    companion: {
+      model: string;
+      endpoint: string;
+      latencyMs: number;
+      understood: string;
+      missedNuance: string;
+      reply: string;
+      followUpQuestion: string;
+      memoryCrystal: string;
+    };
+    tts: {
+      model: string;
+      endpoint: string;
+      latencyMs: number;
+      audioBase64: string | null;
+      fallbackBrowserSpeech?: boolean;
+    } | null;
+  }>('recall', params);
+
+  emitTelemetry({
+    apiName: 'Sarvam Prism (System-1)',
+    model: data.prism.model,
+    endpoint: data.prism.endpoint,
+    latencyMs: data.prism.latencyMs,
+    outputTokens: data.prism.outputTokens,
+    mode: data.mode,
+    summary: `Mastery ${data.prism.answers.mastery_level?.score?.toFixed(2) ?? '—'}/4 · core=${Math.round((data.prism.answers.core_idea_grasped?.noul ?? 0) * 100)}%`,
+    payloadPreview: data.prism.answers,
+  });
+
+  emitTelemetry({
+    apiName: 'Sarvam 105B Conversations',
+    model: data.companion.model,
+    endpoint: data.companion.endpoint,
+    latencyMs: data.companion.latencyMs,
+    mode: data.mode,
+    summary: 'Generated Socratic recall debrief + Memory Crystal',
+  });
+
+  return data;
+}
+
+export async function pickBestReadWithPrism(mood: string, books: Book[]) {
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    model: string;
+    endpoint: string;
+    latencyMs: number;
+    outputTokens: number;
+    answers: {
+      best_book?: { choice: string; confidence: number; probabilities: Record<string, number> };
+      should_use_audio?: { noul: number };
+      engagement_fit?: { score: number; confidence: number };
+    };
+  }>('prism', {
+    task: 'pick-read',
+    mood,
+    books: books.map((b) => ({
+      id: b.id,
+      title: b.title,
+      author: b.author,
+      category: b.category,
+      sourceKind: b.sourceKind,
+      format: b.format,
+      language: b.language,
+      minutesLeft: b.minutesLeft,
+      progressPct: b.progressPct,
+      retentionPct: b.retentionPct,
+    })),
+  });
+
+  emitTelemetry({
+    apiName: 'Sarvam Prism (Read Router)',
+    model: data.model,
+    endpoint: data.endpoint,
+    latencyMs: data.latencyMs,
+    outputTokens: data.outputTokens,
+    mode: data.mode,
+    summary: `Mood "${mood}" → ${data.answers.best_book?.choice || 'book'} (audio=${Math.round((data.answers.should_use_audio?.noul ?? 0) * 100)}%)`,
+    payloadPreview: data.answers,
+  });
+
+  return data;
+}
+
+export async function classifyOntologyLinkWithPrism(params: {
+  source: { kind: GraphNodeKind; label: string; summary: string };
+  target: { kind: GraphNodeKind; label: string; summary: string };
+}) {
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    model: string;
+    endpoint: string;
+    latencyMs: number;
+    outputTokens?: number;
+    answers: {
+      relation_type?: { type: 'choice'; choice: OntologyRelation | 'unrelated'; confidence: number };
+      connection_strength?: { type: 'score'; score: number; confidence: number };
+      worth_connecting?: { type: 'noul'; noul: number };
+    };
+  }>('prism', {
+    task: 'classify-link',
+    source: params.source,
+    target: params.target,
+  });
+
+  emitTelemetry({
+    apiName: 'Sarvam Prism (Ontology Classifier)',
+    model: data.model,
+    endpoint: data.endpoint,
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    outputTokens: data.outputTokens ?? 0,
+    summary: `Relation → ${data.answers.relation_type?.choice || 'reinforces'} (${Math.round((data.answers.relation_type?.confidence ?? 0.7) * 100)}%)`,
+  });
+
+  return data;
+}
+
+export async function suggestGraphTargetWithPrism(params: {
+  newNode: { kind: GraphNodeKind; label: string; summary: string };
+  candidates: Array<{ id: string; kind: GraphNodeKind; label: string; summary: string }>;
+}) {
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    model: string;
+    endpoint: string;
+    latencyMs: number;
+    outputTokens?: number;
+    answers: {
+      best_target?: { type: 'choice'; choice: string; confidence: number };
+      relation_type?: { type: 'choice'; choice: OntologyRelation; confidence: number };
+      connection_strength?: { type: 'score'; score: number; confidence: number };
+    };
+  }>('prism', {
+    task: 'suggest-target',
+    newNode: params.newNode,
+    candidates: params.candidates,
+  });
+
+  emitTelemetry({
+    apiName: 'Sarvam Prism (Graph Placement)',
+    model: data.model,
+    endpoint: data.endpoint,
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    outputTokens: data.outputTokens ?? 0,
+    summary: `Suggested target ${data.answers.best_target?.choice || ''} (${data.answers.relation_type?.choice || 'reinforces'})`,
+  });
+
+  return data;
+}
+
+export async function generateLinkRationale(params: {
+  sourceLabel: string;
+  sourceSummary: string;
+  targetLabel: string;
+  targetSummary: string;
+  relation: OntologyRelation;
+}) {
+  return callGateway<{ mode: 'live' | 'preview'; note: string }>('synthesize', {
+    action: 'link-rationale',
+    ...params,
+  });
+}
+
+export async function generateIntelligentQuestions(params: {
+  book: Book;
+  chapterTitle: string;
+  excerpt: string;
+  readingMode?: ReadingMode;
+  excludeQuestions?: string[];
+}) {
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    model: string;
+    endpoint: string;
+    latencyMs: number;
+    questions: IntelligentQuestion[];
+  }>('synthesize', {
+    action: 'recall-questions',
+    bookTitle: params.book.title,
+    chapterTitle: params.chapterTitle,
+    excerpt: params.excerpt.slice(0, 1800),
+    highlights: params.book.highlights.slice(0, 4),
+    readingMode: params.readingMode || params.book.readingMode || 'remember',
+    language: params.book.language,
+    excludeQuestions: params.excludeQuestions || [],
+  });
+
+  emitTelemetry({
+    apiName: 'Sarvam 105B (Intelligent Questions)',
+    model: data.model,
+    endpoint: data.endpoint,
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `Generated ${data.questions?.length || 0} tailored questions for ${params.book.title}`,
+  });
+
+  return data;
+}
+
+export async function generateCuriosityHook(book: Book, memoryContext?: string) {
+  const unreadExcerpt = book.blocks.map((b) => b.text).join(' ').slice(0, 900);
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    model: string;
+    endpoint: string;
+    latencyMs: number;
+    hook: string;
+  }>('synthesize', {
+    action: 'curiosity-hook',
+    bookTitle: book.title,
+    chapterTitle: book.chapterTitle,
+    unreadExcerpt,
+    memoryContext: memoryContext || '',
+  });
+
+  emitTelemetry({
+    apiName: 'Sarvam 105B (Curiosity)',
+    model: data.model,
+    endpoint: data.endpoint,
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `Crafted curiosity pull hook for ${book.title}`,
+  });
+
+  return data;
+}
+
+export async function synthesizeCrossBookSparks(books: Book[]) {
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    model: string;
+    endpoint: string;
+    latencyMs: number;
+    sparks: CrossBookSpark[];
+  }>('synthesize', {
+    action: 'cross-book-sparks',
+    books: books.map((b) => ({
+      title: b.title,
+      author: b.author,
+      highlights: b.highlights,
+      excerpt: b.blocks[0]?.text || b.coverQuote,
+    })),
+  });
+
+  emitTelemetry({
+    apiName: 'Sarvam 105B (Cross-Book)',
+    model: data.model,
+    endpoint: data.endpoint,
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `Synthesized ${data.sparks.length} cross-book connections`,
+  });
+
+  return data;
+}
+
+export async function generateBookClubPodcast(params: {
+  bookTitle: string;
+  chapterTitle: string;
+  excerpt: string;
+  highlights: string[];
+  languageCode: string;
+  dictId?: string | null;
+}) {
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    models: string[];
+    endpoint: string;
+    latencyMs: number;
+    turns: Array<{
+      host: 'Aanya' | 'Kabir';
+      speaker: string;
+      text: string;
+      audioBase64: string | null;
+    }>;
+    fallbackBrowserSpeech?: boolean;
+  }>('podcast', params);
+
+  emitTelemetry({
+    apiName: '2-Host Book Club Recap',
+    model: data.models.join(' + '),
+    endpoint: data.endpoint,
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `${data.turns.length} dual-voice turns (${params.languageCode})`,
+  });
+
+  return data;
+}
+
+export function buildMarginInlineNotes(
+  marginNotes: Array<{ id: string; blockId?: string; text: string }>,
+  fallbackBlockId: string,
+): InlineNote[] {
+  return marginNotes.map((n, idx) => ({
+    id: n.id || `margin-${Date.now()}-${idx}`,
+    blockId: n.blockId || fallbackBlockId,
+    author: 'Handwritten Margin Note',
+    text: n.text,
+    createdAt: 'Just scanned',
+    source: 'handwritten-margin',
+  }));
+}
+
+export async function importWebUrlAsBook(url: string): Promise<{
+  url: string;
+  title: string;
+  author: string;
+  heroImage?: string;
+  coverImage?: string;
+  blocks: ReaderBlock[];
+}> {
+  const resp = await fetch('/api/readloop-fetch-page', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  });
+  const data = await resp.json();
+  if (!resp.ok) {
+    throw new Error(data?.error || `Could not import URL (HTTP ${resp.status})`);
+  }
+  return data;
+}
+
+export function parsePlainTextToBlocks(rawText: string): ReaderBlock[] {
+  const lines = rawText.split(/\r?\n/);
+  const blocks: ReaderBlock[] = [];
+  let buf: string[] = [];
+  let idx = 0;
+  const flush = () => {
+    if (!buf.length) return;
+    const text = buf.join(' ').replace(/\s+/g, ' ').trim();
+    buf = [];
+    if (!text) return;
+    blocks.push({ id: `paste-b-${++idx}`, type: 'paragraph', text });
+  };
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) {
+      flush();
+      continue;
+    }
+    if (/^#{1,3}\s+/.test(line)) {
+      flush();
+      blocks.push({
+        id: `paste-b-${++idx}`,
+        type: 'heading',
+        level: 2,
+        text: line.replace(/^#{1,3}\s+/, '').trim(),
+      });
+    } else if (/^>\s+/.test(line)) {
+      flush();
+      blocks.push({
+        id: `paste-b-${++idx}`,
+        type: 'quote',
+        text: line.replace(/^>\s+/, '').trim(),
+      });
+    } else if (/^[-*•]\s+/.test(line)) {
+      flush();
+      blocks.push({
+        id: `paste-b-${++idx}`,
+        type: 'list-item',
+        text: line.replace(/^[-*•]\s+/, '').trim(),
+      });
+    } else {
+      buf.push(line);
+    }
+  }
+  flush();
+  return blocks;
+}
+
+export type DesignedCollectionGroup = {
+  tempId: string;
+  name: string;
+  tone: Book['coverTone'];
+  defaultReadingMode?: ReadingMode;
+  children: Array<{
+    tempId: string;
+    name: string;
+    tone: Book['coverTone'];
+    defaultReadingMode?: ReadingMode;
+  }>;
+};
+
+export async function designPersonalizedCollections(params: {
+  readerTypes: ReaderType[];
+  topics: string[];
+  customTopics?: string;
+  formats: string[];
+  existingCollections?: Collection[];
+}) {
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    model: string;
+    latencyMs: number;
+    summary: string;
+    recommendedReadingMode: ReadingMode;
+    recommendedDailyMinutes: number;
+    collections: DesignedCollectionGroup[];
+  }>('synthesize', {
+    action: 'design-collections',
+    readerTypes: params.readerTypes,
+    topics: params.topics,
+    customTopics: params.customTopics || '',
+    formats: params.formats,
+    existingCollections: (params.existingCollections || []).map((c) => ({
+      id: c.id,
+      name: c.name,
+      parentId: c.parentId || null,
+    })),
+  });
+
+  emitTelemetry({
+    apiName: 'Sarvam 105B (Library Architect)',
+    model: data.model,
+    endpoint: '/v2/chat/completions',
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `Designed ${data.collections.length} nested collection groups`,
+  });
+
+  return data;
+}
+
+export type BacklogRescueResult = {
+  mode: 'live' | 'preview';
+  model: string;
+  latencyMs: number;
+  summary: string;
+  picks: Array<{
+    bookId: string;
+    fitTag: string;
+    reason: string;
+  }>;
+};
+
+export async function runBacklogRescue(params: {
+  books: Book[];
+  availableMinutes: number;
+  dailyGoalMinutes: number;
+  targetBooks: number;
+  memoryContext?: string;
+}): Promise<BacklogRescueResult> {
+  const data = await callGateway<BacklogRescueResult>('synthesize', {
+    action: 'backlog-rescue',
+    availableMinutes: params.availableMinutes,
+    dailyGoalMinutes: params.dailyGoalMinutes,
+    targetBooks: params.targetBooks,
+    memoryContext: params.memoryContext || '',
+    items: params.books.map((b) => ({
+      id: b.id,
+      title: b.title,
+      author: b.author,
+      category: b.category,
+      format: b.format,
+      sourceKind: b.sourceKind,
+      progressPct: b.progressPct,
+      minutesLeft: b.minutesLeft,
+      finished: Boolean(b.finished),
+      readingMode: b.readingMode || 'remember',
+      dueForRecall: Boolean(b.dueForRecall),
+    })),
+  });
+
+  emitTelemetry({
+    apiName: 'Sarvam 105B (Backlog Rescue)',
+    model: data.model,
+    endpoint: '/v2/chat/completions',
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `Ranked ${data.picks.length} next-read picks (${params.availableMinutes}m window)`,
+  });
+
+  return data;
+}
+
+export type AskMemoryResponse = {
+  mode: 'live' | 'preview';
+  model: string;
+  latencyMs: number;
+  notFound: boolean;
+  answer: string;
+  citations: Array<{ bookId: string; title: string; snippet: string }>;
+  followUpPrompt?: string;
+};
+
+export async function extractUserMemories(params: {
+  books: Book[];
+  recalls: RecallSession[];
+  existingMemories: UserMemory[];
+  goal: ReadingGoal;
+  languagePreferences?: LanguagePreferences;
+}): Promise<{
+  mode: 'live' | 'preview';
+  latencyMs: number;
+  memories: Array<{
+    category: UserMemoryCategory;
+    content: string;
+    evidence: string;
+    sourceBookId?: string;
+    tags?: string[];
+    confidence?: number;
+  }>;
+}> {
+  return callGateway('synthesize', {
+    action: 'extract-memories',
+    books: params.books.map((b) => ({
+      id: b.id,
+      title: b.title,
+      author: b.author,
+      category: b.category,
+      readingMode: b.readingMode,
+      tags: b.tags || [],
+      highlights: b.highlights.slice(0, 3),
+    })),
+    recalls: params.recalls.slice(0, 8).map((r) => ({
+      bookId: r.bookId,
+      bookTitle: r.bookTitle,
+      memoryCrystal: r.memoryCrystal,
+      transcript: r.transcript,
+      userApplicationExample: r.userApplicationExample,
+      tags: r.tags || [],
+    })),
+    existingMemories: params.existingMemories.map((m) => ({
+      category: m.category,
+      content: m.content,
+    })),
+    goal: {
+      dailyGoalMinutes: params.goal.dailyGoalMinutes,
+      ritualTime: params.goal.ritualTime,
+    },
+    languagePreferences: params.languagePreferences || {},
+  });
+}
+
+export async function askMyMemory(params: {
+  question: string;
+  responseLanguage: string;
+  books: Book[];
+  recalls: RecallSession[];
+  userMemories: UserMemory[];
+}): Promise<AskMemoryResponse> {
+  return callGateway('synthesize', {
+    action: 'ask-memory',
+    question: params.question,
+    responseLanguage: params.responseLanguage,
+    books: params.books.map((b) => ({
+      id: b.id,
+      title: b.title,
+      author: b.author,
+      category: b.category,
+      tags: b.tags || [],
+      coverQuote: b.coverQuote,
+      highlights: b.highlights.slice(0, 5),
+      notes: b.notes.filter((n) => !n.deleted).map((n) => n.text).slice(0, 4),
+    })),
+    recalls: params.recalls.slice(0, 14).map((r) => ({
+      bookId: r.bookId,
+      bookTitle: r.bookTitle,
+      chapterTitle: r.chapterTitle,
+      chapterOrSection: r.chapterOrSection,
+      pageNumber: r.pageNumber,
+      memoryCrystal: r.memoryCrystal,
+      transcript: r.transcript,
+      userApplicationExample: r.userApplicationExample,
+    })),
+    userMemories: params.userMemories.map((m) => ({
+      category: m.category,
+      content: m.content,
+      evidence: m.evidence,
+    })),
+  });
+}
+
+export async function capturePersonalMemory(params: {
+  thought: string;
+  books: Book[];
+}): Promise<{
+  mode: 'live' | 'preview';
+  latencyMs: number;
+  memory: {
+    category: UserMemoryCategory;
+    content: string;
+    evidence: string;
+    sourceBookId?: string;
+    tags?: string[];
+    confidence?: number;
+  };
+}> {
+  return callGateway('synthesize', {
+    action: 'capture-voice-memory',
+    thought: params.thought,
+    books: params.books.map((b) => ({
+      id: b.id,
+      title: b.title,
+      category: b.category,
+    })),
+  });
+}
+
+export type LibraryOrganizeProposal = {
+  mode: 'live' | 'preview';
+  model: string;
+  latencyMs: number;
+  summary: string;
+  newCollections: Array<{
+    tempId: string;
+    name: string;
+    parentRef: string | null;
+    tone: Book['coverTone'];
+  }>;
+  assignments: Array<{
+    bookId: string;
+    targetRef: string;
+    targetPath: string;
+    reason: string;
+  }>;
+};
+
+export async function organizeLibraryCollections(params: {
+  books: Book[];
+  collections: Array<{ id: string; name: string; parentId?: string | null; path: string }>;
+  onlyUnsorted?: boolean;
+  instruction?: string;
+}) {
+  const data = await callGateway<LibraryOrganizeProposal>('synthesize', {
+    action: 'organize-library',
+    onlyUnsorted: Boolean(params.onlyUnsorted),
+    instruction: params.instruction || '',
+    collections: params.collections,
+    books: params.books.map((b) => ({
+      id: b.id,
+      title: b.title,
+      author: b.author,
+      category: b.category,
+      sourceKind: b.sourceKind,
+      collectionId: b.collectionId || null,
+      excerpt: b.blocks[0]?.text || b.coverQuote,
+    })),
+  });
+
+  emitTelemetry({
+    apiName: 'Sarvam 105B (Library Organizer)',
+    model: data.model,
+    endpoint: '/v2/chat/completions',
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `Proposed ${data.newCollections.length} folder(s) & ${data.assignments.length} filing move(s)`,
+  });
+
+  return data;
+}
+
+export async function suggestCollectionWithPrism(params: {
+  item: {
+    title: string;
+    author?: string;
+    sourceKind?: Book['sourceKind'];
+    category?: string;
+    excerpt?: string;
+  };
+  collections: Array<{ id: string; path: string }>;
+}) {
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    model: string;
+    endpoint: string;
+    latencyMs: number;
+    outputTokens?: number;
+    answers: {
+      best_collection?: { type: 'choice'; choice: string; confidence: number };
+      fit_quality?: { type: 'score'; score: number; confidence: number };
+      needs_new_collection?: { type: 'noul'; noul: number };
+    };
+  }>('prism', {
+    task: 'suggest-collection',
+    item: params.item,
+    collections: params.collections,
+  });
+
+  emitTelemetry({
+    apiName: 'Sarvam Prism (Collection Auto-Filer)',
+    model: data.model,
+    endpoint: data.endpoint,
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    outputTokens: data.outputTokens ?? 0,
+    summary: `Suggested ${data.answers.best_collection?.choice || 'new'} (fit=${data.answers.fit_quality?.score?.toFixed(1) ?? '—'}/4)`,
+  });
+
+  return data;
+}
+
+export async function gradeSingleRecallWithPrism(params: {
+  bookTitle: string;
+  sourcePassage: string;
+  highlights: string[];
+  userRecall: string;
+}) {
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    model: string;
+    endpoint: string;
+    latencyMs: number;
+    outputTokens: number;
+    answers: PrismRecallAnswers;
+  }>('prism', {
+    task: 'grade-recall',
+    ...params,
+  });
+
+  emitTelemetry({
+    apiName: 'Sarvam Prism (Recall Blitz)',
+    model: data.model,
+    endpoint: data.endpoint,
+    latencyMs: data.latencyMs,
+    outputTokens: data.outputTokens,
+    mode: data.mode,
+    summary: `Blitz score ${data.answers.mastery_level?.score?.toFixed(2) ?? '—'}/4 · core=${Math.round((data.answers.core_idea_grasped?.noul ?? 0) * 100)}%`,
+    payloadPreview: data.answers,
+  });
+  return data;
+}

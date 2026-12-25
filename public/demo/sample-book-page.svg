@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900">
+  <defs>
+    <linearGradient id="desk" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#C9B296" />
+      <stop offset="100%" stop-color="#B09679" />
+    </linearGradient>
+    <linearGradient id="spine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#D9CEBC" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#FBF7EE" stop-opacity="0" />
+    </linearGradient>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="12" stdDeviation="18" flood-color="#1E1914" flood-opacity="0.24" />
+    </filter>
+  </defs>
+
+  <rect width="1200" height="900" fill="url(#desk)" />
+  <rect x="88" y="52" width="1024" height="796" rx="10" fill="#FBF7EE" filter="url(#shadow)" />
+  <rect x="88" y="52" width="56" height="796" rx="10" fill="url(#spine)" />
+
+  <!-- Running book header -->
+  <text x="184" y="114" fill="#7A7064" font-family="Georgia, Times New Roman, serif" font-size="16" letter-spacing="2.2">THE ALMANACK OF NAVAL RAVIKANT</text>
+  <text x="1032" y="114" fill="#7A7064" font-family="Georgia, Times New Roman, serif" font-size="16" text-anchor="end">74</text>
+  <line x1="184" y1="132" x2="1032" y2="132" stroke="#DCD4C6" stroke-width="1.2" />
+
+  <!-- Chapter title -->
+  <text x="184" y="204" fill="#1E221F" font-family="Georgia, Times New Roman, serif" font-size="33" font-weight="700">Chapter 4: Leverage &amp; Specific Knowledge</text>
+
+  <!-- Paragraph 1 -->
+  <text x="184" y="276" fill="#252926" font-family="Georgia, Times New Roman, serif" font-size="22">
+    <tspan x="184" dy="0">Specific knowledge is knowledge that you cannot be</tspan>
+    <tspan x="184" dy="36">trained for. If society can train you, it can train</tspan>
+    <tspan x="184" dy="36">someone else, and replace you. Specific knowledge is</tspan>
+    <tspan x="184" dy="36">found by pursuing your genuine curiosity and passion</tspan>
+    <tspan x="184" dy="36">rather than whatever is hot right now.</tspan>
+  </text>
+
+  <!-- Warm amber highlighter strokes -->
+  <rect x="180" y="514" width="555" height="32" rx="5" fill="#F7DC78" fill-opacity="0.62" />
+  <rect x="180" y="551" width="510" height="32" rx="5" fill="#F7DC78" fill-opacity="0.62" />
+
+  <!-- Paragraph 2 -->
+  <text x="184" y="504" fill="#252926" font-family="Georgia, Times New Roman, serif" font-size="22">
+    <tspan x="184" dy="0">Play long-term games with long-term people.</tspan>
+    <tspan x="184" dy="36">All returns in life, whether in wealth, relationships,</tspan>
+    <tspan x="184" dy="36">or knowledge, come from compound interest.</tspan>
+  </text>
+
+  <!-- Paragraph 3 -->
+  <text x="184" y="654" fill="#252926" font-family="Georgia, Times New Roman, serif" font-size="22">
+    <tspan x="184" dy="0">Reading is not a race to finish more titles. A single</tspan>
+    <tspan x="184" dy="36">idea you revisit, debate, and explain in your own</tspan>
+    <tspan x="184" dy="36">words is worth ten chapters skimmed and forgotten.</tspan>
+  </text>
+
+  <!-- Penciled margin bracket + handwritten annotation -->
+  <path d="M 762 516 C 782 536, 782 568, 762 588" fill="none" stroke="#2D4A3E" stroke-width="2.6" stroke-linecap="round" />
+  <g transform="translate(796, 512) rotate(-2.2)">
+    <text x="0" y="0" fill="#254236" font-family="Bradley Hand, Chalkboard SE, Comic Sans MS, Georgia, serif" font-size="21" font-style="italic">
+      <tspan x="0" dy="0">Note: Compounding in</tspan>
+      <tspan x="0" dy="30">reading works the same</tspan>
+      <tspan x="0" dy="30">way — link ideas across</tspan>
+      <tspan x="0" dy="30">books instead of chasing</tspan>
+      <tspan x="0" dy="30">summaries!</tspan>
+    </text>
+  </g>
+</svg>
