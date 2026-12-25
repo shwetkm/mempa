@@ -5,11 +5,13 @@ import {
   Lightbulb,
   Mic,
   RefreshCw,
-  Sparkles,
   Square,
   Volume2,
   X,
 } from 'lucide-react';
+import { OrganicThreadMark } from './BrandMarks';
+import { OneToConsider, SomethingConnects, ThoughtWorthKeeping } from './AiMoments';
+import { detectIndicScriptClass } from '../lib/indicTypography';
 import type {
   Book,
   IntelligentQuestion,
@@ -406,6 +408,7 @@ export function VoiceRecallDialog({
     <dialog
       ref={dialogRef}
       className="mempa-dialog"
+      style={{ inlineSize: 'min(900px, calc(100dvw - 1.5rem))' }}
       aria-labelledby={titleId}
       onClose={onClose}
       {...({ closedby: 'any' } as Record<string, string>)}
@@ -455,388 +458,386 @@ export function VoiceRecallDialog({
           </div>
 
           <div className="dialog-body">
-            {/* Intelligent Chapter-Grounded Questions */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--brand-forest)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <Lightbulb size={14} /> Intelligent Questions from This Chapter
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => loadQuestions(book, true)}
-                  disabled={loadingQuestions}
-                >
-                  <RefreshCw size={12} className={loadingQuestions ? 'spin-icon' : ''} />{' '}
-                  {loadingQuestions ? 'Crafting…' : 'New questions'}
-                </button>
-              </div>
-
-              {questionNotice && (
-                <div style={{ fontSize: '0.75rem', color: 'var(--brand-forest)', fontWeight: 600 }}>
-                  {questionNotice}
-                </div>
-              )}
-
-              {loadingQuestions ? (
-                <div style={{ padding: '0.9rem', borderRadius: '10px', background: 'var(--bg-paper)', fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
-                  Crafting 3 fresh questions from what you read…
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                  {questions.map((q) => {
-                    const selected = selectedQuestionId === q.id;
-                    const answered = answeredQuestionIds.includes(q.id);
-                    return (
-                      <button
-                        key={q.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedQuestionId(q.id);
-                          if (reflectionSaved || result) {
-                            setReflectionSaved(false);
-                            setResult(null);
-                            setTranscript('');
-                          }
-                        }}
-                        style={{
-                          padding: '0.68rem 0.85rem',
-                          borderRadius: '11px',
-                          border: selected ? '1.5px solid var(--brand-forest)' : '1px solid var(--border-hairline)',
-                          background: selected ? 'var(--bg-sage-soft)' : 'var(--bg-paper)',
-                          textAlign: 'left',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '0.22rem',
-                        }}
-                      >
-                        <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: selected ? 'var(--brand-forest)' : 'var(--ink-muted)' }}>
-                          <span>{q.angleLabel}</span>
-                          {answered && <span style={{ color: 'var(--brand-forest)' }}>✓ Answered</span>}
-                        </span>
-                        <span style={{ fontFamily: 'var(--font-serif)', fontSize: '0.94rem', lineHeight: 1.42, color: 'var(--ink-primary)' }}>
-                          {q.question}
-                        </span>
-                      </button>
-                    );
-                  })}
-
-                  <button
-                    type="button"
-                    onClick={() => setSelectedQuestionId('free')}
-                    style={{
-                      padding: '0.48rem 0.8rem',
-                      borderRadius: '9px',
-                      border: selectedQuestionId === 'free' ? '1.5px solid var(--brand-forest)' : '1px dashed var(--border-strong)',
-                      background: selectedQuestionId === 'free' ? 'var(--bg-sage-soft)' : 'transparent',
-                      textAlign: 'left',
-                      fontSize: '0.78rem',
-                      color: 'var(--ink-secondary)',
-                      fontWeight: 600,
-                    }}
-                  >
-                    Or skip the prompt and summarize in your own words
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Voice Mic Capture */}
-            <div className="mic-record-box" style={{ padding: '0.95rem 1.1rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.95rem', inlineSize: '100%', justifyContent: 'center', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className={`mic-circle-btn ${recording ? 'recording voice-orb-active' : ''}`}
-                  style={{ inlineSize: '56px', blockSize: '56px' }}
-                  onClick={handleToggleRecord}
-                  aria-label={recording ? 'Stop recording' : 'Speak your answer'}
-                >
-                  {recording ? <Square size={18} /> : <Mic size={20} />}
-                </button>
-
-                <div style={{ textAlign: 'left' }}>
-                  <div style={{ fontSize: '0.86rem', fontWeight: 600 }}>
-                    {recording
-                      ? 'Listening… tap again when finished'
-                      : transcribing
-                        ? 'Turning your voice into text…'
-                        : 'Tap to speak your answer (or type below)'}
-                  </div>
-                  <details style={{ fontSize: '0.73rem', color: 'var(--ink-muted)', marginBlockStart: '0.2rem' }}>
-                    <summary style={{ cursor: 'pointer' }}>Voice language options</summary>
-                    <div style={{ marginBlockStart: '0.35rem' }}>
-                      <select
-                        aria-label="Spoken language preference"
-                        value={sttMode}
-                        onChange={(e) => setSttMode(e.target.value as 'codemix' | 'transcribe' | 'translate')}
-                        style={{
-                          padding: '0.26rem 0.5rem',
-                          borderRadius: '8px',
-                          border: '1px solid var(--border-hairline)',
-                          background: 'var(--bg-card)',
-                          fontSize: '0.75rem',
-                        }}
-                      >
-                        <option value="codemix">Auto (English + Hindi / Hinglish)</option>
-                        <option value="transcribe">Keep original script</option>
-                        <option value="translate">Translate speech to English</option>
-                      </select>
-                    </div>
-                  </details>
-                </div>
-
-                {recording && (
-                  <div className="wave-bars" aria-hidden="true">
-                    {[0.5, 0.9, 1.2, 0.8, 1.3, 1.0, 0.6].map((mult, i) => (
-                      <div
-                        key={i}
-                        className="wave-bar"
-                        style={{ height: `${Math.max(6, Math.min(26, Math.round(micLevel * 28 * mult + 5)))}px` }}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Source Anchor (Chapter/Section + Page #) */}
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              <label style={{ flex: '1 1 200px', display: 'flex', flexDirection: 'column', gap: '0.2rem', fontSize: '0.72rem', fontWeight: 600, color: 'var(--ink-muted)' }}>
-                Chapter / Section Anchor
-                <input
-                  type="text"
-                  value={anchorChapter}
-                  onChange={(e) => setAnchorChapter(e.target.value)}
-                  placeholder="e.g., Chapter 4 · Barbell Strategy"
-                  style={{ padding: '0.4rem 0.6rem', borderRadius: '8px', border: '1px solid var(--border-hairline)', background: 'var(--bg-paper)', color: 'var(--ink-primary)', fontSize: '0.8rem' }}
-                />
-              </label>
-              <label style={{ inlineSize: '105px', display: 'flex', flexDirection: 'column', gap: '0.2rem', fontSize: '0.72rem', fontWeight: 600, color: 'var(--ink-muted)' }}>
-                Page # (opt.)
-                <input
-                  type="number"
-                  min={1}
-                  value={anchorPage}
-                  onChange={(e) => setAnchorPage(e.target.value)}
-                  placeholder="e.g., 42"
-                  style={{ padding: '0.4rem 0.6rem', borderRadius: '8px', border: '1px solid var(--border-hairline)', background: 'var(--bg-paper)', color: 'var(--ink-primary)', fontSize: '0.8rem' }}
-                />
-              </label>
-            </div>
-
-            <div>
-              <label
-                htmlFor="recall-transcript"
-                style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', fontWeight: 600, marginBlockEnd: '0.35rem' }}
-              >
-                <span>{isReflectMode ? 'Your Reflection' : 'Your Answer'}</span>
-                {!isReflectMode && (
-                  <label style={{ fontWeight: 500, color: 'var(--ink-secondary)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <input type="checkbox" checked={speakReply} onChange={(e) => setSpeakReply(e.target.checked)} />
-                    Read feedback aloud
-                  </label>
-                )}
-              </label>
-              <textarea
-                id="recall-transcript"
-                rows={3}
-                placeholder={
-                  activeQuestionObj
-                    ? `Answer: ${activeQuestionObj.question}`
-                    : 'Share the main idea that stood out to you…'
-                }
-                value={transcript}
-                onChange={(e) => setTranscript(e.target.value)}
-                style={{
-                  inlineSize: '100%',
-                  padding: '0.75rem',
-                  borderRadius: '12px',
-                  border: '1px solid var(--border-strong)',
-                  background: 'var(--bg-card)',
-                  fontSize: '0.88rem',
-                  lineHeight: 1.5,
-                  resize: 'vertical',
-                }}
-              />
-            </div>
-
-            {error && (
-              <div style={{ padding: '0.65rem 0.85rem', borderRadius: '10px', background: '#fcebe8', color: '#992d1f', fontSize: '0.82rem' }}>
-                {error}
-              </div>
-            )}
-
-            {reflectionSaved && (
-              <div className="surface-card" style={{ padding: '0.95rem 1.05rem', background: 'var(--bg-sage-soft)', borderColor: 'rgba(35,93,70,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.55rem', fontSize: '0.86rem', color: 'var(--brand-forest)', fontWeight: 600 }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
-                  <BookHeart size={17} /> Saved to Book Notes &amp; Ideas.
-                </span>
-              </div>
-            )}
-
-            {result && srs && (
-              <div className="surface-card" style={{ padding: '1.05rem 1.15rem', background: 'var(--bg-sage-soft)', borderColor: 'rgba(35,93,70,0.25)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBlockEnd: '0.5rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                    <CheckCircle2 size={16} color="#235D46" />
-                    <strong style={{ fontSize: '0.94rem', color: 'var(--brand-forest)' }}>
-                      {srs.masteryLabel} · {srs.retentionPct}% recall
-                    </strong>
-                  </div>
-                  <span className="pill pill-sage">Next review: {srs.nextReviewLabel}</span>
-                </div>
-
-                <p style={{ margin: '0 0 0.65rem', fontSize: '0.9rem', lineHeight: 1.55, color: 'var(--ink-primary)' }}>
-                  {srs.plainSummary}
-                </p>
-
-                <div style={{ padding: '0.78rem 0.92rem', borderRadius: '10px', background: 'var(--bg-card)', border: '1px solid var(--border-hairline)', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '0.74rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--brand-forest)' }}>
-                      Source-Grounded Evaluation
+            <div className="voice-reflection-grid">
+              {/* LEFT 6 COLS: Calm Voice Capture, Questions & Transcript */}
+              <div className="voice-capture-panel">
+                {/* Intelligent Chapter-Grounded Questions */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                    <span className="font-mono-sm" style={{ color: 'var(--brand-forest)', textTransform: 'uppercase' }}>
+                      Chapter prompts
                     </span>
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
-                      onClick={() => playCompanionAudio(result.audioBase64, result.reply, feedbackLang)}
+                      onClick={() => loadQuestions(book, true)}
+                      disabled={loadingQuestions}
                     >
-                      <Volume2 size={12} /> Replay Voice
+                      <RefreshCw size={12} className={loadingQuestions ? 'spin-icon' : ''} />{' '}
+                      {loadingQuestions ? 'Crafting…' : 'New prompts'}
                     </button>
                   </div>
-                  <div style={{ fontSize: '0.84rem', lineHeight: 1.5, color: 'var(--ink-primary)' }}>
-                    <strong style={{ color: 'var(--brand-forest)' }}>Understood:</strong> {result.understood}
-                  </div>
-                  <div style={{ fontSize: '0.84rem', lineHeight: 1.5, color: 'var(--ink-secondary)' }}>
-                    <strong style={{ color: 'var(--brand-amber)' }}>Missed / Nuance to Add:</strong> {result.missedNuance}
-                  </div>
-                  <div style={{ paddingTop: '0.35rem', borderBlockStart: '1px solid var(--border-hairline)', fontSize: '0.86rem', lineHeight: 1.5, fontWeight: 500 }}>
-                    <strong>Saved Takeaway:</strong> “{result.memoryCrystal}”
-                  </div>
+
+                  {questionNotice && (
+                    <div style={{ fontSize: '0.75rem', color: 'var(--brand-forest)', fontWeight: 600 }}>
+                      {questionNotice}
+                    </div>
+                  )}
+
+                  {loadingQuestions ? (
+                    <div style={{ padding: '0.8rem', borderRadius: '8px', background: 'var(--bg-card)', fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
+                      Crafting 3 fresh prompts from what you read…
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                      {questions.map((q) => {
+                        const selected = selectedQuestionId === q.id;
+                        const answered = answeredQuestionIds.includes(q.id);
+                        return (
+                          <button
+                            key={q.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedQuestionId(q.id);
+                              if (reflectionSaved || result) {
+                                setReflectionSaved(false);
+                                setResult(null);
+                                setTranscript('');
+                              }
+                            }}
+                            style={{
+                              padding: '0.6rem 0.78rem',
+                              borderRadius: 'var(--radius-sm)',
+                              border: selected ? '1.5px solid var(--brand-forest)' : '1px solid var(--border-hairline)',
+                              background: selected ? 'var(--bg-card)' : 'transparent',
+                              textAlign: 'left',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '0.18rem',
+                            }}
+                          >
+                            <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.68rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: selected ? 'var(--brand-forest)' : 'var(--ink-muted)' }}>
+                              <span>{q.angleLabel}</span>
+                              {answered && <span style={{ color: 'var(--brand-forest)' }}>✓ Answered</span>}
+                            </span>
+                            <span style={{ fontFamily: 'var(--font-serif)', fontSize: '0.92rem', lineHeight: 1.44, color: 'var(--ink-primary)' }}>
+                              {q.question}
+                            </span>
+                          </button>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedQuestionId('free')}
+                        style={{
+                          padding: '0.42rem 0.75rem',
+                          borderRadius: 'var(--radius-sm)',
+                          border: selectedQuestionId === 'free' ? '1.5px solid var(--brand-forest)' : '1px dashed var(--border-strong)',
+                          background: selectedQuestionId === 'free' ? 'var(--bg-card)' : 'transparent',
+                          textAlign: 'left',
+                          fontSize: '0.76rem',
+                          color: 'var(--ink-secondary)',
+                          fontWeight: 500,
+                        }}
+                      >
+                        Or summarize freely in your own words
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                {/* Anchor a Personal Real-World Application Example + Applied Confirmation */}
-                {savedSessionId && (
-                  <div style={{ marginBlockStart: '0.7rem', padding: '0.72rem 0.9rem', borderRadius: '10px', background: 'var(--bg-amber-soft)', border: '1px solid rgba(217, 130, 43, 0.28)', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem' }}>
-                      <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#824b17' }}>
-                        Anchor With Your Own Real-Life Example (Optional)
+                {/* Quiet Periwinkle Voice Capture Row (Stitch VoiceReflection.html) */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', padding: '0.7rem 0.85rem', borderRadius: 'var(--radius-sm)', background: 'var(--bg-card)', border: '1px solid var(--border-hairline)', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${recording ? 'btn-amber' : ''}`}
+                      style={{
+                        inlineSize: '40px',
+                        blockSize: '40px',
+                        borderRadius: '999px',
+                        padding: 0,
+                        background: recording ? 'var(--brand-coral)' : 'var(--bg-periwinkle-soft)',
+                        color: recording ? '#fff' : 'var(--brand-periwinkle)',
+                        borderColor: 'transparent',
+                      }}
+                      onClick={handleToggleRecord}
+                      aria-label={recording ? 'Stop recording' : 'Speak your reflection'}
+                    >
+                      {recording ? <Square size={15} /> : <Mic size={18} />}
+                    </button>
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                        {recording && (
+                          <span className="quiet-wave" aria-hidden="true">
+                            <span style={{ height: `${Math.max(8, Math.min(20, Math.round(micLevel * 22 + 8)))}px` }} />
+                            <span style={{ height: `${Math.max(10, Math.min(22, Math.round(micLevel * 26 + 10)))}px` }} />
+                            <span style={{ height: `${Math.max(8, Math.min(18, Math.round(micLevel * 20 + 8)))}px` }} />
+                            <span style={{ height: `${Math.max(6, Math.min(16, Math.round(micLevel * 18 + 6)))}px` }} />
+                          </span>
+                        )}
+                        <span className="font-mono-sm" style={{ color: recording ? 'var(--brand-periwinkle)' : 'var(--ink-primary)', fontWeight: 600 }}>
+                          {recording ? 'Listening…' : transcribing ? 'Transcribing…' : 'Speak across languages'}
+                        </span>
                       </div>
-                      {onToggleRecallApplied && (
-                        <button
-                          type="button"
-                          className={`btn btn-sm ${appliedConfirmed ? 'btn-primary' : ''}`}
-                          style={{ fontSize: '0.71rem', padding: '0.18rem 0.55rem' }}
-                          onClick={() => {
-                            onToggleRecallApplied(savedSessionId);
-                            setAppliedConfirmed((v) => !v);
-                          }}
-                        >
-                          <CheckCircle2 size={12} />{' '}
-                          {appliedConfirmed ? 'Applied in real life' : 'Mark as applied'}
-                        </button>
-                      )}
+                      <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
+                        Auto-detects script &amp; Romanized terms
+                      </span>
                     </div>
-                    {applicationSaved ? (
-                      <div style={{ fontSize: '0.8rem', color: 'var(--brand-forest)', fontWeight: 600 }}>
-                        ✓ Personal application saved to this takeaway.
-                      </div>
-                    ) : (
-                      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                        <input
-                          type="text"
-                          placeholder="Where will you use this idea this week?"
-                          value={applicationDraft}
-                          onChange={(e) => setApplicationDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && applicationDraft.trim()) {
-                              onUpdateRecallExample(savedSessionId, applicationDraft.trim());
-                              setApplicationSaved(true);
-                            }
-                          }}
-                          style={{
-                            flex: 1,
-                            minInlineSize: '180px',
-                            padding: '0.4rem 0.65rem',
-                            borderRadius: '8px',
-                            border: '1px solid var(--border-strong)',
-                            background: 'var(--bg-card)',
-                            fontSize: '0.82rem',
-                          }}
-                        />
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          disabled={!applicationDraft.trim()}
-                          onClick={() => {
-                            onUpdateRecallExample(savedSessionId, applicationDraft.trim());
-                            setApplicationSaved(true);
-                          }}
-                        >
-                          Save Example
-                        </button>
-                      </div>
+                  </div>
+
+                  <select
+                    aria-label="Spoken language preference"
+                    value={sttMode}
+                    onChange={(e) => setSttMode(e.target.value as 'codemix' | 'transcribe' | 'translate')}
+                    style={{ padding: '0.24rem 0.45rem', borderRadius: '6px', border: '1px solid var(--border-hairline)', background: 'var(--bg-paper)', color: 'var(--ink-primary)', fontSize: '0.73rem' }}
+                  >
+                    <option value="codemix">Code-mixed (Indic + EN)</option>
+                    <option value="transcribe">Keep original script</option>
+                    <option value="translate">Translate to English</option>
+                  </select>
+                </div>
+
+                {/* Source Anchor (Chapter/Section + Page #) */}
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <label style={{ flex: '1 1 160px', display: 'flex', flexDirection: 'column', gap: '0.18rem', fontSize: '0.71rem', fontWeight: 600, color: 'var(--ink-muted)' }}>
+                    Chapter / Section
+                    <input
+                      type="text"
+                      value={anchorChapter}
+                      onChange={(e) => setAnchorChapter(e.target.value)}
+                      placeholder="e.g., Ch. IV"
+                      style={{ padding: '0.36rem 0.55rem', borderRadius: '7px', border: '1px solid var(--border-hairline)', background: 'var(--bg-card)', color: 'var(--ink-primary)', fontSize: '0.78rem' }}
+                    />
+                  </label>
+                  <label style={{ inlineSize: '92px', display: 'flex', flexDirection: 'column', gap: '0.18rem', fontSize: '0.71rem', fontWeight: 600, color: 'var(--ink-muted)' }}>
+                    Page #
+                    <input
+                      type="number"
+                      min={1}
+                      value={anchorPage}
+                      onChange={(e) => setAnchorPage(e.target.value)}
+                      placeholder="opt."
+                      style={{ padding: '0.36rem 0.55rem', borderRadius: '7px', border: '1px solid var(--border-hairline)', background: 'var(--bg-card)', color: 'var(--ink-primary)', fontSize: '0.78rem' }}
+                    />
+                  </label>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="recall-transcript"
+                    style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', fontWeight: 600, marginBlockEnd: '0.3rem' }}
+                  >
+                    <span>{isReflectMode ? 'Your Reflection' : 'Your Answer'}</span>
+                    {!isReflectMode && (
+                      <label style={{ fontWeight: 500, color: 'var(--ink-secondary)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', cursor: 'pointer' }}>
+                        <input type="checkbox" checked={speakReply} onChange={(e) => setSpeakReply(e.target.checked)} />
+                        Read feedback aloud
+                      </label>
                     )}
+                  </label>
+                  <textarea
+                    id="recall-transcript"
+                    rows={4}
+                    className={detectIndicScriptClass(transcript)}
+                    placeholder={
+                      activeQuestionObj
+                        ? `Answer in English, ಕನ್ನಡ, हिन्दी, or Hinglish…`
+                        : 'Share the main idea that stood out to you…'
+                    }
+                    value={transcript}
+                    onChange={(e) => setTranscript(e.target.value)}
+                    style={{
+                      inlineSize: '100%',
+                      padding: '0.7rem 0.8rem',
+                      borderRadius: 'var(--radius-sm)',
+                      border: '1px solid var(--border-strong)',
+                      background: 'var(--bg-card)',
+                      color: 'var(--ink-primary)',
+                      fontSize: '0.88rem',
+                      lineHeight: 1.6,
+                      resize: 'vertical',
+                    }}
+                  />
+                </div>
+
+                {error && (
+                  <div style={{ padding: '0.55rem 0.75rem', borderRadius: '8px', background: 'var(--bg-coral-soft)', color: 'var(--brand-coral)', fontSize: '0.8rem' }}>
+                    {error}
+                  </div>
+                )}
+              </div>
+
+              {/* RIGHT 6 COLS: mempa Understanding Feedback (Stitch VoiceReflection.html) */}
+              <div className="voice-understanding-panel">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                    <OrganicThreadMark state={evaluating ? 'thinking' : 'connected'} startTone="coral" size="sm" />
+                    <span style={{ fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--brand-periwinkle)' }}>
+                      mempa understood
+                    </span>
+                  </div>
+                  {result && srs && (
+                    <span className="font-mono-sm" style={{ color: 'var(--brand-forest)' }}>
+                      {srs.masteryLabel} · {srs.retentionPct}% · Next: {srs.nextReviewLabel}
+                    </span>
+                  )}
+                </div>
+
+                {reflectionSaved && (
+                  <div className="ai-moment-periwinkle">
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontWeight: 600, color: 'var(--brand-forest)' }}>
+                      <BookHeart size={16} /> Saved to Book Notes &amp; Ideas.
+                    </span>
                   </div>
                 )}
 
-                {/* Turn 2: Optional Conversational Follow-Up */}
-                {result.followUpQuestion && (
-                  <div style={{ marginBlockStart: '0.7rem', padding: '0.75rem 0.9rem', borderRadius: '10px', background: 'var(--bg-paper)', border: '1px solid var(--border-hairline)', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--brand-amber)' }}>
-                      Go One Layer Deeper
-                    </div>
-                    <div style={{ fontFamily: 'var(--font-serif)', fontSize: '0.92rem', color: 'var(--ink-primary)' }}>
-                      “{result.followUpQuestion}”
-                    </div>
-                    {followUpSaved ? (
-                      <div style={{ fontSize: '0.8rem', color: 'var(--brand-forest)', fontWeight: 600 }}>
-                        ✓ Follow-up thought saved to your Book Notes.
-                      </div>
-                    ) : (
-                      <div style={{ display: 'flex', gap: '0.4rem' }}>
-                        <input
-                          type="text"
-                          placeholder="Reply with a quick thought…"
-                          value={followUpDraft}
-                          onChange={(e) => setFollowUpDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && followUpDraft.trim()) {
-                              onSaveReflection(book.id, result.followUpQuestion, followUpDraft.trim(), {
-                                chapterOrSection: anchorChapter.trim() || undefined,
-                                pageNumber: anchorPage.trim() ? Number(anchorPage) || undefined : undefined,
-                              });
-                              setFollowUpSaved(true);
-                            }
-                          }}
-                          style={{
-                            flex: 1,
-                            padding: '0.42rem 0.65rem',
-                            borderRadius: '8px',
-                            border: '1px solid var(--border-strong)',
-                            background: 'var(--bg-card)',
-                            fontSize: '0.82rem',
-                          }}
-                        />
+                {!result && !reflectionSaved && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', paddingBlockStart: '0.25rem' }}>
+                    <ThoughtWorthKeeping
+                      eyebrow="Thought worth keeping"
+                      excerpt="Speak or write naturally in English, Hindi, Kannada, Tamil, or code-mixed Hinglish — mempa will distill your takeaway without losing your voice."
+                      italic={false}
+                    />
+                    <SomethingConnects eyebrow="Something connects">
+                      <p style={{ margin: 0, fontSize: '0.84rem', lineHeight: 1.55, color: 'var(--ink-secondary)' }}>
+                        Once you check your answer, mempa highlights what you grasped, any missed nuance from the chapter, and a gentle follow-up to anchor the idea.
+                      </p>
+                    </SomethingConnects>
+                  </div>
+                )}
+
+                {result && srs && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                    <ThoughtWorthKeeping
+                      eyebrow="Thought worth keeping"
+                      excerpt={result.memoryCrystal}
+                      meta={result.understood}
+                      italic={false}
+                      action={
                         <button
                           type="button"
-                          className="btn btn-primary btn-sm"
-                          disabled={!followUpDraft.trim()}
-                          onClick={() => {
-                            onSaveReflection(book.id, result.followUpQuestion, followUpDraft.trim(), {
-                              chapterOrSection: anchorChapter.trim() || undefined,
-                              pageNumber: anchorPage.trim() ? Number(anchorPage) || undefined : undefined,
-                            });
-                            setFollowUpSaved(true);
-                          }}
+                          className="btn btn-ghost btn-sm"
+                          style={{ padding: '0.12rem 0.35rem', fontSize: '0.74rem' }}
+                          onClick={() => playCompanionAudio(result.audioBase64, result.reply, feedbackLang)}
                         >
-                          Save Reply
+                          <Volume2 size={12} /> Replay Voice
                         </button>
+                      }
+                    />
+
+                    <SomethingConnects eyebrow="Nuance & connection">
+                      <p className={detectIndicScriptClass(result.missedNuance)} style={{ margin: 0, fontSize: '0.84rem', lineHeight: 1.56, color: 'var(--ink-primary)' }}>
+                        {result.missedNuance}
+                      </p>
+                    </SomethingConnects>
+
+                    {/* Anchor Real-Life Application Example */}
+                    {savedSessionId && (
+                      <div className="ai-moment-butter" style={{ padding: '0.8rem 0.95rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem' }}>
+                          <span className="ai-moment-eyebrow ai-eyebrow-butter">Anchor with a real-life example</span>
+                          {onToggleRecallApplied && (
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${appliedConfirmed ? 'btn-primary' : ''}`}
+                              style={{ fontSize: '0.71rem', padding: '0.16rem 0.5rem' }}
+                              onClick={() => {
+                                onToggleRecallApplied(savedSessionId);
+                                setAppliedConfirmed((v) => !v);
+                              }}
+                            >
+                              <CheckCircle2 size={12} /> {appliedConfirmed ? 'Applied' : 'Mark applied'}
+                            </button>
+                          )}
+                        </div>
+                        {applicationSaved ? (
+                          <div style={{ fontSize: '0.78rem', color: 'var(--brand-forest)', fontWeight: 600 }}>
+                            ✓ Personal application saved to this takeaway.
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                            <input
+                              type="text"
+                              placeholder="Where will you use this idea this week?"
+                              value={applicationDraft}
+                              onChange={(e) => setApplicationDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && applicationDraft.trim()) {
+                                  onUpdateRecallExample(savedSessionId, applicationDraft.trim());
+                                  setApplicationSaved(true);
+                                }
+                              }}
+                              style={{ flex: 1, minInlineSize: '150px', padding: '0.36rem 0.55rem', borderRadius: '6px', border: '1px solid var(--border-strong)', background: 'var(--bg-card)', color: 'var(--ink-primary)', fontSize: '0.8rem' }}
+                            />
+                            <button
+                              type="button"
+                              className="btn-butter-primary"
+                              style={{ padding: '0.28rem 0.65rem', fontSize: '0.76rem' }}
+                              disabled={!applicationDraft.trim()}
+                              onClick={() => {
+                                onUpdateRecallExample(savedSessionId, applicationDraft.trim());
+                                setApplicationSaved(true);
+                              }}
+                            >
+                              Save
+                            </button>
+                          </div>
+                        )}
                       </div>
+                    )}
+
+                    {/* One for you to consider (Follow-Up) */}
+                    {result.followUpQuestion && (
+                      <OneToConsider
+                        question={result.followUpQuestion}
+                        action={
+                          followUpSaved ? (
+                            <span style={{ fontSize: '0.78rem', color: 'var(--brand-forest)', fontWeight: 600 }}>
+                              ✓ Saved to Book Notes.
+                            </span>
+                          ) : (
+                            <div style={{ display: 'flex', gap: '0.4rem', inlineSize: '100%' }}>
+                              <input
+                                type="text"
+                                placeholder="Reply with a quick thought…"
+                                value={followUpDraft}
+                                onChange={(e) => setFollowUpDraft(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && followUpDraft.trim()) {
+                                    onSaveReflection(book.id, result.followUpQuestion, followUpDraft.trim(), {
+                                      chapterOrSection: anchorChapter.trim() || undefined,
+                                      pageNumber: anchorPage.trim() ? Number(anchorPage) || undefined : undefined,
+                                    });
+                                    setFollowUpSaved(true);
+                                  }
+                                }}
+                                style={{ flex: 1, padding: '0.38rem 0.6rem', borderRadius: '6px', border: '1px solid var(--border-strong)', background: 'var(--bg-card)', color: 'var(--ink-primary)', fontSize: '0.8rem' }}
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                disabled={!followUpDraft.trim()}
+                                onClick={() => {
+                                  onSaveReflection(book.id, result.followUpQuestion, followUpDraft.trim(), {
+                                    chapterOrSection: anchorChapter.trim() || undefined,
+                                    pageNumber: anchorPage.trim() ? Number(anchorPage) || undefined : undefined,
+                                  });
+                                  setFollowUpSaved(true);
+                                }}
+                              >
+                                Save
+                              </button>
+                            </div>
+                          )
+                        }
+                      />
                     )}
                   </div>
                 )}
               </div>
-            )}
+            </div>
           </div>
 
           <div className="dialog-footer">
@@ -859,7 +860,7 @@ export function VoiceRecallDialog({
                     onClick={handleSubmit}
                     disabled={evaluating || !transcript.trim()}
                   >
-                    <Sparkles size={14} />{' '}
+                    <OrganicThreadMark state={evaluating ? 'thinking' : 'connected'} size="sm" />{' '}
                     {evaluating ? 'Checking…' : isReflectMode ? 'Save Reflection' : 'Check My Answer'}
                   </button>
                 </>

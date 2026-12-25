@@ -1,60 +1,158 @@
 :root {
-  /* Sunlit Editorial Studio — Warm Ivory + Botanical Emerald + Marigold Saffron + Terracotta Coral */
-  --bg-paper: #faf7f0;
-  --bg-sidebar: #f3ece0;
-  --bg-card: #fffdf9;
-  --bg-subtle: #efe7d9;
-  --bg-sage-soft: #e4f3ec;
-  --bg-amber-soft: #fdf0d5;
-  --bg-coral-soft: #fdebe6;
-  --border-hairline: #e7dfd0;
-  --border-strong: #d4c9b6;
-  --ink-primary: #1a1917;
-  --ink-secondary: #514d46;
-  --ink-muted: #7b756b;
-  --brand-forest: #176b53;
-  --brand-forest-hover: #115340;
-  --brand-amber: #d9822b;
-  --brand-terracotta: #d45b43;
-  --highlight-bg: #fce6a8;
-  --shadow-soft: 0 1px 2px rgba(26, 25, 23, 0.04), 0 8px 24px rgba(26, 25, 23, 0.045);
-  --shadow-float: 0 14px 40px rgba(20, 22, 20, 0.16);
-  --topbar-bg: rgba(250, 247, 240, 0.88);
-  --stage-bg: linear-gradient(140deg, #152126 0%, #1b2d32 52%, #1d3533 100%);
-  --radius-sm: 10px;
-  --radius-md: 16px;
-  --radius-lg: 22px;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Noto Sans Devanagari', sans-serif;
-  --font-serif: 'Newsreader', Georgia, 'Noto Sans Devanagari', serif;
-  --font-display: 'Instrument Serif', Georgia, serif;
+  /* mempa — Warm & Curious (Stitch Direction A · DESIGN.md) */
+  --bg-paper: #fdfbf7;
+  --surface: #fdfbf7;
+  --surface-lowest: #ffffff;
+  --surface-low: #f5f1e8;
+  --surface-container: #ece6d9;
+  --surface-high: #e3ddd0;
+  --bg-sidebar: #f5f1e8;
+  --bg-card: #ffffff;
+  --bg-subtle: #ece6d9;
+  --bg-sage-soft: #eef7f1;
+  --bg-amber-soft: #fdf6dc;
+  --bg-butter-soft: #fdf6dc;
+  --bg-coral-soft: #fceae6;
+  --bg-periwinkle-soft: #eaefff;
+  --border-hairline: #ddd7c9;
+  --border-strong: #c8c0af;
+  --ink-primary: #1f2421;
+  --ink-secondary: #4f5450;
+  --ink-muted: #757872;
+  --brand-forest: #1b4332;
+  --brand-forest-hover: #2d5a45;
+  --on-primary: #ffffff;
+  --brand-coral: #b84a39;
+  --ink-coral: #5c1e14;
+  --brand-periwinkle: #435399;
+  --ink-periwinkle: #1e2959;
+  --brand-butter: #f5d97e;
+  --ink-butter: #3d2e05;
+  --ink-butter-container: #4a3908;
+  --brand-amber: #8a5a0c;
+  --brand-terracotta: #b84a39;
+  --brand-error: #ba1a1a;
+  --highlight-bg: #fdf6dc;
+  --shadow-soft: 0 1px 2px rgba(31, 36, 33, 0.04);
+  --shadow-cover: 0 8px 20px rgba(31, 36, 33, 0.12);
+  --shadow-float: 0 14px 36px rgba(31, 36, 33, 0.14);
+  --topbar-bg: rgba(253, 251, 247, 0.92);
+  --stage-bg: linear-gradient(140deg, #141c18 0%, #192622 52%, #1b2c27 100%);
+  --radius-sm: 4px;
+  --radius-default: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --motion-state: 140ms ease-out;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Noto Sans Devanagari', sans-serif;
+  --font-serif: 'Newsreader', Georgia, serif;
+  --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   color-scheme: light;
+  accent-color: #1b4332;
 }
 
-/* Candlelight Night — Warm Cozy Study (zero harsh blue light for bedtime reading) */
+/* Candlelight Dark — Stitch Direction A Dark Palette (DESIGN.md) */
 :root[data-app-theme='candlelight'] {
-  --bg-paper: #131618;
-  --bg-sidebar: #181c1f;
-  --bg-card: #1c2125;
-  --bg-subtle: #252b30;
-  --bg-sage-soft: rgba(74, 211, 155, 0.14);
-  --bg-amber-soft: rgba(245, 188, 98, 0.16);
-  --bg-coral-soft: rgba(240, 128, 105, 0.16);
-  --border-hairline: #2a3136;
-  --border-strong: #394249;
-  --ink-primary: #f2ede2;
-  --ink-secondary: #c2bcb0;
-  --ink-muted: #8e897f;
-  --brand-forest: #35b586;
-  --brand-forest-hover: #2c9b72;
-  --brand-amber: #f0b154;
-  --brand-terracotta: #ec7c65;
-  --highlight-bg: rgba(245, 188, 98, 0.28);
-  --shadow-soft: 0 2px 6px rgba(0, 0, 0, 0.24), 0 10px 28px rgba(0, 0, 0, 0.24);
-  --shadow-float: 0 18px 46px rgba(0, 0, 0, 0.5);
-  --topbar-bg: rgba(19, 22, 24, 0.88);
-  --stage-bg: linear-gradient(140deg, #172429 0%, #1d3035 55%, #1c3430 100%);
+  --bg-paper: #161816;
+  --surface: #161816;
+  --surface-lowest: #1c1f1c;
+  --surface-low: #1f221e;
+  --surface-container: #272b26;
+  --surface-high: #30352f;
+  --bg-sidebar: #1f221e;
+  --bg-card: #1f221e;
+  --bg-subtle: #272b26;
+  --bg-sage-soft: rgba(159, 209, 183, 0.14);
+  --bg-amber-soft: rgba(245, 217, 126, 0.14);
+  --bg-butter-soft: rgba(245, 217, 126, 0.14);
+  --bg-coral-soft: rgba(229, 137, 122, 0.16);
+  --bg-periwinkle-soft: rgba(168, 183, 245, 0.15);
+  --border-hairline: #3b403b;
+  --border-strong: #4d534d;
+  --ink-primary: #eae6dc;
+  --ink-secondary: #b9beb9;
+  --ink-muted: #8f968f;
+  --brand-forest: #9fd1b7;
+  --brand-forest-hover: #b6dec9;
+  --on-primary: #0e291d;
+  --brand-coral: #e5897a;
+  --ink-coral: #f7c7be;
+  --brand-periwinkle: #a8b7f5;
+  --ink-periwinkle: #dce3ff;
+  --brand-butter: #e6c86e;
+  --ink-butter: #1f1907;
+  --ink-butter-container: #f5e2a6;
+  --brand-amber: #e6c86e;
+  --brand-terracotta: #e5897a;
+  --highlight-bg: rgba(245, 217, 126, 0.22);
+  --shadow-soft: 0 1px 3px rgba(0, 0, 0, 0.25);
+  --shadow-cover: 0 10px 24px rgba(0, 0, 0, 0.42);
+  --shadow-float: 0 18px 46px rgba(0, 0, 0, 0.52);
+  --topbar-bg: rgba(22, 24, 22, 0.92);
+  --stage-bg: linear-gradient(140deg, #141a18 0%, #192420 55%, #172723 100%);
   color-scheme: dark;
+  accent-color: #9fd1b7;
+}
+
+/* 6-Script Indic & Multilingual Typography (DESIGN.md) */
+.font-hi {
+  font-family: 'Noto Sans Devanagari', 'Plus Jakarta Sans', sans-serif;
+  line-height: 1.75;
+}
+
+.font-kn {
+  font-family: 'Noto Sans Kannada', 'Plus Jakarta Sans', sans-serif;
+  line-height: 1.75;
+}
+
+.font-ta {
+  font-family: 'Noto Sans Tamil', 'Plus Jakarta Sans', sans-serif;
+  line-height: 1.75;
+}
+
+.font-te {
+  font-family: 'Noto Sans Telugu', 'Plus Jakarta Sans', sans-serif;
+  line-height: 1.75;
+}
+
+.font-bn {
+  font-family: 'Noto Sans Bengali', 'Plus Jakarta Sans', sans-serif;
+  line-height: 1.7;
+}
+
+.font-ml {
+  font-family: 'Noto Sans Malayalam', 'Plus Jakarta Sans', sans-serif;
+  line-height: 1.75;
+}
+
+h1.font-hi,
+h1.font-kn,
+h1.font-ta,
+h1.font-te,
+h1.font-bn,
+h1.font-ml,
+.display-heading.font-hi,
+.display-heading.font-kn,
+.display-heading.font-ta {
+  line-height: 1.55;
+}
+
+.font-reading-lg {
+  font-family: var(--font-serif);
+  font-size: 1.3125rem;
+  line-height: 2.125rem;
+  font-weight: 400;
+}
+
+.font-reading-md {
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  line-height: 1.8125rem;
+  font-weight: 400;
+}
+
+.italic {
+  font-style: italic;
 }
 
 *,
@@ -92,7 +190,443 @@ svg {
   display: block;
 }
 
-/* App Shell Layout */
+/* Stitch Direction A Open Editorial Shell (1200px Studio Canvas) */
+.app-shell-editorial {
+  min-block-size: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-paper);
+  color: var(--ink-primary);
+}
+
+.editorial-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 30;
+  background: var(--topbar-bg);
+  backdrop-filter: blur(12px);
+  border-block-end: 1px solid transparent;
+}
+
+.editorial-header-inner {
+  inline-size: 100%;
+  max-inline-size: 1200px;
+  margin-inline: auto;
+  padding: 1.25rem 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.editorial-brand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.2rem 0.25rem;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-sm);
+}
+
+.editorial-brand-btn:focus-visible,
+.editorial-nav-link:focus-visible,
+.editorial-lang-chip:focus-visible,
+.editorial-icon-btn:focus-visible,
+.btn:focus-visible {
+  outline: 2px solid var(--brand-forest);
+  outline-offset: 2px;
+}
+
+.editorial-brand-name {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.875rem;
+  letter-spacing: -0.025em;
+  color: var(--ink-primary);
+}
+
+.editorial-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2rem;
+}
+
+.editorial-nav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.15rem;
+  border: none;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ink-secondary);
+  transition: color var(--motion-state);
+}
+
+.editorial-nav-link:hover {
+  color: var(--ink-primary);
+}
+
+.editorial-nav-link[aria-current='page'] {
+  color: var(--brand-forest);
+}
+
+.editorial-nav-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 9999px;
+  background: var(--brand-coral);
+  flex-shrink: 0;
+}
+
+@media (forced-colors: active) {
+  .editorial-nav-link[aria-current='page'] {
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
+}
+
+.editorial-nav-due {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  padding: 0.06rem 0.36rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-butter-soft);
+  color: var(--ink-butter-container);
+}
+
+.editorial-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.editorial-lang-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.32rem 0.65rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--surface-low);
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  letter-spacing: 0.01em;
+  transition: background var(--motion-state), border-color var(--motion-state), color var(--motion-state);
+}
+
+.editorial-lang-chip:hover {
+  background: var(--surface-container);
+  border-color: var(--border-hairline);
+  color: var(--ink-primary);
+}
+
+.editorial-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-secondary);
+  transition: background var(--motion-state), color var(--motion-state);
+}
+
+.editorial-icon-btn:hover {
+  background: var(--surface-low);
+  color: var(--ink-primary);
+}
+
+/* Underline Tabs (Stitch components/tabs.html — zero pill clutter) */
+.underline-tabs {
+  display: flex;
+  align-items: center;
+  gap: 1.75rem;
+  border-block-end: 1px solid var(--border-hairline);
+  overflow-x: auto;
+}
+
+.underline-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0 0.6rem;
+  border: none;
+  border-block-end: 2px solid transparent;
+  margin-block-end: -1px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color var(--motion-state), border-color var(--motion-state);
+}
+
+.underline-tab:hover {
+  color: var(--ink-primary);
+}
+
+.underline-tab[aria-selected='true'],
+.underline-tab.active,
+.underline-tab.is-active {
+  color: var(--ink-primary);
+  border-block-end-color: var(--brand-forest);
+}
+
+/* Stitch Direction A — The Thought Trail & 5 Conversational Moments */
+.thought-trail {
+  position: relative;
+  padding-inline-start: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  inline-size: 100%;
+}
+
+.thought-trail-spine {
+  position: absolute;
+  inset-inline-start: 0.35rem;
+  inset-block-start: 0.5rem;
+  inset-block-end: 1rem;
+  inline-size: 16px;
+  block-size: calc(100% - 1.5rem);
+  pointer-events: none;
+}
+
+.thought-trail-item,
+.thought-trail-node {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.thought-trail-dot {
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  margin-inline-start: -1.42rem;
+  margin-block-start: 0.42rem;
+  box-shadow: 0 0 0 4px var(--bg-paper);
+}
+
+.thought-trail-dot.dot-coral,
+.thought-trail-node-coral {
+  background: var(--brand-coral);
+}
+
+.thought-trail-dot.dot-butter,
+.thought-trail-node-butter {
+  background: var(--brand-butter);
+  border: 1px solid var(--ink-butter);
+}
+
+.thought-trail-dot.dot-periwinkle,
+.thought-trail-node-periwinkle {
+  background: var(--brand-periwinkle);
+}
+
+.thought-trail-dot.dot-forest,
+.thought-trail-node-forest {
+  background: var(--brand-forest);
+}
+
+.ai-moment-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ai-eyebrow-coral { color: var(--brand-coral); }
+.ai-eyebrow-periwinkle { color: var(--brand-periwinkle); }
+.ai-eyebrow-butter { color: var(--ink-butter-container); }
+.ai-eyebrow-muted { color: var(--ink-secondary); }
+
+.ai-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.ai-dot-coral { background: var(--brand-coral); }
+.ai-dot-periwinkle { background: var(--brand-periwinkle); }
+
+.ai-moment-coral {
+  border-inline-start: 2px solid var(--brand-coral);
+  padding: 0.25rem 0 0.25rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  flex: 1;
+}
+
+.ai-moment-periwinkle {
+  background: var(--bg-periwinkle-soft);
+  color: var(--ink-periwinkle);
+  border-radius: var(--radius-md);
+  padding: 1.15rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  flex: 1;
+}
+
+.ai-moment-open {
+  padding-block: 0.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  flex: 1;
+}
+
+.ai-moment-question {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.625rem;
+  letter-spacing: -0.01em;
+  color: var(--ink-primary);
+}
+
+.ai-moment-butter {
+  background: var(--bg-butter-soft);
+  color: var(--ink-butter-container);
+  border-radius: var(--radius-md);
+  padding: 1.15rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  flex: 1;
+}
+
+.ai-moment-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.ai-moment-headline {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--ink-primary);
+}
+
+.ai-moment-body {
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--ink-primary);
+}
+
+.ai-moment-meta {
+  font-size: 0.8125rem;
+  color: var(--ink-secondary);
+}
+
+.ai-moment-mono {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: inherit;
+  opacity: 0.85;
+}
+
+.ai-moment-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding-block-start: 0.25rem;
+}
+
+.ai-moment-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding-block-start: 0.25rem;
+}
+
+.ai-moment-perspective {
+  background: var(--surface-lowest);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 1.1rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.ai-moment-perspective-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-inline-size: 42rem;
+}
+
+.ai-moment-perspective-action {
+  flex-shrink: 0;
+}
+
+/* Quiet Periwinkle 4-Bar Voice Waveform (VoiceReflection.html — zero neon) */
+@keyframes periwinkleWave {
+  0%, 100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.quiet-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  block-size: 20px;
+}
+
+.quiet-wave-bar {
+  inline-size: 2.5px;
+  border-radius: 9999px;
+  background: var(--brand-periwinkle);
+  transform-origin: center;
+  animation: periwinkleWave 1.3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quiet-wave-bar {
+    animation: none;
+  }
+}
+
+/* Legacy Sidebar layout preserved cleanly for backwards compatibility */
 .app-shell {
   display: grid;
   grid-template-columns: 268px minmax(0, 1fr);
@@ -524,42 +1058,43 @@ svg {
 
 .page-container {
   inline-size: 100%;
-  max-inline-size: 1180px;
+  max-inline-size: 1200px;
   margin-inline: auto;
-  padding: 1.75rem 1.75rem 5.5rem;
+  padding: 1.5rem 2rem 5rem;
 }
 
-/* Buttons & Pills */
+/* Architectural Buttons & Quiet Chips (Stitch Direction A) */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  padding: 0.55rem 0.95rem;
-  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.95rem;
+  border-radius: var(--radius-default);
   border: 1px solid var(--border-hairline);
-  background: var(--bg-card);
+  background: var(--surface-lowest);
   color: var(--ink-primary);
-  font-size: 0.84rem;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
   font-weight: 600;
   white-space: nowrap;
-  transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+  transition: background var(--motion-state), border-color var(--motion-state), color var(--motion-state);
 }
 
 .btn:hover:not(:disabled) {
-  background: var(--bg-subtle);
+  background: var(--surface-low);
   border-color: var(--border-strong);
 }
 
 .btn:disabled {
-  opacity: 0.55;
+  opacity: 0.52;
   cursor: not-allowed;
 }
 
 .btn-primary {
   background: var(--brand-forest);
   border-color: var(--brand-forest);
-  color: #faf7f0;
+  color: var(--on-primary);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -567,24 +1102,42 @@ svg {
   border-color: var(--brand-forest-hover);
 }
 
+.btn-butter {
+  background: var(--ink-butter);
+  border-color: var(--ink-butter);
+  color: var(--bg-butter-soft);
+}
+
+:root[data-app-theme='candlelight'] .btn-butter {
+  background: var(--brand-butter);
+  border-color: var(--brand-butter);
+  color: var(--ink-butter);
+}
+
 .btn-amber {
-  background: var(--bg-amber-soft);
-  border-color: rgba(217, 130, 43, 0.36);
-  color: var(--brand-amber);
+  background: var(--bg-butter-soft);
+  border-color: rgba(138, 90, 12, 0.28);
+  color: var(--ink-butter-container);
 }
 
 .btn-amber:hover:not(:disabled) {
-  filter: brightness(0.96);
+  filter: brightness(0.97);
 }
 
 .btn-coral {
   background: var(--bg-coral-soft);
-  border-color: rgba(212, 91, 67, 0.34);
-  color: var(--brand-terracotta);
+  border-color: rgba(184, 74, 57, 0.28);
+  color: var(--brand-coral);
 }
 
 .btn-coral:hover:not(:disabled) {
-  filter: brightness(0.96);
+  filter: brightness(0.97);
+}
+
+.btn-periwinkle {
+  background: var(--bg-periwinkle-soft);
+  border-color: rgba(67, 83, 153, 0.28);
+  color: var(--brand-periwinkle);
 }
 
 .btn-ghost {
@@ -594,55 +1147,61 @@ svg {
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background: rgba(128, 128, 128, 0.1);
+  background: var(--surface-low);
   color: var(--ink-primary);
 }
 
 .btn-sm {
-  padding: 0.36rem 0.7rem;
+  padding: 0.34rem 0.68rem;
   font-size: 0.78rem;
-  border-radius: 8px;
+  border-radius: 6px;
 }
 
 .pill {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.24rem 0.62rem;
-  border-radius: 999px;
+  padding: 0.2rem 0.56rem;
+  border-radius: var(--radius-sm);
   font-size: 0.73rem;
   font-weight: 600;
   border: 1px solid var(--border-hairline);
-  background: var(--bg-card);
+  background: var(--surface-low);
   color: var(--ink-secondary);
 }
 
 .pill-sage {
   background: var(--bg-sage-soft);
-  border-color: rgba(23, 107, 83, 0.25);
+  border-color: rgba(27, 67, 50, 0.2);
   color: var(--brand-forest);
 }
 
 .pill-amber {
-  background: var(--bg-amber-soft);
-  border-color: rgba(217, 130, 43, 0.32);
-  color: var(--brand-amber);
+  background: var(--bg-butter-soft);
+  border-color: rgba(138, 90, 12, 0.24);
+  color: var(--ink-butter-container);
 }
 
 .pill-coral {
   background: var(--bg-coral-soft);
-  border-color: rgba(212, 91, 67, 0.32);
-  color: var(--brand-terracotta);
+  border-color: rgba(184, 74, 57, 0.24);
+  color: var(--brand-coral);
+}
+
+.pill-periwinkle {
+  background: var(--bg-periwinkle-soft);
+  border-color: rgba(67, 83, 153, 0.24);
+  color: var(--brand-periwinkle);
 }
 
 .pill-mono {
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.72rem;
 }
 
-/* Cards & Surfaces */
+/* Cards & Surfaces (Warm tonal shifts over heavy borders) */
 .surface-card {
-  background: var(--bg-card);
+  background: var(--surface-lowest);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-soft);
@@ -2903,6 +3462,920 @@ dialog.mempa-dialog::backdrop {
   color: var(--ink-primary);
 }
 
+/* ==========================================================================
+   STAGE 2: TODAY — STITCH DIRECTION A ("WARM & CURIOUS") EDITORIAL LAYOUT
+   ========================================================================== */
+
+.today-editorial-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 2.25rem;
+  align-items: start;
+}
+
+.today-left-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-inline-size: 0;
+}
+
+.today-aside-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding-inline-start: 1rem;
+  min-inline-size: 0;
+}
+
+.today-greeting-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.today-greeting-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.today-salutation {
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--brand-coral);
+}
+
+.today-script-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.15rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-low);
+  border: 1px solid var(--border-hairline);
+}
+
+.today-script-btn {
+  padding: 0.18rem 0.52rem;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  transition: background var(--dur-state) ease, color var(--dur-state) ease;
+}
+
+.today-script-btn:hover {
+  color: var(--ink-primary);
+}
+
+.today-script-btn.active {
+  background: var(--bg-card);
+  color: var(--brand-forest);
+  box-shadow: 0 1px 2px rgba(31, 36, 33, 0.08);
+}
+
+.today-display-h1 {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: clamp(1.85rem, 3.1vw, 2.5rem);
+  line-height: 1.18;
+  font-weight: 700;
+  letter-spacing: -0.024em;
+  color: var(--ink-primary);
+  text-wrap: balance;
+}
+
+.today-display-h1.font-hi,
+.today-display-h1.font-kn,
+.today-display-h1.font-ta,
+.today-display-h1.font-te,
+.today-display-h1.font-bn,
+.today-display-h1.font-ml {
+  line-height: 1.42;
+  letter-spacing: -0.005em;
+}
+
+.today-continue-card {
+  background: var(--bg-surface-low);
+  border-radius: var(--radius-md);
+  padding: 1.5rem;
+  display: flex;
+  gap: 1.5rem;
+  align-items: flex-start;
+}
+
+.today-tactile-cover {
+  inline-size: 124px;
+  aspect-ratio: 2 / 3;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  border: none;
+  padding: 0;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+  box-shadow: 0 8px 20px rgba(31, 36, 33, 0.14);
+  transition: transform var(--dur-state) ease, box-shadow var(--dur-state) ease;
+}
+
+.today-tactile-cover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(31, 36, 33, 0.2);
+}
+
+.today-tactile-cover img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.today-tactile-cover-plate {
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 0.78rem 0.72rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #faf7f0;
+  position: relative;
+}
+
+.today-tactile-cover-plate::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 6px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.today-continue-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--brand-forest);
+  flex-wrap: wrap;
+}
+
+.today-progress-track {
+  inline-size: 100%;
+  block-size: 4px;
+  border-radius: 999px;
+  background: var(--border-hairline);
+  overflow: hidden;
+}
+
+.today-progress-fill {
+  block-size: 100%;
+  border-radius: 999px;
+  background: var(--brand-forest);
+  transition: width 300ms ease;
+}
+
+.today-hook-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding-block-start: 0.15rem;
+}
+
+.today-mood-drawer {
+  margin-block-start: 0.35rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.today-mood-chip {
+  padding: 0.26rem 0.68rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface-low);
+  color: var(--ink-secondary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  transition: background var(--dur-state) ease, border-color var(--dur-state) ease, color var(--dur-state) ease;
+}
+
+.today-mood-chip:hover {
+  border-color: var(--brand-forest);
+  color: var(--ink-primary);
+}
+
+.today-mood-chip.active {
+  background: var(--brand-forest);
+  border-color: var(--brand-forest);
+  color: var(--on-brand-forest);
+}
+
+.btn-butter-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.42rem 0.9rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ink-butter);
+  background: var(--ink-butter);
+  color: var(--bg-butter-soft);
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 600;
+  transition: opacity var(--dur-state) ease;
+}
+
+.btn-butter-primary:hover {
+  opacity: 0.9;
+}
+
+.today-connect-plate {
+  inline-size: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 1rem 1.1rem;
+  color: #faf7f0;
+}
+
+.today-topic-footer {
+  border-block-start: 1px solid var(--border-hairline);
+  padding-block-start: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.today-rhythm-section {
+  border-block-start: 1px solid var(--border-hairline);
+  padding-block-start: 1.5rem;
+  margin-block-start: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.today-rhythm-card {
+  background: var(--bg-surface-low);
+  border-radius: var(--radius-md);
+  padding: 1.15rem 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+@media (max-width: 1020px) {
+  .today-editorial-grid {
+    grid-template-columns: 1fr;
+    gap: 1.75rem;
+  }
+  .today-aside-col {
+    padding-inline-start: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .today-continue-card {
+    flex-direction: column;
+    padding: 1.15rem;
+  }
+  .today-tactile-cover {
+    inline-size: 104px;
+  }
+}
+
+/* ==========================================================================
+   STAGE 3: LIBRARY — STITCH DIRECTION A ("WARM & CURIOUS") CURATED SHELF
+   ========================================================================== */
+
+.library-masthead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.25rem;
+}
+
+.library-search-box {
+  position: relative;
+  inline-size: min(100%, 340px);
+  flex: 0 1 340px;
+}
+
+.library-search-icon {
+  position: absolute;
+  inset-inline-start: 0.85rem;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.library-search-input {
+  inline-size: 100%;
+  padding: 0.56rem 0.9rem 0.56rem 2.35rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-card);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+  transition: border-color var(--dur-state) ease, box-shadow var(--dur-state) ease;
+}
+
+.library-search-input::placeholder {
+  color: var(--ink-muted);
+}
+
+.library-search-input:focus {
+  outline: none;
+  border-color: var(--brand-forest);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-forest) 20%, transparent);
+}
+
+.library-controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  border-block-end: 1px solid var(--border-hairline);
+}
+
+.library-controls-bar .underline-tabs {
+  border-block-end: none;
+}
+
+.library-collections-panel {
+  background: var(--bg-surface-low);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.library-collections-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 0.35rem 0.85rem;
+}
+
+.library-cluster-card {
+  background: var(--bg-surface-low);
+  border-radius: var(--radius-md);
+  padding: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.35rem;
+}
+
+.library-cluster-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 2rem;
+  align-items: center;
+}
+
+.library-staggered-covers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1.5rem;
+}
+
+.library-cover-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  inline-size: 142px;
+  min-inline-size: 0;
+  position: relative;
+}
+
+.library-cover-item.stagger-mid {
+  inline-size: 128px;
+}
+
+.library-cover-btn {
+  inline-size: 100%;
+  aspect-ratio: 2 / 3;
+  border: none;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  box-shadow: 0 8px 18px rgba(31, 36, 33, 0.13);
+  transition: transform var(--dur-state) ease, box-shadow var(--dur-state) ease;
+  text-align: left;
+  position: relative;
+}
+
+.library-cover-btn:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 14px 26px rgba(31, 36, 33, 0.2);
+}
+
+.library-cover-btn img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.library-cluster-aside {
+  border-inline-start: 1px solid var(--border-hairline);
+  padding-inline-start: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.library-editorial-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 2.5rem;
+  align-items: start;
+}
+
+.library-editorial-col {
+  border-block-start: 1px solid var(--border-hairline);
+}
+
+.library-editorial-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.9rem 0.5rem;
+  margin-inline: -0.5rem;
+  border-block-end: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  transition: background var(--dur-state) ease;
+  position: relative;
+}
+
+.library-editorial-row:hover {
+  background: var(--bg-surface-low);
+}
+
+.library-editorial-row-main {
+  flex: 1;
+  min-inline-size: 0;
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+@media (max-width: 960px) {
+  .library-cluster-grid {
+    grid-template-columns: 1fr;
+    gap: 1.35rem;
+  }
+  .library-cluster-aside {
+    border-inline-start: none;
+    border-block-start: 1px solid var(--border-hairline);
+    padding-inline-start: 0;
+    padding-block-start: 1.1rem;
+  }
+  .library-editorial-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .library-cluster-card {
+    padding: 1.2rem;
+  }
+  .library-cover-item,
+  .library-cover-item.stagger-mid {
+    inline-size: 124px;
+  }
+}
+
+/* ==========================================================================
+   STAGE 4: READING EXPERIENCE — STITCH DIRECTION A ("WARM & CURIOUS")
+   ========================================================================== */
+
+.reader-editorial-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.85rem 0 1rem;
+  border-block-end: 1px solid var(--border-hairline);
+  margin-block-end: 0.5rem;
+  position: relative;
+}
+
+.reader-editorial-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+}
+
+.reader-editorial-chapter-badge {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--brand-forest);
+  background: var(--bg-surface-low);
+  padding: 0.16rem 0.55rem;
+  border-radius: 6px;
+}
+
+.reader-workspace.with-assistant {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 2.25rem;
+}
+
+.reader-article-card {
+  background: var(--reader-bg, var(--bg-paper));
+  border: none;
+  box-shadow: none;
+  padding: 1.25rem 0.25rem 2.5rem;
+}
+
+.reader-article-card.theme-sepia,
+.reader-article-card.theme-night {
+  padding: 2rem 2.25rem 2.5rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--reader-border);
+}
+
+.reader-block-highlighted {
+  background: var(--bg-butter-soft);
+  border-block-end: 2px solid var(--brand-butter);
+  border-radius: 3px;
+  padding: 0.08rem 0.25rem;
+}
+
+.contextual-assistant-panel {
+  background: transparent;
+  border: none;
+  border-inline-start: 1px solid var(--border-hairline);
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline-start: 1.5rem;
+}
+
+.cap-header {
+  padding: 0 0 0.75rem;
+  border-block-end: none;
+  background: transparent;
+}
+
+.cap-scope-bar {
+  padding: 0;
+  border-block-end: 1px solid var(--border-hairline);
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.cap-scope-bar .underline-tabs {
+  border-block-end: none;
+}
+
+.cap-lang-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12rem;
+  padding: 0.14rem;
+  border-radius: 6px;
+  background: var(--bg-surface-low);
+  border: 1px solid var(--border-hairline);
+}
+
+.cap-lang-btn {
+  padding: 0.14rem 0.45rem;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  transition: background var(--dur-state) ease, color var(--dur-state) ease;
+}
+
+.cap-lang-btn.active {
+  background: var(--brand-periwinkle);
+  color: var(--on-brand-periwinkle);
+}
+
+.cap-messages {
+  padding: 0.85rem 0;
+}
+
+.cap-msg {
+  border: none;
+  border-radius: var(--radius-md);
+  padding: 0.9rem 1rem;
+}
+
+.cap-msg-user {
+  background: transparent;
+  border: none;
+  padding: 0.2rem 0;
+  font-style: italic;
+  color: var(--ink-secondary);
+  align-self: flex-start;
+  max-inline-size: 100%;
+}
+
+.cap-msg-assistant {
+  background: var(--bg-surface-low);
+  color: var(--ink-primary);
+}
+
+.cap-connect-box {
+  background: var(--bg-periwinkle-soft);
+  color: var(--ink-periwinkle);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.cap-input-bar {
+  padding: 0.75rem 0 0;
+  border-block-start: 1px solid var(--border-hairline);
+  background: transparent;
+}
+
+@media (max-width: 1080px) {
+  .contextual-assistant-panel {
+    background: var(--bg-card);
+    border: 1px solid var(--border-hairline);
+    border-radius: 18px 18px 0 0;
+    padding: 0.95rem 1.1rem;
+  }
+}
+
+/* ==========================================================================
+   STAGE 5: ASSISTANT — STITCH DIRECTION A CONVERSATIONAL THOUGHT TRAIL
+   ========================================================================== */
+
+.assistant-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-block-end: 1px solid var(--border-hairline);
+}
+
+.assistant-subnav .underline-tabs {
+  border-block-end: none;
+}
+
+.assistant-trail-shell {
+  max-inline-size: 840px;
+  inline-size: 100%;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.assistant-scope-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-low);
+}
+
+.assistant-user-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.assistant-user-heading {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: clamp(1.15rem, 2vw, 1.45rem);
+  line-height: 1.38;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.assistant-excerpt-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1rem;
+  flex: 1;
+}
+
+.assistant-excerpt-link {
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-inline-start: 2px solid var(--brand-coral);
+  padding: 0.35rem 0.5rem 0.35rem 0.95rem;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  transition: background var(--dur-state) ease;
+}
+
+.assistant-excerpt-link.tone-forest {
+  border-inline-start-color: var(--brand-forest);
+}
+
+.assistant-excerpt-link:hover {
+  background: var(--bg-surface-low);
+}
+
+.assistant-composer-bar {
+  padding-block-start: 1.1rem;
+  border-block-start: 1px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.assistant-composer-input {
+  flex: 1;
+  min-inline-size: 0;
+  padding: 0.65rem 0.95rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-card);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+}
+
+.assistant-composer-input:focus {
+  outline: none;
+  border-color: var(--brand-forest);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-forest) 18%, transparent);
+}
+
+/* ==========================================================================
+   STAGE 6: VOICE REFLECTION & MULTILINGUAL KNOWLEDGE CARD
+   ========================================================================== */
+
+.voice-reflection-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.35rem;
+  align-items: start;
+}
+
+.voice-capture-panel {
+  background: var(--bg-surface-low);
+  border-radius: var(--radius-md);
+  padding: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.voice-understanding-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.mkc-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 1.35rem 1.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.mkc-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block-end: 0.85rem;
+  border-block-end: 1px solid var(--border-hairline);
+}
+
+.mkc-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.15rem;
+  align-items: start;
+}
+
+.mkc-col-source {
+  background: var(--bg-surface-low);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.mkc-col-reflection {
+  border-inline-start: 2px solid var(--brand-coral);
+  padding: 0.25rem 0 0.25rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.mkc-col-companion {
+  background: var(--bg-periwinkle-soft);
+  color: var(--ink-periwinkle);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.mkc-footer-thread {
+  background: var(--bg-butter-soft);
+  color: var(--ink-butter);
+  border-radius: var(--radius-sm);
+  padding: 0.7rem 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 900px) {
+  .voice-reflection-grid,
+  .mkc-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Reader Display Heading — Stitch Direction A uses Plus Jakarta Sans Bold for headings, Newsreader strictly for body prose */
+.reader-article-card h1,
+.reader-title {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  letter-spacing: -0.024em;
+  line-height: 1.18;
+}
+
+/* High-priority 6-Script Indic Typography Overrides (ensures headings & body always load native Noto Sans script fonts) */
+.font-hi {
+  font-family: 'Noto Sans Devanagari', 'Plus Jakarta Sans', sans-serif !important;
+}
+.font-kn {
+  font-family: 'Noto Sans Kannada', 'Plus Jakarta Sans', sans-serif !important;
+}
+.font-ta {
+  font-family: 'Noto Sans Tamil', 'Plus Jakarta Sans', sans-serif !important;
+}
+.font-te {
+  font-family: 'Noto Sans Telugu', 'Plus Jakarta Sans', sans-serif !important;
+}
+.font-bn {
+  font-family: 'Noto Sans Bengali', 'Plus Jakarta Sans', sans-serif !important;
+}
+.font-ml {
+  font-family: 'Noto Sans Malayalam', 'Plus Jakarta Sans', sans-serif !important;
+}
+
 @media (max-width: 1080px) {
   .reader-workspace.with-assistant {
     display: block;
@@ -2921,6 +4394,15 @@ dialog.mempa-dialog::backdrop {
 
 /* Responsive */
 @media (max-width: 960px) {
+  .editorial-header-inner {
+    padding: 0.9rem 1.15rem;
+  }
+  .editorial-lang-chip {
+    display: none;
+  }
+  .editorial-nav {
+    gap: 1.25rem;
+  }
   .app-shell {
     grid-template-columns: 1fr;
   }

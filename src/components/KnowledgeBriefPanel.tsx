@@ -12,11 +12,11 @@ import {
   Plus,
   RefreshCw,
   Save,
-  Scale,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
+import { OrganicThreadMark } from './BrandMarks';
+import { DifferentPerspective } from './AiMoments';
 import type {
   Book,
   KnowledgeBrief,
@@ -337,7 +337,7 @@ export function KnowledgeBriefPanel({
               disabled={busy || !question.trim() || activeBooks.length === 0}
               onClick={() => void handleGenerate()}
             >
-              {busy ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
+              {busy ? <Loader2 size={15} className="spin" /> : <OrganicThreadMark state="connected" size="sm" />}
               {busy ? 'Synthesizing Knowledge Brief…' : 'Build Knowledge Brief'}
             </button>
           </div>
@@ -476,16 +476,13 @@ export function KnowledgeBriefPanel({
                   </ul>
                 </div>
 
-                <div style={{ padding: '0.9rem 1rem', borderRadius: '11px', background: 'var(--bg-coral-soft)', border: '1px solid rgba(212, 91, 67, 0.24)' }}>
-                  <div className="kb-section-label" style={{ color: '#9a3624' }}>
-                    <Scale size={12} /> 4 · Where Sources Disagree (Contradictions Preserved)
-                  </div>
-                  <ul className="kb-list">
+                <DifferentPerspective eyebrow="4 · Where Sources Disagree (Contradictions Preserved)">
+                  <ul className="kb-list" style={{ marginTop: 0 }}>
                     {activeBrief.disagreements.map((d, idx) => (
                       <li key={idx}>{d}</li>
                     ))}
                   </ul>
-                </div>
+                </DifferentPerspective>
               </div>
 
               {/* 5. User's Own Notes & Reflections (Clearly separated from published claims) */}

@@ -5,14 +5,11 @@ import {
   BookOpen,
   BookmarkPlus,
   Check,
-  Globe,
-  Lightbulb,
   Loader2,
   MessageSquarePlus,
   Mic,
   Send,
   ShieldAlert,
-  Sparkles,
   Square,
   X,
 } from 'lucide-react';
@@ -26,9 +23,11 @@ import type {
   SupportedLanguageCode,
   UserMemory,
 } from '../types/mempa';
-import { inferSourceType, SOURCE_TYPE_META } from '../lib/coach';
+import { inferSourceType } from '../lib/coach';
 import { discussWithAssistant, transcribeRecallWithSaaras } from '../lib/sarvamApi';
 import { WavVoiceRecorder } from '../lib/audioRecorder';
+import { detectIndicScriptClass, LANG_SHORT_NATIVE } from '../lib/indicTypography';
+import { OrganicThreadMark } from './BrandMarks';
 
 type ContextualAssistantPanelProps = {
   open: boolean;
@@ -42,6 +41,7 @@ type ContextualAssistantPanelProps = {
   userMemories: UserMemory[];
   personalizationEnabled: boolean;
   responseLanguage: SupportedLanguageCode;
+  onChangeResponseLanguage?: (lang: SupportedLanguageCode) => void;
   onClearSelectedPassage: () => void;
   onClose: () => void;
   onSaveAsNote: (text: string, blockId?: string, pageNumber?: number) => void;
@@ -56,6 +56,8 @@ type ContextualAssistantPanelProps = {
   }) => void;
   onOpenBook?: (bookId: string, jump?: Omit<ReaderJumpTarget, 'bookId'>) => void;
 };
+
+const INLINE_EXPLAIN_LANGS: SupportedLanguageCode[] = ['en-IN', 'kn-IN', 'hi-IN'];
 
 const SOURCE_STARTERS: Record<SourceType, string[]> = {
   book_nonfiction: [
@@ -109,6 +111,7 @@ export function ContextualAssistantPanel({
   userMemories,
   personalizationEnabled,
   responseLanguage,
+  onChangeResponseLanguage,
   onClearSelectedPassage,
   onClose,
   onSaveAsNote,
@@ -116,6 +119,7 @@ export function ContextualAssistantPanel({
   onOpenBook,
 }: ContextualAssistantPanelProps) {
   const [scope, setScope] = useState<'source' | 'library'>('source');
+  const [activeExplainLang, setActiveExplainLang] = useState<SupportedLanguageCode>(responseLanguage);
   const [messages, setMessages] = useState<AssistantMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -125,6 +129,15 @@ export function ContextualAssistantPanel({
   const [error, setError] = useState('');
   const recorderRef = useRef<WavVoiceRecorder | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setActiveExplainLang(responseLanguage);
+  }, [responseLanguage]);
+
+  const explainLangOptions = useMemo<SupportedLanguageCode[]>(() => {
+    if (INLINE_EXPLAIN_LANGS.includes(activeExplainLang)) return INLINE_EXPLAIN_LANGS;
+    return [...INLINE_EXPLAIN_LANGS, activeExplainLang];
+  }, [activeExplainLang]);
 
   const sourceType = inferSourceType(book);
   const isFiction = sourceType === 'fiction';
@@ -179,7 +192,7 @@ export function ContextualAssistantPanel({
         userMemories: personalizationEnabled ? userMemories : [],
         allowExternal,
         allowSpoilers: spoilerOverride ?? allowSpoilers,
-        responseLanguage,
+        responseLanguage: activeExplainLang,
       });
 
       const assistantMsg: AssistantMessage = {
@@ -250,14 +263,32 @@ export function ContextualAssistantPanel({
 
   return (
     <aside className="contextual-assistant-panel" aria-label="Contextual reading assistant">
-      {/* Header */}
+      {/* Header: Organic Thread Mark + Inline Explain in EN / ಕನ್ನಡ / हिन्दी (Stitch DirAReader.html) */}
       <div className="cap-header">
-        <div style={{ minInlineSize: 0 }}>
-          <div style={{ fontSize: '0.67rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--brand-forest)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-            <Sparkles size={11} /> Contextual Assistant · {SOURCE_TYPE_META[sourceType].shortLabel}
-          </div>
-          <div style={{ fontFamily: 'var(--font-serif)', fontSize: '0.96rem', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {book.title}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', flex: 1 }}>
+          <OrganicThreadMark state={busy ? 'thinking' : 'connected'} startTone="coral" size="sm" />
+          <span style={{ fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--brand-periwinkle)' }}>
+            Explain in
+          </span>
+          <div className="cap-lang-switcher" role="group" aria-label="Explanation language">
+            {explainLangOptions.map((code) => {
+              const label = LANG_SHORT_NATIVE[code] || code;
+              const isActive = activeExplainLang === code;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  className={`cap-lang-btn ${isActive ? 'active' : ''} ${detectIndicScriptClass(label)}`}
+                  aria-pressed={isActive}
+                  onClick={() => {
+                    setActiveExplainLang(code);
+                    onChangeResponseLanguage?.(code);
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </div>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close contextual assistant">
@@ -265,28 +296,30 @@ export function ContextualAssistantPanel({
         </button>
       </div>
 
-      {/* Scope Toggle: This source vs My library */}
+      {/* Scope Underline Tabs: This source vs My library */}
       <div className="cap-scope-bar">
-        <div style={{ display: 'inline-flex', background: 'var(--bg-subtle)', padding: '0.16rem', borderRadius: '9px', gap: '0.12rem', flex: 1 }}>
+        <div className="underline-tabs" role="tablist" aria-label="Assistant scope">
           <button
             type="button"
-            className={`btn btn-sm ${scope === 'source' ? 'btn-primary' : 'btn-ghost'}`}
-            style={{ flex: 1, fontSize: '0.75rem', padding: '0.24rem 0.5rem' }}
+            role="tab"
+            aria-selected={scope === 'source'}
+            className={`underline-tab ${scope === 'source' ? 'active' : ''}`}
             onClick={() => setScope('source')}
           >
-            <BookOpen size={12} /> This source
+            This source
           </button>
           <button
             type="button"
-            className={`btn btn-sm ${scope === 'library' ? 'btn-primary' : 'btn-ghost'}`}
-            style={{ flex: 1, fontSize: '0.75rem', padding: '0.24rem 0.5rem' }}
+            role="tab"
+            aria-selected={scope === 'library'}
+            className={`underline-tab ${scope === 'library' ? 'active' : ''}`}
             onClick={() => setScope('library')}
           >
-            <Globe size={12} /> My library
+            My library
           </button>
         </div>
 
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.7rem', color: 'var(--ink-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem', fontSize: '0.72rem', color: 'var(--ink-muted)', cursor: 'pointer', whiteSpace: 'nowrap', paddingBlockEnd: '0.35rem' }}>
           <input
             type="checkbox"
             checked={allowExternal}
@@ -368,17 +401,20 @@ export function ContextualAssistantPanel({
         ) : (
           messages.map((msg) => (
             <div key={msg.id} className={`cap-msg cap-msg-${msg.role}`}>
-              <div style={{ fontSize: '0.84rem', lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>
-                {msg.content}
+              <div
+                className={detectIndicScriptClass(msg.content)}
+                style={{ fontSize: '0.88rem', lineHeight: 1.62, whiteSpace: 'pre-wrap' }}
+              >
+                {msg.role === 'user' ? `“${msg.content}”` : msg.content}
               </div>
 
               {msg.role === 'assistant' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', marginBlockStart: '0.5rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginBlockStart: '0.55rem' }}>
                   {msg.spoilerWarning && (
                     <button
                       type="button"
                       className="btn btn-sm"
-                      style={{ alignSelf: 'flex-start', fontSize: '0.72rem', borderColor: 'var(--brand-amber)', color: '#7a4412' }}
+                      style={{ alignSelf: 'flex-start', fontSize: '0.72rem', borderColor: 'var(--brand-amber)', color: 'var(--ink-butter)' }}
                       onClick={() => {
                         setAllowSpoilers(true);
                         const lastUser = [...messages].reverse().find((m) => m.role === 'user');
@@ -390,9 +426,11 @@ export function ContextualAssistantPanel({
                   )}
 
                   {msg.sourceGrounding && msg.sourceGrounding.length > 0 && (
-                    <div className="cap-attr-box">
-                      <span className="cap-attr-label">From source</span>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginBlockStart: '0.2rem' }}>
+                    <div className="cap-connect-box">
+                      <span style={{ fontSize: '0.68rem', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--brand-periwinkle)' }}>
+                        Something connects · From source
+                      </span>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginBlockStart: '0.15rem' }}>
                         {msg.sourceGrounding.map((g, idx) => (
                           <button
                             key={idx}
@@ -528,24 +566,13 @@ export function ContextualAssistantPanel({
 
       {/* Input Footer */}
       <div className="cap-input-bar">
-        <button
-          type="button"
-          className={`btn btn-sm ${recording ? 'btn-amber' : 'btn-ghost'}`}
-          onClick={handleToggleVoice}
-          disabled={busy}
-          aria-label={recording ? 'Stop dictation' : 'Dictate question'}
-          title="Optional voice input"
-          style={{ padding: '0.38rem' }}
-        >
-          {recording ? <Square size={13} /> : <Mic size={14} />}
-        </button>
         <input
           type="text"
           aria-label="Ask contextual assistant"
           placeholder={
             scope === 'source'
-              ? 'Ask about this passage or chapter…'
-              : 'Connect with your library…'
+              ? 'Ask in ಕನ್ನಡ, Hinglish, or EN…'
+              : 'Connect ideas across your library…'
           }
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -558,13 +585,25 @@ export function ContextualAssistantPanel({
           style={{
             flex: 1,
             minInlineSize: 0,
-            padding: '0.42rem 0.6rem',
-            borderRadius: '8px',
-            border: '1px solid var(--border-strong)',
-            background: 'var(--bg-paper)',
-            fontSize: '0.82rem',
+            padding: '0.46rem 0.68rem',
+            borderRadius: 'var(--radius-sm)',
+            border: '1px solid var(--border-hairline)',
+            background: 'var(--bg-card)',
+            color: 'var(--ink-primary)',
+            fontSize: '0.84rem',
           }}
         />
+        <button
+          type="button"
+          className={`btn btn-sm ${recording ? 'btn-amber' : ''}`}
+          onClick={handleToggleVoice}
+          disabled={busy}
+          aria-label={recording ? 'Stop dictation' : 'Record voice reflection'}
+          title="Voice input"
+          style={{ padding: '0.42rem', color: recording ? undefined : 'var(--brand-periwinkle)' }}
+        >
+          {recording ? <Square size={14} /> : <Mic size={15} />}
+        </button>
         <button
           type="button"
           className="btn btn-primary btn-sm"

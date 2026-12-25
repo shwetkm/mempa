@@ -19,7 +19,6 @@ import {
   Save,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   Square,
   Tablet,
   Trash2,
@@ -27,6 +26,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
+import { OrganicThreadMark } from './BrandMarks';
 import type {
   CoachPreferences,
   CoachStyle,
@@ -489,33 +489,39 @@ export function GoalSettingsDialog({
       </div>
 
       <div className="dialog-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        {/* Settings Section Switcher */}
-        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+        {/* Settings Section Underline Switcher (Stitch Direction A) */}
+        <div className="underline-tabs" role="tablist" aria-label="Settings sections">
           <button
             type="button"
-            className={`btn btn-sm ${tab === 'coach' ? 'btn-primary' : ''}`}
+            role="tab"
+            aria-selected={tab === 'coach'}
+            className={`underline-tab ${tab === 'coach' ? 'active' : ''}`}
             onClick={() => setTab('coach')}
           >
-            <SlidersHorizontal size={13} /> Reading Rhythm &amp; Coach
+            Reading Rhythm &amp; Coach
           </button>
           <button
             type="button"
-            className={`btn btn-sm ${tab === 'memory' ? 'btn-primary' : ''}`}
+            role="tab"
+            aria-selected={tab === 'memory'}
+            className={`underline-tab ${tab === 'memory' ? 'active' : ''}`}
             onClick={() => setTab('memory')}
           >
-            <UserCheck size={13} /> What mempa knows about me
+            What mempa knows about me
             {pendingCount > 0 && (
-              <span className="pill pill-amber" style={{ fontSize: '0.64rem', padding: '0.02rem 0.36rem', marginInlineStart: '0.2rem' }}>
+              <span className="pill pill-amber" style={{ fontSize: '0.64rem', padding: '0.02rem 0.36rem', marginInlineStart: '0.35rem' }}>
                 {pendingCount} to review
               </span>
             )}
           </button>
           <button
             type="button"
-            className={`btn btn-sm ${tab === 'preferences' ? 'btn-primary' : ''}`}
+            role="tab"
+            aria-selected={tab === 'preferences'}
+            className={`underline-tab ${tab === 'preferences' ? 'active' : ''}`}
             onClick={() => setTab('preferences')}
           >
-            <Languages size={13} /> Languages, Sources &amp; Backup
+            Languages, Sources &amp; Backup
           </button>
         </div>
 
@@ -1072,7 +1078,7 @@ export function GoalSettingsDialog({
                 </div>
               </div>
               <button type="button" className="btn btn-sm" onClick={() => { onClose(); onOpenPersonalize(); }}>
-                <Sparkles size={13} /> Personalize Collections
+                <OrganicThreadMark state="connected" size="sm" /> Personalize Collections
               </button>
             </div>
 

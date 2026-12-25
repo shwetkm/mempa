@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, BookMarked, CheckCircle2, FileText, Globe, Menu, Plus, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import type {
   AppTheme,
   AssistantConversation,
@@ -36,7 +36,7 @@ import type {
 import { extractUserMemories, type DesignedCollectionGroup } from './lib/sarvamApi';
 import { createBlankState, loadMempaState, resetMempaState, saveMempaState } from './lib/storage';
 import { deletePdfBinary } from './lib/pdfStore';
-import { getCollectionPathLabel, getDescendantCollectionIds } from './lib/collections';
+import { getDescendantCollectionIds } from './lib/collections';
 import {
   computeWeeklyRhythmAndObservations,
   DEFAULT_COACH_PREFERENCES,
@@ -57,7 +57,7 @@ import {
   todayKey,
 } from './lib/gamification';
 import { isBookDueNow, RECALL_PASS_THRESHOLD } from './lib/srs';
-import { Sidebar } from './components/Sidebar';
+import { TopNavHeader } from './components/TopNavHeader';
 import { TodayView } from './components/TodayView';
 import { BookshelfView } from './components/BookshelfView';
 import { ReaderView } from './components/ReaderView';
@@ -88,13 +88,10 @@ export default function App() {
     return recent?.id || initial.books[0]?.id || 'book-kahneman';
   });
   const [autoListen, setAutoListen] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [assistantSubTab, setAssistantSubTab] = useState<AssistantSubTab>('chat');
   const [assistantFocusBookId, setAssistantFocusBookId] = useState<string | null>(null);
   const [readerJumpTarget, setReaderJumpTarget] = useState<ReaderJumpTarget | null>(null);
-  const [addChooserOpen, setAddChooserOpen] = useState(false);
-  const addChooserRef = useRef<HTMLDivElement | null>(null);
 
   const [recallBookId, setRecallBookId] = useState<string | null>(null);
   const recallBook = state.books.find((b) => b.id === recallBookId) || null;
@@ -219,25 +216,6 @@ export default function App() {
     });
   }, [state]);
 
-  // Close compact global Add Content chooser on outside click or Escape
-  useEffect(() => {
-    if (!addChooserOpen) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (addChooserRef.current && !addChooserRef.current.contains(e.target as Node)) {
-        setAddChooserOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setAddChooserOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [addChooserOpen]);
-
   // Keep due dates and local-day state synced while open or on focus
   useEffect(() => {
     const sync = () => setState((prev) => syncStreakAndQuests(prev));
@@ -343,7 +321,6 @@ export default function App() {
     setAutoListen(listen);
     setReaderJumpTarget(jump ? { bookId, ...jump } : null);
     setActiveTab('reader');
-    setMobileMenuOpen(false);
   };
 
   const handleSaveReadingPosition = (
@@ -1436,14 +1413,12 @@ export default function App() {
     setAssistantFocusBookId(bookId);
     setAssistantSubTab('chat');
     setActiveTab('assistant');
-    setMobileMenuOpen(false);
   };
 
   const handleOpenReviewMore = () => {
     setAssistantFocusBookId(null);
     setAssistantSubTab('ideas');
     setActiveTab('assistant');
-    setMobileMenuOpen(false);
   };
 
   const handleUpdatePhysicalProgress = (
@@ -1929,157 +1904,27 @@ export default function App() {
     setState((prev) => ({ ...prev, isSampleShelf: false }));
   };
 
-  const selectedCollectionPath =
-    selectedCollectionId === 'all'
-      ? ''
-      : selectedCollectionId === '__unsorted__'
-        ? 'Unsorted'
-        : getCollectionPathLabel(collections, selectedCollectionId);
-
-  const topTitle =
-    activeTab === 'today'
-      ? 'Today'
-      : activeTab === 'library'
-        ? selectedCollectionPath || 'Library'
-        : activeTab === 'assistant'
-          ? 'Assistant'
-          : activeBook?.title || 'Reader';
-
-  const topSubtitle =
-    activeTab === 'today'
-      ? 'Read more. Think deeper. Remember what matters.'
-      : activeTab === 'library'
-        ? 'Books, articles, research papers & PDFs'
-        : activeTab === 'assistant'
-          ? 'Discuss, synthesize Knowledge Briefs, recall & connect'
-          : activeBook?.author || '';
-
   return (
-    <div className="app-shell">
-      <Sidebar
-        activeTab={activeTab}
-        activeBookId={activeBookId}
-        selectedCollectionId={selectedCollectionId}
-        collections={collections}
-        books={state.books}
-        recalls={state.recalls}
-        goal={state.goal}
-        daysReadThisWeek={daysReadThisWeek}
-        dueCount={dueCount}
-        appTheme={appTheme}
-        mobileOpen={mobileMenuOpen}
-        onSelectTab={(tab) => {
-          if (tab === 'library') setSelectedCollectionId('all');
-          setActiveTab(tab);
-          setMobileMenuOpen(false);
-        }}
-        onSelectCollection={(colId) => {
-          setSelectedCollectionId(colId);
-          setActiveTab('library');
-          setMobileMenuOpen(false);
-        }}
-        onCreateCollection={handleCreateCollection}
-        onDeleteCollection={handleDeleteCollection}
-        onOpenPersonalize={() => {
-          setMobileMenuOpen(false);
-          setOnboardingModal({ open: true, mode: 'personalize' });
-        }}
-        onOpenBook={(id) => handleOpenBook(id, false)}
-        onDeleteBook={handleDeleteBook}
-        onToggleAppTheme={handleToggleAppTheme}
-        onOpenSettings={() => {
-          setMobileMenuOpen(false);
-          setSettingsOpen(true);
-        }}
-      />
-
-      {mobileMenuOpen && (
-        <div
-          onClick={() => setMobileMenuOpen(false)}
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', zIndex: 42 }}
+    <div className="app-shell-editorial">
+      {activeTab !== 'reader' && (
+        <TopNavHeader
+          activeTab={activeTab}
+          books={state.books}
+          activeBook={activeBook}
+          languagePreferences={state.languagePreferences}
+          dueCount={dueCount}
+          appTheme={appTheme}
+          onSelectTab={(tab) => {
+            if (tab === 'library') setSelectedCollectionId('all');
+            setActiveTab(tab);
+          }}
+          onOpenAddBook={(mode) => setAddBookState({ open: true, mode, targetBookId: 'new' })}
+          onToggleAppTheme={handleToggleAppTheme}
+          onOpenSettings={() => setSettingsOpen(true)}
         />
       )}
 
       <div className="main-area">
-        <header className="topbar">
-          <div className="topbar-left">
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm mobile-menu-btn"
-              onClick={() => setMobileMenuOpen((v) => !v)}
-              aria-label="Toggle navigation menu"
-            >
-              <Menu size={18} />
-            </button>
-            <div>
-              <div className="topbar-title">{topTitle}</div>
-              {topSubtitle && <div className="topbar-sub">{topSubtitle}</div>}
-            </div>
-          </div>
-
-          <div className="topbar-actions" ref={addChooserRef} style={{ position: 'relative' }}>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              aria-expanded={addChooserOpen}
-              aria-haspopup="menu"
-              onClick={() => setAddChooserOpen((v) => !v)}
-            >
-              <Plus size={14} /> Add Content
-            </button>
-
-            {addChooserOpen && (
-              <div className="add-chooser-popover" role="menu" aria-label="Add content options">
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="add-chooser-item"
-                  onClick={() => {
-                    setAddChooserOpen(false);
-                    setAddBookState({ open: true, mode: 'physical', targetBookId: 'new' });
-                  }}
-                >
-                  <BookMarked size={15} color="var(--brand-forest)" />
-                  <div>
-                    <div className="add-chooser-title">Add a book</div>
-                    <div className="add-chooser-desc">Physical book, Kindle notes, or EPUB</div>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="add-chooser-item"
-                  onClick={() => {
-                    setAddChooserOpen(false);
-                    setAddBookState({ open: true, mode: 'url', targetBookId: 'new' });
-                  }}
-                >
-                  <Globe size={15} color="var(--brand-forest)" />
-                  <div>
-                    <div className="add-chooser-title">Paste a link</div>
-                    <div className="add-chooser-desc">Web article, newsletter, or essay URL</div>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="add-chooser-item"
-                  onClick={() => {
-                    setAddChooserOpen(false);
-                    setAddBookState({ open: true, mode: 'pdf', targetBookId: 'new' });
-                  }}
-                >
-                  <FileText size={15} color="var(--brand-forest)" />
-                  <div>
-                    <div className="add-chooser-title">Upload a file</div>
-                    <div className="add-chooser-desc">PDF, research paper, scanned page, or text</div>
-                  </div>
-                </button>
-              </div>
-            )}
-          </div>
-        </header>
-
         {storageWarning && (
           <div
             role="alert"
@@ -2116,6 +1961,7 @@ export default function App() {
             <TodayView
               goal={state.goal}
               coachPreferences={coachPreferences}
+              languagePreferences={state.languagePreferences}
               dailyLog={state.dailyLog || {}}
               readingSessions={state.readingSessions || []}
               minutesToday={state.gamification.dailyQuests.minutesLogged}
@@ -2127,6 +1973,7 @@ export default function App() {
               weeklyReflections={state.weeklyReflections || []}
               onSaveWeeklyReflection={handleSaveWeeklyReflection}
               onOpenBook={handleOpenBook}
+              onOpenLibrary={() => setActiveTab('library')}
               onStartRecall={(b) => setRecallBookId(b.id)}
               onSnoozeRecall={handleSnoozeRecall}
               onOpenReviewMore={handleOpenReviewMore}
@@ -2155,6 +2002,7 @@ export default function App() {
               onSelectCollection={setSelectedCollectionId}
               onCreateCollection={handleCreateCollection}
               onMoveCollection={handleMoveCollection}
+              onDeleteCollection={handleDeleteCollection}
               onMoveBookToCollection={handleMoveBookToCollection}
               onToggleBookCollection={handleToggleBookCollection}
               onUpdateBookMeta={handleUpdateBookMeta}

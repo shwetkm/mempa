@@ -14,13 +14,13 @@ import {
   Plus,
   RotateCcw,
   SlidersHorizontal,
-  Sparkles,
   Tag,
   Trash2,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { OrganicThreadMark } from './BrandMarks';
 import type {
   Book,
   GraphNodeKind,
@@ -876,7 +876,7 @@ export function IdeaConstellation({
           }}
         >
           <span>
-            <Sparkles size={13} style={{ display: 'inline', verticalAlign: '-2px', color: '#f5bc62', marginInlineEnd: '0.35rem' }} />
+            <OrganicThreadMark state="connected" size="sm" />{' '}
             You have {totalTakeaways} saved {totalTakeaways === 1 ? 'takeaway' : 'takeaways'} so far. Capture 3+ takeaways across your books &amp; articles to watch richer cross-book bridges light up — or click <strong>Discover Links</strong> to suggest bridges now.
           </span>
         </div>
@@ -1716,7 +1716,7 @@ export function IdeaConstellation({
       {placementSuggestion && (
         <div style={{ padding: '0.75rem 0.9rem', borderRadius: '11px', background: 'rgba(245,188,98,0.14)', border: '1px solid rgba(245,188,98,0.36)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem', fontSize: '0.82rem' }}>
           <span>
-            <Sparkles size={13} style={{ display: 'inline', verticalAlign: '-2px', color: '#f5bc62', marginInlineEnd: '0.3rem' }} />
+            <OrganicThreadMark state="connected" size="sm" />{' '}
             Suggested link ({placementSuggestion.confidence}% fit):{' '}
             <strong>{placementSuggestion.newNodeLabel}</strong> →{' '}
             <span style={{ color: RELATION_META[placementSuggestion.relation].color, fontWeight: 700 }}>

@@ -22,7 +22,6 @@ import {
   RotateCcw,
   Send,
   ShieldAlert,
-  Sparkles,
   Square,
   Tag,
   Timer,
@@ -32,6 +31,9 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
+import { OrganicThreadMark, ThoughtTrailSpine } from './BrandMarks';
+import { SomethingConnects } from './AiMoments';
+import { detectIndicScriptClass } from '../lib/indicTypography';
 import type {
   AssistantConversation,
   AssistantMessage,
@@ -74,6 +76,7 @@ import { WavVoiceRecorder } from '../lib/audioRecorder';
 import { HIGHLIGHT_PALETTE } from './MathText';
 import { KnowledgeBriefPanel } from './KnowledgeBriefPanel';
 import { IdeaConstellation } from './IdeaConstellation';
+import { MultilingualKnowledgeCard } from './MultilingualKnowledgeCard';
 
 export type AssistantSubTab = 'chat' | 'synthesis' | 'ideas' | 'connections';
 
@@ -729,68 +732,74 @@ export function AssistantView({
   };
 
   return (
-    <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
-      {/* Unified Assistant Sub-Navigation (Chat is default; Constellation is optional) */}
-      <section className="surface-card" style={{ padding: '0.85rem 1.15rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.65rem' }}>
-        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+    <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: '1.35rem' }}>
+      {/* Unified Assistant Underline Sub-Navigation (Stitch Direction A) */}
+      <nav className="assistant-subnav" aria-label="Assistant sections">
+        <div className="underline-tabs" role="tablist">
           <button
             type="button"
-            className={`btn btn-sm ${subTab === 'chat' ? 'btn-primary' : ''}`}
+            role="tab"
+            aria-selected={subTab === 'chat'}
+            className={`underline-tab ${subTab === 'chat' ? 'active' : ''}`}
             onClick={() => setSubTab('chat')}
           >
-            <MessageSquareText size={13} /> Discuss &amp; Ask
+            Discuss
           </button>
           <button
             type="button"
-            className={`btn btn-sm ${subTab === 'synthesis' ? 'btn-primary' : ''}`}
+            role="tab"
+            aria-selected={subTab === 'synthesis'}
+            className={`underline-tab ${subTab === 'synthesis' ? 'active' : ''}`}
             onClick={() => setSubTab('synthesis')}
           >
-            <Layers size={13} /> Knowledge Briefs{knowledgeBriefs.length > 0 ? ` (${knowledgeBriefs.length})` : ''}
+            Knowledge Briefs{knowledgeBriefs.length > 0 ? ` (${knowledgeBriefs.length})` : ''}
           </button>
           <button
             type="button"
-            className={`btn btn-sm ${subTab === 'ideas' ? 'btn-primary' : ''}`}
+            role="tab"
+            aria-selected={subTab === 'ideas'}
+            className={`underline-tab ${subTab === 'ideas' ? 'active' : ''}`}
             onClick={() => setSubTab('ideas')}
           >
-            <Lightbulb size={13} /> Ideas &amp; Recall{dueBooks.length > 0 ? ` (${dueBooks.length} due)` : ''}
+            Ideas &amp; Recall{dueBooks.length > 0 ? ` (${dueBooks.length} due)` : ''}
           </button>
           <button
             type="button"
-            className={`btn btn-sm ${subTab === 'connections' ? 'btn-primary' : ''}`}
+            role="tab"
+            aria-selected={subTab === 'connections'}
+            className={`underline-tab ${subTab === 'connections' ? 'active' : ''}`}
             onClick={() => setSubTab('connections')}
           >
-            <Network size={13} /> Connections
+            Connections
           </button>
         </div>
 
-        <span style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
+        <span className="font-mono-sm" style={{ color: 'var(--ink-muted)', paddingBlockEnd: '0.45rem' }}>
           {ideasKept} {ideasKept === 1 ? 'idea' : 'ideas'} kept · {knowledgeBriefs.length} {knowledgeBriefs.length === 1 ? 'brief' : 'briefs'}
         </span>
-      </section>
+      </nav>
 
-      {/* TAB 1: UNIFIED CONVERSATION SURFACE (Discuss, Remember, Connect, Synthesize) */}
+      {/* TAB 1: OPEN CONVERSATIONAL THOUGHT TRAIL (Stitch DirAAssistant.html) */}
       {subTab === 'chat' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-          {/* Source Scope & Thread Strip */}
-          <section className="surface-card" style={{ padding: '0.95rem 1.15rem', display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+        <div className="assistant-trail-shell">
+          {/* Quiet Source Scope & Thread Strip */}
+          <section className="assistant-scope-strip">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                <div style={{ display: 'inline-flex', background: 'var(--bg-subtle)', padding: '0.16rem', borderRadius: '9px', gap: '0.12rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+                <div className="today-script-switcher" role="group" aria-label="Conversation scope">
                   <button
                     type="button"
-                    className={`btn btn-sm ${chatScope === 'library' ? 'btn-primary' : 'btn-ghost'}`}
-                    style={{ fontSize: '0.76rem', padding: '0.24rem 0.6rem' }}
+                    className={`today-script-btn ${chatScope === 'library' ? 'active' : ''}`}
                     onClick={() => {
                       setChatScope('library');
                       setAttachedBookIds([]);
                     }}
                   >
-                    <Globe size={12} /> My library ({activeBooks.length})
+                    My library ({activeBooks.length})
                   </button>
                   <button
                     type="button"
-                    className={`btn btn-sm ${chatScope !== 'library' ? 'btn-primary' : 'btn-ghost'}`}
-                    style={{ fontSize: '0.76rem', padding: '0.24rem 0.6rem' }}
+                    className={`today-script-btn ${chatScope !== 'library' ? 'active' : ''}`}
                     onClick={() => {
                       setChatScope('selected');
                       if (attachedBookIds.length === 0 && activeBooks[0]) {
@@ -798,13 +807,13 @@ export function AssistantView({
                       }
                     }}
                   >
-                    <BookOpen size={12} /> Selected source{attachedBookIds.length === 1 ? '' : 's'} ({attachedBookIds.length})
+                    Selected sources ({attachedBookIds.length})
                   </button>
                 </div>
 
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.74rem', color: 'var(--ink-secondary)', cursor: 'pointer' }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.75rem', color: 'var(--ink-secondary)', cursor: 'pointer' }}>
                   <input type="checkbox" checked={allowExternal} onChange={(e) => setAllowExternal(e.target.checked)} />
-                  Allow external research (cited separately)
+                  Allow external research
                 </label>
               </div>
 
@@ -813,7 +822,7 @@ export function AssistantView({
                   aria-label="Response language"
                   value={chatLang}
                   onChange={(e) => setChatLang(e.target.value as SupportedLanguageCode)}
-                  style={{ padding: '0.28rem 0.5rem', borderRadius: '8px', border: '1px solid var(--border-hairline)', background: 'var(--bg-paper)', fontSize: '0.75rem' }}
+                  style={{ padding: '0.26rem 0.5rem', borderRadius: '6px', border: '1px solid var(--border-hairline)', background: 'var(--bg-card)', color: 'var(--ink-primary)', fontSize: '0.75rem' }}
                 >
                   {ASSISTANT_LANGUAGES.map((l) => (
                     <option key={l.code} value={l.code}>{l.label}</option>
@@ -828,13 +837,12 @@ export function AssistantView({
                       setChatError('');
                     }}
                   >
-                    <Plus size={12} /> New Chat
+                    <Plus size={12} /> New Trail
                   </button>
                 )}
               </div>
             </div>
 
-            {/* Source Picker Chips when bounded discussion is active */}
             {chatScope !== 'library' && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', paddingTop: '0.45rem', borderBlockStart: '1px solid var(--border-hairline)' }}>
                 {activeBooks.map((b) => {
@@ -857,7 +865,7 @@ export function AssistantView({
             )}
 
             {hasFictionAttached && (
-              <div className="cap-guard-banner cap-guard-amber" style={{ borderRadius: '9px' }}>
+              <div className="cap-guard-banner cap-guard-amber" style={{ borderRadius: '8px' }}>
                 <ShieldAlert size={13} />
                 <span style={{ flex: 1 }}>
                   {allowSpoilers ? 'Fiction spoilers enabled.' : 'Fiction spoiler guard active (respecting your current reading position).'}
@@ -874,19 +882,18 @@ export function AssistantView({
             )}
 
             {hasPhysicalOnlyAttached && (
-              <div className="cap-guard-banner cap-guard-sage" style={{ borderRadius: '9px' }}>
+              <div className="cap-guard-banner cap-guard-sage" style={{ borderRadius: '8px' }}>
                 <span>
                   Physical book scope: answers stay grounded in your entered notes, highlights, and scanned pages — mempa never pretends to read unseen pages.
                 </span>
               </div>
             )}
 
-            {/* Recent conversations strip */}
             {assistantThreads.length > 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', fontSize: '0.73rem' }}>
                 <span style={{ color: 'var(--ink-muted)', fontWeight: 600 }}>Recent:</span>
                 {assistantThreads.slice(0, 5).map((th) => (
-                  <div key={th.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.15rem' }}>
+                  <div key={th.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.12rem' }}>
                     <button
                       type="button"
                       className={`btn btn-sm ${activeThread?.id === th.id ? 'btn-primary' : 'btn-ghost'}`}
@@ -913,23 +920,26 @@ export function AssistantView({
             )}
           </section>
 
-          {/* Main Conversation Surface */}
-          <section className="surface-card" style={{ padding: '1.15rem 1.25rem', display: 'flex', flexDirection: 'column', gap: '0.9rem', minBlockSize: '360px' }}>
+          {/* Open Conversational Thought Trail Surface */}
+          <section style={{ display: 'flex', flexDirection: 'column', gap: '1.35rem', minBlockSize: '340px' }}>
             {!activeThread || activeThread.messages.length === 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem', flex: 1, justifyContent: 'center', paddingBlock: '0.5rem' }}>
-                <div>
-                  <div className="section-kicker" style={{ color: 'var(--brand-forest)' }}>
-                    Personal Knowledge Assistant
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem', flex: 1, justifyContent: 'center', paddingBlock: '0.5rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                    <OrganicThreadMark state="connected" size="sm" />
+                    <span style={{ fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--brand-forest)' }}>
+                      Personal Knowledge Companion
+                    </span>
                   </div>
-                  <h2 style={{ margin: '0.15rem 0 0', fontFamily: 'var(--font-serif)', fontSize: '1.3rem', fontWeight: 700 }}>
+                  <h1 className="today-display-h1" style={{ fontSize: 'clamp(1.5rem, 2.6vw, 2.05rem)' }}>
                     Discuss, retrieve, connect, or synthesize what you read.
-                  </h2>
-                  <p style={{ margin: '0.28rem 0 0', fontSize: '0.84rem', color: 'var(--ink-secondary)', maxInlineSize: '64ch', lineHeight: 1.55 }}>
-                    Every answer separates what your sources say, what you’ve previously noted, and what the assistant infers. Nothing in chat is automatically saved to memory unless you approve and save it.
+                  </h1>
+                  <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--ink-secondary)', maxInlineSize: '62ch', lineHeight: 1.58 }}>
+                    Ask in English, ಕನ್ನಡ, हिन्दी, or Hinglish. Every answer keeps published sources, your own notes, and assistant analysis clearly separated.
                   </p>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.6rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.7rem' }}>
                   {CAPABILITY_STARTERS.map((item) => (
                     <button
                       key={item.capability}
@@ -945,10 +955,10 @@ export function AssistantView({
                         }
                       }}
                     >
-                      <span className="pill pill-sage" style={{ alignSelf: 'flex-start', fontSize: '0.67rem' }}>
+                      <span style={{ fontSize: '0.7rem', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--brand-forest)' }}>
                         {item.capability}
                       </span>
-                      <span style={{ fontSize: '0.83rem', color: 'var(--ink-primary)', lineHeight: 1.45 }}>
+                      <span style={{ fontSize: '0.85rem', color: 'var(--ink-primary)', lineHeight: 1.48 }}>
                         {item.prompt}
                       </span>
                     </button>
@@ -956,7 +966,7 @@ export function AssistantView({
                 </div>
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', flex: 1 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', flex: 1 }}>
                 {activeThread.messages.map((msg) => {
                   const primarySourceId =
                     msg.sourceGrounding?.[0]?.bookId ||
@@ -964,116 +974,144 @@ export function AssistantView({
                     attachedBookIds[0] ||
                     activeBooks[0]?.id;
                   const primarySourceBook = activeBooks.find((b) => b.id === primarySourceId);
+                  const msgIndicClass = detectIndicScriptClass(msg.content);
+
+                  if (msg.role === 'user') {
+                    return (
+                      <div key={msg.id} className="assistant-user-prompt">
+                        <span style={{ fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--brand-forest)' }}>
+                          You asked
+                        </span>
+                        <h2 className={`assistant-user-heading ${msgIndicClass}`}>{msg.content}</h2>
+                      </div>
+                    );
+                  }
 
                   return (
-                    <div key={msg.id} className={`cap-msg cap-msg-${msg.role}`} style={{ maxInlineSize: msg.role === 'user' ? '82%' : '100%' }}>
-                      <div style={{ fontSize: '0.88rem', lineHeight: 1.58, whiteSpace: 'pre-wrap' }}>
-                        {msg.content}
+                    <div key={msg.id} className="thought-trail">
+                      <ThoughtTrailSpine height={220} />
+
+                      {/* Node 1: Periwinkle Synthesis */}
+                      <div className="thought-trail-node">
+                        <span className="thought-trail-dot dot-periwinkle" aria-hidden="true" />
+                        <div style={{ flex: 1, minInlineSize: 0 }}>
+                          <SomethingConnects eyebrow="Something connects · Grounded synthesis">
+                            <div
+                              className={msgIndicClass}
+                              style={{ fontSize: '0.92rem', lineHeight: 1.65, whiteSpace: 'pre-wrap', color: 'var(--ink-primary)' }}
+                            >
+                              {msg.content}
+                            </div>
+
+                            {msg.spoilerWarning && (
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                style={{ alignSelf: 'flex-start', marginBlockStart: '0.5rem', borderColor: 'var(--brand-amber)', color: 'var(--ink-butter)' }}
+                                onClick={() => {
+                                  setAllowSpoilers(true);
+                                  const lastUser = [...activeThread.messages].reverse().find((m) => m.role === 'user');
+                                  if (lastUser) void handleSendChat(lastUser.content, true);
+                                }}
+                              >
+                                Allow spoilers &amp; answer anyway
+                              </button>
+                            )}
+                          </SomethingConnects>
+                        </div>
                       </div>
 
-                      {msg.role === 'assistant' && (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginBlockStart: '0.55rem' }}>
-                          {msg.spoilerWarning && (
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              style={{ alignSelf: 'flex-start', borderColor: 'var(--brand-amber)', color: '#7a4412' }}
-                              onClick={() => {
-                                setAllowSpoilers(true);
-                                const lastUser = [...activeThread.messages].reverse().find((m) => m.role === 'user');
-                                if (lastUser) void handleSendChat(lastUser.content, true);
-                              }}
-                            >
-                              Allow spoilers &amp; answer anyway
-                            </button>
-                          )}
-
-                          {msg.sourceGrounding && msg.sourceGrounding.length > 0 && (
-                            <div className="cap-attr-box">
-                              <span className="cap-attr-label">Published source grounding</span>
-                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginBlockStart: '0.25rem' }}>
-                                {msg.sourceGrounding.map((g, idx) => (
-                                  <button
-                                    key={idx}
-                                    type="button"
-                                    className="book-col-tag"
-                                    style={{ marginBlockStart: 0 }}
-                                    title={g.quote || g.location}
-                                    onClick={() => onOpenBook(g.bookId, { anchor: g.location, snippet: g.quote })}
+                      {/* Node 2: Cross-Language Left-Ruled Source Excerpts */}
+                      {msg.sourceGrounding && msg.sourceGrounding.length > 0 && (
+                        <div className="thought-trail-node">
+                          <span className="thought-trail-dot dot-coral" aria-hidden="true" />
+                          <div className="assistant-excerpt-grid">
+                            {msg.sourceGrounding.map((g, idx) => (
+                              <button
+                                key={idx}
+                                type="button"
+                                className={`assistant-excerpt-link ${idx % 2 === 1 ? 'tone-forest' : ''}`}
+                                onClick={() => onOpenBook(g.bookId, { anchor: g.location, snippet: g.quote })}
+                              >
+                                <span
+                                  className="font-mono-sm"
+                                  style={{ color: idx % 2 === 1 ? 'var(--brand-forest)' : 'var(--brand-coral)' }}
+                                >
+                                  {g.title}
+                                  {g.location ? ` · ${g.location}` : ''}
+                                </span>
+                                {g.quote && (
+                                  <span
+                                    className={`font-reading-md italic ${detectIndicScriptClass(g.quote)}`}
+                                    style={{ fontSize: '0.95rem', lineHeight: 1.5, color: 'var(--ink-primary)' }}
                                   >
-                                    <BookOpen size={11} />
-                                    <span>
-                                      {g.title}
-                                      {g.location ? ` · ${g.location}` : ''}
-                                    </span>
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          )}
+                                    “{g.quote}”
+                                  </span>
+                                )}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
 
+                      {/* Node 3: User Notes, External Citations, Analysis & Explicit Save Controls */}
+                      <div className="thought-trail-node">
+                        <span className="thought-trail-dot dot-periwinkle" aria-hidden="true" />
+                        <div style={{ flex: 1, minInlineSize: 0, display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
                           {msg.userNotesReferenced && msg.userNotesReferenced.length > 0 && (
-                            <div className="cap-attr-box">
-                              <span className="cap-attr-label">Your own notes &amp; takeaways referenced</span>
+                            <div style={{ borderInlineStart: '2px solid var(--brand-coral)', paddingInlineStart: '0.85rem' }}>
+                              <span style={{ fontSize: '0.7rem', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--brand-coral)' }}>
+                                From your own notes &amp; takeaways
+                              </span>
                               {msg.userNotesReferenced.map((n, i) => (
-                                <div key={i} style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginBlockStart: '0.16rem' }}>
-                                  • {n}
+                                <div key={i} className={detectIndicScriptClass(n)} style={{ fontSize: '0.84rem', color: 'var(--ink-primary)', marginBlockStart: '0.18rem' }}>
+                                  {n}
                                 </div>
                               ))}
                             </div>
                           )}
 
                           {msg.analysisNote && (
-                            <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
-                              <strong>Assistant analysis:</strong> {msg.analysisNote}
+                            <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                              <strong style={{ color: 'var(--ink-primary)' }}>Assistant analysis:</strong> {msg.analysisNote}
                             </div>
                           )}
 
                           {msg.externalKnowledgeUsed && (
-                            <div style={{ fontSize: '0.74rem', color: '#7a4412', background: 'var(--bg-amber-soft)', padding: '0.45rem 0.65rem', borderRadius: '8px', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-                              <div style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', fontSize: '0.65rem' }}>
+                            <div style={{ fontSize: '0.78rem', color: 'var(--ink-butter)', background: 'var(--bg-butter-soft)', padding: '0.6rem 0.85rem', borderRadius: 'var(--radius-sm)', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                              <div style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', fontSize: '0.66rem' }}>
                                 External Web Sources (Outside Your Library)
                               </div>
                               {msg.externalCitations && msg.externalCitations.length > 0 ? (
                                 msg.externalCitations.map((c, idx) => (
-                                  <div key={`${c.url}-${idx}`} style={{ lineHeight: 1.4 }}>
-                                    <a
-                                      href={c.url}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}
-                                    >
+                                  <div key={`${c.url}-${idx}`} style={{ lineHeight: 1.42 }}>
+                                    <a href={c.url} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}>
                                       {c.title}
                                     </a>{' '}
                                     <span style={{ opacity: 0.75 }}>({c.provider})</span>
-                                    {c.snippet && (
-                                      <div style={{ fontSize: '0.71rem', opacity: 0.88 }}>{c.snippet}</div>
-                                    )}
+                                    {c.snippet && <div style={{ fontSize: '0.74rem', opacity: 0.9 }}>{c.snippet}</div>}
                                   </div>
                                 ))
                               ) : (
                                 <span>
                                   Disclosed external knowledge used outside your library
-                                  {msg.externalSources && msg.externalSources.length > 0
-                                    ? `: ${msg.externalSources.join(', ')}`
-                                    : ''}.
+                                  {msg.externalSources && msg.externalSources.length > 0 ? `: ${msg.externalSources.join(', ')}` : ''}.
                                 </span>
                               )}
                             </div>
                           )}
 
                           {msg.uncertaintyNote && (
-                            <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                            <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
                               <AlertTriangle size={12} /> {msg.uncertaintyNote}
                             </div>
                           )}
 
-                          {/* Explicit Save + Optional Listen */}
-                          <div style={{ display: 'flex', gap: '0.38rem', flexWrap: 'wrap', alignItems: 'center', paddingTop: '0.3rem', borderBlockStart: '1px solid var(--border-hairline)' }}>
+                          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center', paddingTop: '0.25rem' }}>
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"
-                              style={{ padding: '0.16rem 0.45rem', fontSize: '0.72rem' }}
+                              style={{ padding: '0.16rem 0.45rem', fontSize: '0.74rem' }}
                               onClick={() => void handlePlayMessage(msg)}
                             >
                               <Volume2 size={12} /> {playingMsgId === msg.id ? 'Stop' : 'Listen'}
@@ -1090,7 +1128,7 @@ export function AssistantView({
                                     <button
                                       type="button"
                                       className="btn btn-ghost btn-sm"
-                                      style={{ padding: '0.16rem 0.45rem', fontSize: '0.72rem' }}
+                                      style={{ padding: '0.16rem 0.45rem', fontSize: '0.74rem' }}
                                       onClick={() => {
                                         onSaveAssistantNote(primarySourceBook.id, msg.content);
                                         markMessageSaved(msg.id, 'note');
@@ -1101,7 +1139,7 @@ export function AssistantView({
                                     <button
                                       type="button"
                                       className="btn btn-ghost btn-sm"
-                                      style={{ padding: '0.16rem 0.45rem', fontSize: '0.72rem', color: 'var(--brand-forest)' }}
+                                      style={{ padding: '0.16rem 0.45rem', fontSize: '0.74rem', color: 'var(--brand-forest)' }}
                                       onClick={() => {
                                         onSaveAssistantTakeaway({
                                           bookId: primarySourceBook.id,
@@ -1120,7 +1158,7 @@ export function AssistantView({
                                 <button
                                   type="button"
                                   className="btn btn-ghost btn-sm"
-                                  style={{ padding: '0.16rem 0.45rem', fontSize: '0.72rem' }}
+                                  style={{ padding: '0.16rem 0.45rem', fontSize: '0.74rem' }}
                                   onClick={() => {
                                     const lastUser = [...activeThread.messages].reverse().find((m) => m.role === 'user');
                                     setBriefSeedQuestion(lastUser?.content || activeThread.title);
@@ -1135,43 +1173,34 @@ export function AssistantView({
                             )}
                           </div>
                         </div>
-                      )}
+                      </div>
                     </div>
                   );
                 })}
 
                 {chatBusy && (
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem', color: 'var(--brand-forest)' }}>
-                    <Loader2 size={15} className="spin" /> Thinking with your sources…
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.84rem', color: 'var(--brand-periwinkle)' }}>
+                    <OrganicThreadMark state="thinking" size="sm" /> Thinking with your sources…
                   </div>
                 )}
               </div>
             )}
 
             {chatError && (
-              <div style={{ padding: '0.5rem 0.75rem', borderRadius: '8px', background: '#fcebe8', color: '#992d1f', fontSize: '0.8rem' }}>
+              <div style={{ padding: '0.55rem 0.8rem', borderRadius: 'var(--radius-sm)', background: 'var(--bg-coral-soft)', color: 'var(--brand-coral)', fontSize: '0.82rem' }}>
                 {chatError}
               </div>
             )}
 
-            {/* Chat Composer */}
-            <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', paddingTop: '0.65rem', borderBlockStart: '1px solid var(--border-hairline)' }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${chatRecording ? 'btn-amber' : ''}`}
-                onClick={handleToggleChatVoice}
-                disabled={chatBusy}
-                title="Optional voice input"
-              >
-                {chatRecording ? <Square size={12} /> : <Mic size={13} />}
-                {chatRecording ? 'Stop' : 'Speak'}
-              </button>
+            {/* Multilingual & Voice Composer Bar (Stitch DirAAssistant.html) */}
+            <div className="assistant-composer-bar">
               <input
                 type="text"
+                className="assistant-composer-input"
                 aria-label="Message mempa Assistant"
                 placeholder={
                   chatScope === 'library'
-                    ? 'Ask across your library, notes, and takeaways…'
+                    ? 'Type in English, ಕನ್ನಡ, हिन्दी, Hinglish, or speak…'
                     : `Discuss ${attachedBooks.length} selected source${attachedBooks.length === 1 ? '' : 's'}…`
                 }
                 value={chatDraft}
@@ -1182,23 +1211,24 @@ export function AssistantView({
                     void handleSendChat();
                   }
                 }}
-                style={{
-                  flex: 1,
-                  minInlineSize: 0,
-                  padding: '0.52rem 0.78rem',
-                  borderRadius: '10px',
-                  border: '1px solid var(--border-strong)',
-                  background: 'var(--bg-paper)',
-                  fontSize: '0.88rem',
-                }}
               />
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
+                className={`btn btn-sm ${chatRecording ? 'btn-amber' : ''}`}
+                style={{ padding: '0.6rem', color: chatRecording ? undefined : 'var(--brand-periwinkle)' }}
+                onClick={handleToggleChatVoice}
+                disabled={chatBusy}
+                aria-label={chatRecording ? 'Stop voice dictation' : 'Voice reflection'}
+              >
+                {chatRecording ? <Square size={15} /> : <Mic size={16} />}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
                 disabled={chatBusy || !chatDraft.trim()}
                 onClick={() => void handleSendChat()}
               >
-                <Send size={13} /> Send
+                Explore
               </button>
             </div>
           </section>
@@ -1500,150 +1530,32 @@ export function AssistantView({
 
             {(knowledgeFilter === 'all' || knowledgeFilter === 'models' || knowledgeFilter === 'examples') &&
               filteredRecalls.map((rec) => {
-                const srs = computePrismSrsSchedule(rec.prismAnswers);
-                const sched = scheduleByBook.get(rec.bookId);
-                const attempts = eventCountByBook.get(rec.bookId) || 1;
-                const sourceAnchor = [
-                  rec.chapterOrSection || rec.chapterTitle,
-                  rec.pageNumber && rec.pageNumber > 0 ? `p. ${rec.pageNumber}` : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ');
+                const sourceBook = books.find((b) => b.id === rec.bookId);
+                const relatedBookTitles = sourceBook
+                  ? activeBooks
+                      .filter(
+                        (b) =>
+                          b.id !== sourceBook.id &&
+                          ((b.category && b.category === sourceBook.category) ||
+                            (b.tags || []).some((t) => (sourceBook.tags || []).includes(t))),
+                      )
+                      .map((b) => b.title)
+                  : [];
 
                 return (
-                  <article key={rec.id} className="surface-card" style={{ padding: '1.05rem 1.2rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                        <Lightbulb size={14} color="var(--brand-forest)" />
-                        <button
-                          type="button"
-                          onClick={() => onOpenBook(rec.bookId)}
-                          style={{ background: 'transparent', border: 'none', padding: 0, fontFamily: 'var(--font-serif)', fontSize: '1.02rem', fontWeight: 700, color: 'var(--ink-primary)' }}
-                        >
-                          {rec.bookTitle}
-                        </button>
-                        {rec.retentionPct > 0 && (
-                          <span className={`pill ${rec.retentionPct >= RECALL_PASS_THRESHOLD ? 'pill-sage' : 'pill-amber'}`}>
-                            {srs.masteryLabel} · {rec.retentionPct}%
-                          </span>
-                        )}
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                        <span style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>{formatTimestamp(rec.createdAt)}</span>
-                        <button type="button" className="btn btn-ghost btn-sm" aria-label="Delete takeaway" style={{ padding: '0.2rem' }} onClick={() => onDeleteRecall(rec.id)}>
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.73rem' }}>
-                      <button type="button" className="book-col-tag" style={{ marginBlockStart: 0 }} onClick={() => onOpenBook(rec.bookId)}>
-                        <BookOpen size={11} />
-                        <span>{sourceAnchor}</span>
-                      </button>
-                      <span style={{ color: 'var(--ink-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                        <Clock size={11} /> Next review: <strong>{formatDueLabel(sched?.dueAt)}</strong> · {attempts} {attempts === 1 ? 'attempt' : 'attempts'}
-                      </span>
-                    </div>
-
-                    <div style={{ padding: '0.68rem 0.9rem', borderRadius: '10px', background: 'var(--bg-sage-soft)', color: '#184432', fontSize: '0.89rem', fontWeight: 500 }}>
-                      “{rec.memoryCrystal}”
-                    </div>
-
-                    {rec.transcript && (
-                      <div style={{ fontSize: '0.83rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-                        <strong>Your explanation:</strong> {rec.transcript}
-                      </div>
-                    )}
-
-                    {/* Tags + User-Confirmed Real-World Application */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
-                        {(rec.tags || []).map((t) => (
-                          <span key={t} className="pill" style={{ fontSize: '0.68rem', padding: '0.08rem 0.4rem', gap: '0.2rem' }}>
-                            #{t}
-                            <button type="button" aria-label={`Remove tag ${t}`} onClick={() => onUpdateRecallTags(rec.id, removeTagFromList(rec.tags, t))} style={{ background: 'transparent', border: 'none', padding: 0, color: 'inherit', display: 'inline-flex' }}>
-                              <X size={10} />
-                            </button>
-                          </span>
-                        ))}
-                        {taggingRecallId === rec.id ? (
-                          <input
-                            type="text"
-                            autoFocus
-                            placeholder="Add #tag…"
-                            value={recallTagDraft}
-                            onChange={(e) => setRecallTagDraft(e.target.value)}
-                            onBlur={() => {
-                              if (recallTagDraft.trim()) onUpdateRecallTags(rec.id, addTagToList(rec.tags, recallTagDraft));
-                              setTaggingRecallId(null);
-                              setRecallTagDraft('');
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ',') {
-                                e.preventDefault();
-                                if (recallTagDraft.trim()) onUpdateRecallTags(rec.id, addTagToList(rec.tags, recallTagDraft));
-                                setTaggingRecallId(null);
-                                setRecallTagDraft('');
-                              }
-                            }}
-                            style={{ inlineSize: '110px', padding: '0.14rem 0.4rem', borderRadius: '7px', border: '1px solid var(--brand-forest)', background: 'var(--bg-card)', fontSize: '0.71rem' }}
-                          />
-                        ) : (
-                          <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '0.08rem 0.35rem', fontSize: '0.68rem', color: 'var(--ink-muted)' }} onClick={() => { setTaggingRecallId(rec.id); setRecallTagDraft(''); }}>
-                            <Tag size={10} /> + Tag
-                          </button>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${rec.appliedConfirmed ? 'btn-primary' : 'btn-ghost'}`}
-                        style={{ fontSize: '0.72rem', padding: '0.16rem 0.5rem' }}
-                        onClick={() => onToggleRecallApplied(rec.id)}
-                      >
-                        <CheckCircle2 size={12} /> {rec.appliedConfirmed ? 'Applied in real life ✓' : 'Mark applied'}
-                      </button>
-                    </div>
-
-                    {editingExampleId === rec.id ? (
-                      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                        <input
-                          type="text"
-                          autoFocus
-                          placeholder="How did you apply this idea in a project, decision, or conversation?"
-                          value={exampleDraft}
-                          onChange={(e) => setExampleDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              onUpdateRecallExample(rec.id, exampleDraft);
-                              setEditingExampleId(null);
-                            }
-                          }}
-                          style={{ flex: 1, minInlineSize: '210px', padding: '0.4rem 0.62rem', borderRadius: '8px', border: '1px solid var(--brand-forest)', background: 'var(--bg-card)', fontSize: '0.8rem' }}
-                        />
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => { onUpdateRecallExample(rec.id, exampleDraft); setEditingExampleId(null); }}>
-                          Save
-                        </button>
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingExampleId(null)}>
-                          Cancel
-                        </button>
-                      </div>
-                    ) : rec.userApplicationExample ? (
-                      <div style={{ padding: '0.5rem 0.75rem', borderRadius: '9px', background: 'var(--bg-amber-soft)', fontSize: '0.8rem', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
-                        <span><strong>My application:</strong> {rec.userApplicationExample}</span>
-                        <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '0.08rem 0.3rem', fontSize: '0.7rem' }} onClick={() => { setEditingExampleId(rec.id); setExampleDraft(rec.userApplicationExample || ''); }}>
-                          Edit
-                        </button>
-                      </div>
-                    ) : (
-                      <div>
-                        <button type="button" className="btn btn-sm" style={{ fontSize: '0.74rem', borderStyle: 'dashed', color: 'var(--brand-forest)' }} onClick={() => { setEditingExampleId(rec.id); setExampleDraft(''); }}>
-                          + Add my real-world application
-                        </button>
-                      </div>
-                    )}
-                  </article>
+                  <MultilingualKnowledgeCard
+                    key={rec.id}
+                    recall={rec}
+                    book={sourceBook}
+                    relatedBookTitles={relatedBookTitles}
+                    schedule={scheduleByBook.get(rec.bookId)}
+                    attempts={eventCountByBook.get(rec.bookId) || 1}
+                    onOpenBook={(bookId) => onOpenBook(bookId)}
+                    onUpdateExample={onUpdateRecallExample}
+                    onToggleApplied={onToggleRecallApplied}
+                    onUpdateTags={onUpdateRecallTags}
+                    onDelete={onDeleteRecall}
+                  />
                 );
               })}
 

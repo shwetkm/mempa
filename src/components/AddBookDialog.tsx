@@ -8,12 +8,12 @@ import {
   FolderPlus,
   Globe,
   Library,
-  Sparkles,
   Tablet,
   Type,
   Upload,
   X,
 } from 'lucide-react';
+import { OrganicThreadMark } from './BrandMarks';
 import type { Book, BookChapter, Collection, InlineNote, ReaderBlock, ReadingMode, SourceType, SupportedLanguageCode } from '../types/mempa';
 import { SOURCE_TYPE_META } from '../lib/coach';
 import { flattenCollectionOptions } from '../lib/collections';
@@ -996,7 +996,7 @@ export function AddBookDialog({
                 />
               </label>
               <button type="button" className="btn btn-amber btn-sm" onClick={handleLoadSamplePage}>
-                <Sparkles size={13} /> Try Sample Book Page
+                <OrganicThreadMark state="connected" size="sm" /> Try Sample Book Page
               </button>
               <select
                 aria-label="Page content style"
@@ -1217,7 +1217,7 @@ export function AddBookDialog({
                   handleParseKindlePaste(SAMPLE_KINDLE_CLIPPINGS);
                 }}
               >
-                <Sparkles size={13} /> Try Sample Kindle Clippings
+                <OrganicThreadMark state="connected" size="sm" /> Try Sample Kindle Clippings
               </button>
             </div>
 
@@ -1391,13 +1391,13 @@ export function AddBookDialog({
 
               {suggestingCol && (
                 <div style={{ fontSize: '0.73rem', color: 'var(--ink-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <Sparkles size={12} color="var(--brand-forest)" /> Finding the best collection…
+                  <OrganicThreadMark state="thinking" size="sm" /> Finding the best collection…
                 </div>
               )}
 
               {!suggestingCol && suggestedCol && !suggestedCol.needsNew && suggestedCol.collectionId === selectedCollectionId && (
                 <div style={{ fontSize: '0.73rem', color: 'var(--brand-forest)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontWeight: 600 }}>
-                  <Sparkles size={12} /> Auto-matched to {suggestedCol.label}
+                  <OrganicThreadMark state="connected" size="sm" /> Auto-matched to {suggestedCol.label}
                 </div>
               )}
 
@@ -1677,7 +1677,7 @@ export function AddBookDialog({
               (tab === 'paste' && !pasteText.trim())
             }
           >
-            <Sparkles size={14} />{' '}
+            <OrganicThreadMark state={busy ? 'thinking' : 'connected'} size="sm" />{' '}
             {busy ? 'Reading content…' : tab === 'pdf' ? 'Extract Pages & Notes' : tab === 'url' ? 'Import Article' : 'Prepare Chapter'}
           </button>
         )}

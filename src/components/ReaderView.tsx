@@ -22,7 +22,6 @@ import {
   Radio,
   RefreshCw,
   Share2,
-  Sparkles,
   Square,
   Tag,
   Trash2,
@@ -33,6 +32,8 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { OrganicThreadMark } from './BrandMarks';
+import { detectIndicScriptClass, LANG_SHORT_NATIVE } from '../lib/indicTypography';
 import type {
   Book,
   Collection,
@@ -868,6 +869,7 @@ export function ReaderView({
   const ss = String(sessionSeconds % 60).padStart(2, '0');
   const currentSpeakIdx = playingBlockId ? speakableBlocks.findIndex((b) => b.id === playingBlockId) : -1;
   const sourceTypeLabel = SOURCE_TYPE_META[inferSourceType(book)].shortLabel;
+  const sourceLangNative = LANG_SHORT_NATIVE[book.sourceLanguage || book.language || 'en-IN'] || 'EN';
 
   const openContextualAssistant = (passage = '', blockId?: string, pageNum?: number) => {
     if (passage) setAssistantPassage(passage);
@@ -878,104 +880,122 @@ export function ReaderView({
 
   return (
     <div className={`page-container ${assistantOpen ? 'page-container-wide' : ''}`}>
-      <div className={`reader-workspace ${assistantOpen ? 'with-assistant' : ''}`}>
-      <div className="reader-shell">
-        {/* Grouped, Calm Reader Toolbar */}
-        <div className="surface-card reader-toolbar" style={{ position: 'relative' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onBack}>
-              <ArrowLeft size={14} /> Library
-            </button>
+      {/* Friendly Editorial Reader Header (Stitch DirAReader.html) */}
+      <header className="reader-editorial-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onBack}>
+            <ArrowLeft size={15} /> Library
+          </button>
 
-            {/* Aa Appearance Popover (Theme + Font Size, persisted across books) */}
-            <div style={{ position: 'relative' }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${openMenu === 'appearance' ? 'btn-primary' : ''}`}
-                onClick={() => setOpenMenu((m) => (m === 'appearance' ? null : 'appearance'))}
-                aria-expanded={openMenu === 'appearance'}
-              >
-                <Type size={13} /> Aa
-              </button>
-              {openMenu === 'appearance' && (
-                <div className="reader-popover" role="dialog" aria-label="Appearance settings">
-                  <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--ink-muted)' }}>Theme</div>
-                  <div style={{ display: 'flex', gap: '0.35rem' }}>
-                    {(
-                      [
-                        ['paper', '#FFFFFF', 'Paper'],
-                        ['sepia', '#F4EBD9', 'Sepia'],
-                        ['night', '#1B201D', 'Night'],
-                      ] as const
-                    ).map(([t, swatch, label]) => (
-                      <button
-                        key={t}
-                        type="button"
-                        className={`btn btn-sm ${theme === t ? 'btn-primary' : ''}`}
-                        onClick={() => onUpdatePreferences({ theme: t })}
-                        style={{ gap: '0.35rem' }}
-                      >
-                        <span style={{ inlineSize: '12px', blockSize: '12px', borderRadius: '999px', background: swatch, border: '1px solid #b5b0a3' }} />
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--ink-muted)', marginBlockStart: '0.35rem' }}>Text Size</div>
-                  <div style={{ display: 'flex', gap: '0.25rem' }}>
-                    {(['S', 'M', 'L', 'XL'] as const).map((sz) => (
-                      <button
-                        key={sz}
-                        type="button"
-                        className={`btn btn-sm ${fontSize === sz ? 'btn-primary' : ''}`}
-                        onClick={() => onUpdatePreferences({ fontSize: sz })}
-                      >
-                        {sz}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {book.pdfStorageKey && (
-              <div style={{ display: 'inline-flex', background: 'var(--bg-subtle)', padding: '0.16rem', borderRadius: '9px', gap: '0.15rem' }}>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${viewMode === 'pdf' ? 'btn-primary' : 'btn-ghost'}`}
-                  style={{ padding: '0.2rem 0.55rem', fontSize: '0.73rem' }}
-                  onClick={() => setViewMode('pdf')}
-                >
-                  PDF View
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${viewMode === 'text' ? 'btn-primary' : 'btn-ghost'}`}
-                  style={{ padding: '0.2rem 0.55rem', fontSize: '0.73rem' }}
-                  onClick={() => setViewMode('text')}
-                >
-                  Text View
-                </button>
-              </div>
-            )}
-
+          <div className="reader-editorial-title-group">
             <span
-              className="pill pill-mono pill-sage"
-              title={`Active reading timer (daily intention: ${goal.dailyGoalMinutes}m)`}
+              className={detectIndicScriptClass(book.title)}
+              style={{
+                fontWeight: 600,
+                fontSize: '0.96rem',
+                color: 'var(--ink-primary)',
+                maxInlineSize: '280px',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
             >
-              <Clock size={11} /> {mm}:{ss}
+              {book.title}
+            </span>
+            <span className="reader-editorial-chapter-badge">
+              {activeChapter.title.length > 26 ? `${activeChapter.title.slice(0, 26)}…` : activeChapter.title} · {sourceLangNative}
             </span>
           </div>
+        </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-            {/* Contextual AI Assistant Panel Toggle */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+          <span
+            className="font-mono-sm"
+            style={{ color: 'var(--ink-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', marginInlineEnd: '0.2rem' }}
+            title={`Active reading timer (daily intention: ${goal.dailyGoalMinutes}m)`}
+          >
+            <Clock size={12} /> {mm}:{ss}
+            {book.minutesLeft > 0 ? ` · ${book.minutesLeft}m left` : ''}
+          </span>
+
+          {/* Aa Appearance Popover (Theme + Font Size, persisted across books) */}
+          <div style={{ position: 'relative' }}>
             <button
               type="button"
-              className={`btn btn-sm ${assistantOpen ? 'btn-primary' : ''}`}
-              aria-expanded={assistantOpen}
-              onClick={() => setAssistantOpen((v) => !v)}
+              className={`btn btn-sm ${openMenu === 'appearance' ? 'btn-primary' : 'btn-ghost'}`}
+              onClick={() => setOpenMenu((m) => (m === 'appearance' ? null : 'appearance'))}
+              aria-expanded={openMenu === 'appearance'}
             >
-              <MessageSquareText size={13} /> Discuss
+              <Type size={13} /> Aa
             </button>
+            {openMenu === 'appearance' && (
+              <div className="reader-popover reader-popover-right" role="dialog" aria-label="Appearance settings">
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--ink-muted)' }}>Theme</div>
+                <div style={{ display: 'flex', gap: '0.35rem' }}>
+                  {(
+                    [
+                      ['paper', '#FDFBF7', 'Paper'],
+                      ['sepia', '#F4EBD9', 'Sepia'],
+                      ['night', '#161816', 'Night'],
+                    ] as const
+                  ).map(([t, swatch, label]) => (
+                    <button
+                      key={t}
+                      type="button"
+                      className={`btn btn-sm ${theme === t ? 'btn-primary' : ''}`}
+                      onClick={() => onUpdatePreferences({ theme: t })}
+                      style={{ gap: '0.35rem' }}
+                    >
+                      <span style={{ inlineSize: '12px', blockSize: '12px', borderRadius: '999px', background: swatch, border: '1px solid #b5b0a3' }} />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--ink-muted)', marginBlockStart: '0.35rem' }}>Text Size</div>
+                <div style={{ display: 'flex', gap: '0.25rem' }}>
+                  {(['S', 'M', 'L', 'XL'] as const).map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      className={`btn btn-sm ${fontSize === sz ? 'btn-primary' : ''}`}
+                      onClick={() => onUpdatePreferences({ fontSize: sz })}
+                    >
+                      {sz}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {book.pdfStorageKey && (
+            <div style={{ display: 'inline-flex', background: 'var(--bg-surface-low)', padding: '0.14rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-hairline)', gap: '0.1rem' }}>
+              <button
+                type="button"
+                className={`today-script-btn ${viewMode === 'pdf' ? 'active' : ''}`}
+                onClick={() => setViewMode('pdf')}
+              >
+                PDF
+              </button>
+              <button
+                type="button"
+                className={`today-script-btn ${viewMode === 'text' ? 'active' : ''}`}
+                onClick={() => setViewMode('text')}
+              >
+                Text
+              </button>
+            </div>
+          )}
+
+          {/* Contextual AI Assistant Panel Toggle */}
+          <button
+            type="button"
+            className={`btn btn-sm ${assistantOpen ? 'btn-primary' : ''}`}
+            aria-expanded={assistantOpen}
+            onClick={() => setAssistantOpen((v) => !v)}
+          >
+            <MessageSquareText size={13} /> Discuss
+          </button>
             {/* Grouped Audio Menu (Listen + Audio Recap) */}
             <div style={{ position: 'relative' }}>
               <button
@@ -1078,7 +1098,7 @@ export function ReaderView({
             )}
             {readingMode === 'reflect' && (
               <button type="button" className="btn btn-sm" onClick={() => onStartRecall(book)}>
-                <Sparkles size={13} /> Reflect
+                <OrganicThreadMark state="connected" size="sm" /> Reflect
               </button>
             )}
 
@@ -1231,7 +1251,7 @@ export function ReaderView({
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
-                      style={{ justifyContent: 'flex-start', color: '#a33223' }}
+                      style={{ justifyContent: 'flex-start', color: 'var(--brand-coral)' }}
                       onClick={() => setConfirmDeleteBook(true)}
                     >
                       <Trash2 size={13} /> Remove Book
@@ -1240,8 +1260,11 @@ export function ReaderView({
                 </div>
               )}
             </div>
-          </div>
         </div>
+      </header>
+
+      <div className={`reader-workspace ${assistantOpen ? 'with-assistant' : ''}`}>
+      <div className="reader-shell">
 
         {/* Physical Book Companion Bar (Page Progress + Camera Page Scan + Quick Quote Anchor) */}
         {book.format === 'physical_book' && (
@@ -1724,7 +1747,7 @@ export function ReaderView({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
                   <div>
                     <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--brand-forest)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                      <Sparkles size={12} /> Optional Reflection · Page {book.lastPdfPage || 1}{book.pdfPageCount ? ` of ${book.pdfPageCount}` : ''}
+                      <OrganicThreadMark state="connected" size="sm" /> Optional Reflection · Page {book.lastPdfPage || 1}{book.pdfPageCount ? ` of ${book.pdfPageCount}` : ''}
                     </div>
                     <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.04rem', fontWeight: 600, marginBlockStart: '0.14rem' }}>
                       Anything worth remembering from this session?
@@ -1879,7 +1902,7 @@ export function ReaderView({
                     window.getSelection()?.removeAllRanges();
                   }}
                 >
-                  <Sparkles size={12} /> Discuss with AI
+                  <OrganicThreadMark state="connected" size="sm" /> Discuss with AI
                 </button>
                 <button
                   type="button"
@@ -2223,7 +2246,7 @@ export function ReaderView({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem' }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#235D46' }}>
-                  <Sparkles size={13} /> Post-Session Reflection · Optional
+                  <OrganicThreadMark state="connected" size="sm" /> Post-Session Reflection · Optional
                 </div>
                 <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.1rem', fontWeight: 600, marginBlockStart: '0.18rem' }}>
                   Anything worth remembering from this session?
@@ -2607,6 +2630,9 @@ export function ReaderView({
           book.preferredExplanationLanguage ||
           languagePreferences.preferredExplanationLanguage ||
           'en-IN'
+        }
+        onChangeResponseLanguage={(lang) =>
+          onUpdateBookLanguages(book.id, { preferredExplanationLanguage: lang })
         }
         onClearSelectedPassage={() => {
           setAssistantPassage('');

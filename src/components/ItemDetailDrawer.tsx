@@ -202,9 +202,9 @@ export function ItemDetailDrawer({
       </div>
 
       <div className="dialog-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        {/* Primary Actions + Detail Tabs */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-          <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+        {/* Primary Actions + Underline Detail Tabs (Stitch Direction A) */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem', borderBlockEnd: '1px solid var(--border-hairline)' }}>
+          <div className="underline-tabs" role="tablist" aria-label="Item detail sections" style={{ borderBlockEnd: 'none' }}>
             {(
               [
                 ['overview', 'Source & Metadata'],
@@ -215,7 +215,9 @@ export function ItemDetailDrawer({
               <button
                 key={id}
                 type="button"
-                className={`btn btn-sm ${sectionTab === id ? 'btn-primary' : ''}`}
+                role="tab"
+                aria-selected={sectionTab === id}
+                className={`underline-tab ${sectionTab === id ? 'active' : ''}`}
                 onClick={() => setSectionTab(id)}
               >
                 {label}
@@ -223,7 +225,7 @@ export function ItemDetailDrawer({
             ))}
           </div>
 
-          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', paddingBlockEnd: '0.45rem' }}>
             <button
               type="button"
               className="btn btn-sm"
@@ -232,7 +234,7 @@ export function ItemDetailDrawer({
                 onOpenAssistant(book.id);
               }}
             >
-              <MessageSquareText size={13} /> Discuss in Assistant
+              <MessageSquareText size={13} /> Discuss
             </button>
             <button
               type="button"
@@ -242,7 +244,7 @@ export function ItemDetailDrawer({
                 onOpenReader(book.id);
               }}
             >
-              <BookOpen size={13} /> Open in Reader
+              <BookOpen size={13} /> Open Reader
             </button>
           </div>
         </div>

@@ -5,10 +5,10 @@ import {
   FolderPlus,
   Globe,
   Loader2,
-  Sparkles,
   Wand2,
   X,
 } from 'lucide-react';
+import { OrganicThreadMark } from './BrandMarks';
 import type { Book, Collection } from '../types/mempa';
 import { flattenCollectionOptions, getCollectionPathLabel } from '../lib/collections';
 import {
@@ -303,7 +303,7 @@ export function OrganizeLibraryDialog({
                 gap: '0.45rem',
               }}
             >
-              <Sparkles size={14} /> {proposal.summary}
+              <OrganicThreadMark state="connected" size="sm" /> {proposal.summary}
             </div>
 
             {proposal.newCollections.length > 0 && (

@@ -9,13 +9,13 @@ import {
   MessageSquare,
   Minimize2,
   RotateCcw,
-  Sparkles,
   Trash2,
   Volume2,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { OrganicThreadMark } from './BrandMarks';
 import type { Book, InlineNote, PdfHighlight, PdfHighlightRect, ReaderTheme } from '../types/mempa';
 import { loadPdfBinary } from '../lib/pdfStore';
 import { pdfjsLib } from '../lib/pdfExtract';
@@ -557,7 +557,7 @@ export function PdfReaderCanvas({
                         setSelection(null);
                       }}
                     >
-                      <Sparkles size={12} /> Discuss with AI
+                      <OrganicThreadMark state="connected" size="sm" /> Discuss with AI
                     </button>
                   )}
                   <button

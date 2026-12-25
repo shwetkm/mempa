@@ -10,10 +10,10 @@ import {
   Languages,
   Loader2,
   Plus,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
+import { OrganicThreadMark } from './BrandMarks';
 import type {
   Book,
   Collection,
@@ -902,7 +902,7 @@ export function CollectionOnboardingDialog({
                 </>
               ) : (
                 <>
-                  <Sparkles size={14} /> Preview Proposed Collections
+                  <OrganicThreadMark state="connected" size="sm" /> Preview Proposed Collections
                 </>
               )}
             </button>
