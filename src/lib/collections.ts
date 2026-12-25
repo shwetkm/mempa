@@ -1,4 +1,5 @@
 import type { Book, Collection } from '../types/mempa';
+import { getBookCollectionIds } from './coach';
 
 export type CollectionTreeNode = {
   collection: Collection;
@@ -77,14 +78,30 @@ export function buildCollectionTree(
     byParent.set(parentKey, arr);
   }
 
-  const directCounts = new Map<string, number>();
+  const directItemsByCol = new Map<string, Set<string>>();
   for (const book of books) {
-    if (book.collectionId && validIds.has(book.collectionId)) {
-      directCounts.set(book.collectionId, (directCounts.get(book.collectionId) || 0) + 1);
+    for (const cid of getBookCollectionIds(book)) {
+      if (validIds.has(cid)) {
+        const set = directItemsByCol.get(cid) || new Set<string>();
+        set.add(book.id);
+        directItemsByCol.set(cid, set);
+      }
     }
   }
 
   const visited = new Set<string>();
+  const collectItemIds = (colId: string, childNodes: CollectionTreeNode[]): Set<string> => {
+    const merged = new Set<string>(directItemsByCol.get(colId) || []);
+    const walk = (nodes: CollectionTreeNode[]) => {
+      for (const n of nodes) {
+        for (const id of directItemsByCol.get(n.collection.id) || []) merged.add(id);
+        walk(n.children);
+      }
+    };
+    walk(childNodes);
+    return merged;
+  };
+
   const buildLevel = (parentKey: string, depth: number): CollectionTreeNode[] => {
     const list = byParent.get(parentKey) || [];
     return list
@@ -92,8 +109,8 @@ export function buildCollectionTree(
       .map((col) => {
         visited.add(col.id);
         const children = buildLevel(col.id, depth + 1);
-        const directCount = directCounts.get(col.id) || 0;
-        const totalCount = directCount + children.reduce((sum, ch) => sum + ch.totalCount, 0);
+        const directCount = (directItemsByCol.get(col.id) || new Set()).size;
+        const totalCount = collectItemIds(col.id, children).size;
         return { collection: col, depth, directCount, totalCount, children };
       });
   };

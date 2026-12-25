@@ -14,7 +14,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { Book, BookChapter, Collection, InlineNote, ReaderBlock, ReadingMode, SupportedLanguageCode } from '../types/mempa';
+import type { Book, BookChapter, Collection, InlineNote, ReaderBlock, ReadingMode, SourceType, SupportedLanguageCode } from '../types/mempa';
+import { SOURCE_TYPE_META } from '../lib/coach';
 import { flattenCollectionOptions } from '../lib/collections';
 import { addTagToList, collectLibraryTags, removeTagFromList } from '../lib/tags';
 import {
@@ -146,6 +147,7 @@ export function AddBookDialog({
   const titleId = useId();
 
   const [tab, setTab] = useState<ImportSourceTab>(initialMode === 'epub' ? 'kindle' : initialMode);
+  const [sourceType, setSourceType] = useState<SourceType>('book_nonfiction');
   const [targetBookId, setTargetBookId] = useState<string>(defaultTargetBookId);
   const [readingMode, setReadingMode] = useState<ReadingMode>(defaultReadingMode);
   const [userPickedMode, setUserPickedMode] = useState(false);
@@ -240,7 +242,15 @@ export function AddBookDialog({
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) {
-      setTab(initialMode === 'epub' ? 'kindle' : initialMode);
+      const startTab = initialMode === 'epub' ? 'kindle' : initialMode;
+      setTab(startTab);
+      setSourceType(
+        startTab === 'physical'
+          ? 'physical_book'
+          : startTab === 'url'
+            ? 'article_essay'
+            : 'book_nonfiction',
+      );
       setTargetBookId(defaultTargetBookId);
       const initialColId = defaultCollectionId || '__auto__';
       setSelectedCollectionId(initialColId);
@@ -295,7 +305,15 @@ export function AddBookDialog({
   }, []);
 
   const switchTab = (next: ImportSourceTab) => {
-    setTab(next === 'epub' ? 'kindle' : next);
+    const resolved = next === 'epub' ? 'kindle' : next;
+    setTab(resolved);
+    setSourceType(
+      resolved === 'physical'
+        ? 'physical_book'
+        : resolved === 'url'
+          ? 'article_essay'
+          : 'book_nonfiction',
+    );
     setError('');
     setExtracted(null);
     setImportedBooks([]);
@@ -674,6 +692,7 @@ export function AddBookDialog({
       coverQuote: coverQuoteInput.trim() || `Currently on page ${currentPage} of ${totalPages}.`,
       sourceKind: 'book',
       format: 'physical_book',
+      sourceType: sourceType === 'fiction' ? 'fiction' : 'physical_book',
       totalPages,
       currentPage,
       bookMetadata: {
@@ -682,6 +701,8 @@ export function AddBookDialog({
         ...(shelfLocationInput.trim() ? { shelfLocation: shelfLocationInput.trim() } : {}),
       },
       collectionId: resolvedColId,
+      collectionIds: resolvedColId ? [resolvedColId] : [],
+      firstEncounteredAt: new Date().toISOString(),
       ...(itemTags.length > 0 || tagDraft.trim()
         ? { tags: addTagToList(itemTags, tagDraft) }
         : {}),
@@ -734,7 +755,10 @@ export function AddBookDialog({
           }
         : {}),
       readingMode,
+      sourceType,
       collectionId: resolvedColId,
+      collectionIds: resolvedColId ? [resolvedColId] : [],
+      firstEncounteredAt: new Date().toISOString(),
       ...(itemTags.length > 0 || tagDraft.trim()
         ? { tags: addTagToList(itemTags, tagDraft) }
         : {}),
@@ -819,6 +843,7 @@ export function AddBookDialog({
       coverQuote: extracted.blocks.find((b) => b.type === 'paragraph' || b.type === 'quote')?.text || extracted.title,
       sourceKind: tab === 'pdf' ? 'scanned-page' : tab === 'url' ? 'web-article' : 'book',
       format: tab === 'pdf' ? (isPdf ? 'pdf' : 'scanned_page') : tab === 'url' ? 'web_article' : 'digital_book',
+      sourceType,
       totalPages: extracted.pageCount,
       sourceUrl: extracted.sourceUrl,
       progressPct: 0,
@@ -828,6 +853,8 @@ export function AddBookDialog({
       dueForRecall: false,
       readingMode,
       collectionId: resolvedColId,
+      collectionIds: resolvedColId ? [resolvedColId] : [],
+      firstEncounteredAt: new Date().toISOString(),
       ...(itemTags.length > 0 || tagDraft.trim()
         ? { tags: addTagToList(itemTags, tagDraft) }
         : {}),
@@ -875,9 +902,9 @@ export function AddBookDialog({
     >
       <div className="dialog-header">
         <div>
-          <div className="section-kicker">Books, PDFs, Kindle, EPUB &amp; Web Articles</div>
+          <div className="section-kicker">Books, PDFs, Research Papers, EPUBs &amp; Web Articles</div>
           <h1 id={titleId} className="dialog-title">
-            Add to Your Shelf
+            Add Content
           </h1>
         </div>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close add book dialog">
@@ -1292,9 +1319,31 @@ export function AddBookDialog({
           </div>
         )}
 
-        {/* Collection Picker + Reading Intent Preference (when creating new item(s)) */}
+        {/* Collection Picker, Source Type & Reading Intent Preference (when creating new item(s)) */}
         {targetBookId === 'new' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem', fontSize: '0.78rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>
+              Source Type (shapes reader &amp; Assistant behavior)
+              <select
+                aria-label="Source type"
+                value={sourceType}
+                onChange={(e) => setSourceType(e.target.value as SourceType)}
+                style={{
+                  padding: '0.46rem 0.65rem',
+                  borderRadius: '9px',
+                  border: '1px solid var(--border-strong)',
+                  background: 'var(--bg-card)',
+                  color: 'var(--ink-primary)',
+                  fontSize: '0.83rem',
+                }}
+              >
+                {(Object.keys(SOURCE_TYPE_META) as SourceType[]).map((st) => (
+                  <option key={st} value={st}>
+                    {SOURCE_TYPE_META[st].label} — {SOURCE_TYPE_META[st].description}
+                  </option>
+                ))}
+              </select>
+            </label>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
                 <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>

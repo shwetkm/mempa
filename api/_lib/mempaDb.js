@@ -1,8 +1,16 @@
 /**
- * Optional Neon PostgreSQL adapter for Mempa (`mempa.*` schema).
+ * Optional Neon PostgreSQL + pgvector adapter for Mempa (`mempa.*` schema).
  * Gracefully reports `{ configured: false }` when DATABASE_URL is unset so
  * local browser storage remains 100% functional without a database.
  */
+import {
+  buildChunksFromSnapshot,
+  cosineSimilarity,
+  embedBatch,
+  embedText,
+  formatPgVectorLiteral,
+  getEmbeddingProviderInfo,
+} from './embeddings.js';
 
 export function getMempaDatabaseUrl() {
   return (process.env.DATABASE_URL || process.env.NEON_DATABASE_URL || '').trim();
@@ -19,17 +27,145 @@ export async function getMempaSqlClient() {
   }
 }
 
+export async function checkVectorSupport(sql) {
+  if (!sql) return false;
+  try {
+    const rows = await sql`
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = 'mempa'
+        AND table_name = 'knowledge_embeddings'
+        AND column_name = 'embedding'
+      LIMIT 1
+    `;
+    return Array.isArray(rows) && rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchMempaSnapshot(sql, userId) {
+  try {
+    const rows = await sql`
+      SELECT snapshot_json, updated_at
+      FROM mempa.workspace_snapshots
+      WHERE user_id = ${userId}
+      LIMIT 1
+    `;
+    if (Array.isArray(rows) && rows.length > 0) {
+      return {
+        found: true,
+        snapshot: rows[0].snapshot_json,
+        updatedAt: rows[0].updated_at,
+      };
+    }
+  } catch {
+    // Table may not be migrated yet
+  }
+  return { found: false, snapshot: null, updatedAt: null };
+}
+
+export async function semanticSearchMempa(
+  sql,
+  { userId, query, scopeBookIds = [], limit = 6 },
+) {
+  const cleanQ = String(query || '').trim();
+  if (!cleanQ) return { engine: 'local-semantic', hits: [] };
+
+  const { vector } = await embedText(cleanQ);
+  const topK = Math.min(20, Math.max(1, Number(limit) || 6));
+  const hasScope = Array.isArray(scopeBookIds) && scopeBookIds.length > 0;
+  const vectorEnabled = await checkVectorSupport(sql);
+
+  if (vectorEnabled) {
+    try {
+      const vecLit = formatPgVectorLiteral(vector);
+      const rows = hasScope
+        ? await sql`
+            SELECT id, item_id, chunk_kind, source_title, source_location, content_text,
+                   (1 - (embedding <=> ${vecLit}::vector)) AS similarity
+            FROM mempa.knowledge_embeddings
+            WHERE user_id = ${userId}
+              AND embedding IS NOT NULL
+              AND item_id = ANY(${scopeBookIds})
+            ORDER BY embedding <=> ${vecLit}::vector ASC
+            LIMIT ${topK}
+          `
+        : await sql`
+            SELECT id, item_id, chunk_kind, source_title, source_location, content_text,
+                   (1 - (embedding <=> ${vecLit}::vector)) AS similarity
+            FROM mempa.knowledge_embeddings
+            WHERE user_id = ${userId}
+              AND embedding IS NOT NULL
+            ORDER BY embedding <=> ${vecLit}::vector ASC
+            LIMIT ${topK}
+          `;
+      return {
+        engine: 'pgvector',
+        hits: (rows || []).map((r) => ({
+          id: r.id,
+          itemId: r.item_id,
+          chunkKind: r.chunk_kind,
+          sourceTitle: r.source_title,
+          sourceLocation: r.source_location,
+          contentText: r.content_text,
+          similarity: Number(Number(r.similarity || 0).toFixed(4)),
+          engine: 'pgvector',
+        })),
+      };
+    } catch {
+      // Fall back cleanly to embedding_json cosine ranking
+    }
+  }
+
+  try {
+    const rows = hasScope
+      ? await sql`
+          SELECT id, item_id, chunk_kind, source_title, source_location, content_text, embedding_json
+          FROM mempa.knowledge_embeddings
+          WHERE user_id = ${userId}
+            AND item_id = ANY(${scopeBookIds})
+          LIMIT 250
+        `
+      : await sql`
+          SELECT id, item_id, chunk_kind, source_title, source_location, content_text, embedding_json
+          FROM mempa.knowledge_embeddings
+          WHERE user_id = ${userId}
+          LIMIT 250
+        `;
+    const scored = (rows || [])
+      .map((r) => ({
+        id: r.id,
+        itemId: r.item_id,
+        chunkKind: r.chunk_kind,
+        sourceTitle: r.source_title,
+        sourceLocation: r.source_location,
+        contentText: r.content_text,
+        similarity: Number(cosineSimilarity(vector, Array.isArray(r.embedding_json) ? r.embedding_json : []).toFixed(4)),
+        engine: 'local-semantic',
+      }))
+      .sort((a, b) => b.similarity - a.similarity)
+      .slice(0, topK);
+    return { engine: 'local-semantic', hits: scored };
+  } catch {
+    return { engine: 'local-semantic', hits: [] };
+  }
+}
+
 export async function upsertMempaSnapshot(sql, userId, snapshot) {
   const profile = snapshot.readerProfile || {};
   const goal = snapshot.goal || {};
   const lang = snapshot.languagePreferences || {};
+  const coach = snapshot.coachPreferences || {};
 
   await sql`
     INSERT INTO mempa.reader_profiles (
       user_id, reader_types, topics, custom_topics, formats,
       default_reading_mode, preferred_explanation_language, preferred_audio_language,
       preferred_tts_speaker, yearly_book_goal, daily_goal_minutes,
-      ritual_time, ritual_label, streak_freezes, onboarding_completed, updated_at
+      ritual_time, ritual_label, streak_freezes, onboarding_completed,
+      coach_style, habit_cue, quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
+      reminder_frequency, notifications_enabled, personalization_enabled, updated_at
     ) VALUES (
       ${userId},
       ${Array.isArray(profile.readerTypes) ? profile.readerTypes : ['deep-learner']},
@@ -46,6 +182,14 @@ export async function upsertMempaSnapshot(sql, userId, snapshot) {
       ${goal.ritualLabel || 'Before bed'},
       ${Math.max(0, Number(goal.streakFreezes) || 2)},
       ${Boolean(profile.onboardingCompleted)},
+      ${coach.style || 'gentle'},
+      ${coach.habitCue || 'After dinner, read for 10 minutes'},
+      ${coach.quietHoursEnabled !== false},
+      ${coach.quietHoursStart || '22:30'},
+      ${coach.quietHoursEnd || '07:00'},
+      ${coach.reminderFrequency || 'daily'},
+      ${Boolean(coach.notificationsEnabled)},
+      ${coach.personalizationEnabled !== false},
       NOW()
     )
     ON CONFLICT (user_id) DO UPDATE SET
@@ -63,6 +207,14 @@ export async function upsertMempaSnapshot(sql, userId, snapshot) {
       ritual_label = EXCLUDED.ritual_label,
       streak_freezes = EXCLUDED.streak_freezes,
       onboarding_completed = EXCLUDED.onboarding_completed,
+      coach_style = EXCLUDED.coach_style,
+      habit_cue = EXCLUDED.habit_cue,
+      quiet_hours_enabled = EXCLUDED.quiet_hours_enabled,
+      quiet_hours_start = EXCLUDED.quiet_hours_start,
+      quiet_hours_end = EXCLUDED.quiet_hours_end,
+      reminder_frequency = EXCLUDED.reminder_frequency,
+      notifications_enabled = EXCLUDED.notifications_enabled,
+      personalization_enabled = EXCLUDED.personalization_enabled,
       updated_at = NOW()
   `;
 
@@ -104,17 +256,33 @@ export async function upsertMempaSnapshot(sql, userId, snapshot) {
       keyterms: b.keyterms || [],
       chapterTitle: b.chapterTitle || '',
     });
+    const status = b.archived
+      ? 'archived'
+      : b.finished || (Number(b.progressPct) || 0) >= 100
+        ? 'finished'
+        : (Number(b.progressPct) || 0) > 0 || (Number(b.currentPage) || 0) > 0
+          ? 'reading'
+          : 'to_read';
+    const colIds = Array.isArray(b.collectionIds)
+      ? b.collectionIds.filter(Boolean)
+      : b.collectionId
+        ? [b.collectionId]
+        : [];
     await sql`
       INSERT INTO mempa.reading_items (
-        id, user_id, collection_id, title, author, category, format, source_url,
-        total_pages, current_page, progress_pct, book_metadata,
+        id, user_id, collection_id, title, author, category, format, source_type, status,
+        archived_at, snoozed_until, first_encountered_at, source_url,
+        total_pages, current_page, progress_pct, book_metadata, source_metadata,
         source_language, preferred_explanation_language, preferred_audio_language,
         reading_mode, curiosity_hook, pronunciation_dict_id, finished, last_opened_at, updated_at
       ) VALUES (
-        ${b.id}, ${userId}, ${b.collectionId || null}, ${b.title}, ${b.author || ''},
-        ${b.category || 'Reading'}, ${fmt}, ${b.sourceUrl || null},
+        ${b.id}, ${userId}, ${colIds[0] || null}, ${b.title}, ${b.author || ''},
+        ${b.category || 'Reading'}, ${fmt}, ${b.sourceType || 'book_nonfiction'}, ${status},
+        ${b.archivedAt || null}, ${b.snoozedUntil || null},
+        ${b.firstEncounteredAt || b.lastOpenedAt || new Date().toISOString()},
+        ${b.sourceUrl || null},
         ${b.totalPages ?? b.pdfPageCount ?? null}, ${b.currentPage ?? b.lastPdfPage ?? 0},
-        ${Math.min(100, Math.max(0, Number(b.progressPct) || 0))}, ${meta}::jsonb,
+        ${Math.min(100, Math.max(0, Number(b.progressPct) || 0))}, ${meta}::jsonb, ${meta}::jsonb,
         ${b.sourceLanguage || b.language || 'en-IN'},
         ${b.preferredExplanationLanguage || null},
         ${b.preferredAudioLanguage || null},
@@ -124,14 +292,24 @@ export async function upsertMempaSnapshot(sql, userId, snapshot) {
       )
       ON CONFLICT (id) DO UPDATE SET
         collection_id = EXCLUDED.collection_id, title = EXCLUDED.title, author = EXCLUDED.author,
-        format = EXCLUDED.format, total_pages = EXCLUDED.total_pages, current_page = EXCLUDED.current_page,
+        format = EXCLUDED.format, source_type = EXCLUDED.source_type, status = EXCLUDED.status,
+        archived_at = EXCLUDED.archived_at, snoozed_until = EXCLUDED.snoozed_until,
+        total_pages = EXCLUDED.total_pages, current_page = EXCLUDED.current_page,
         progress_pct = EXCLUDED.progress_pct, book_metadata = EXCLUDED.book_metadata,
+        source_metadata = EXCLUDED.source_metadata,
         source_language = EXCLUDED.source_language,
         preferred_explanation_language = EXCLUDED.preferred_explanation_language,
         preferred_audio_language = EXCLUDED.preferred_audio_language,
         reading_mode = EXCLUDED.reading_mode, finished = EXCLUDED.finished,
         last_opened_at = EXCLUDED.last_opened_at, updated_at = NOW()
     `;
+    for (const cid of colIds) {
+      await sql`
+        INSERT INTO mempa.item_collections (user_id, item_id, collection_id)
+        VALUES (${userId}, ${b.id}, ${cid})
+        ON CONFLICT DO NOTHING
+      `;
+    }
   }
 
   // Upsert takeaways (anchored with chapter_or_section, page_number, user_application_example)
@@ -214,11 +392,192 @@ export async function upsertMempaSnapshot(sql, userId, snapshot) {
     `;
   }
 
+  // Upsert editable Knowledge Briefs
+  const briefs = Array.isArray(snapshot.knowledgeBriefs) ? snapshot.knowledgeBriefs : [];
+  for (const br of briefs) {
+    await sql`
+      INSERT INTO mempa.knowledge_briefs (
+        id, user_id, title, question, scope, source_item_ids,
+        overview, key_themes, agreements, disagreements,
+        user_notes_section, knowledge_gaps, source_links, created_at, updated_at
+      ) VALUES (
+        ${br.id}, ${userId}, ${br.title || 'Knowledge Brief'}, ${br.question || ''},
+        ${br.scope === 'library' ? 'library' : 'selected'},
+        ${Array.isArray(br.sourceBookIds) ? br.sourceBookIds : []},
+        ${br.overview || ''},
+        ${JSON.stringify(br.keyThemes || [])}::jsonb,
+        ${JSON.stringify(br.agreements || [])}::jsonb,
+        ${JSON.stringify(br.disagreements || [])}::jsonb,
+        ${JSON.stringify(br.userNotesSection || [])}::jsonb,
+        ${JSON.stringify(br.knowledgeGaps || [])}::jsonb,
+        ${JSON.stringify(br.sourceLinks || [])}::jsonb,
+        ${br.createdAt || new Date().toISOString()},
+        ${br.updatedAt || new Date().toISOString()}
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        title = EXCLUDED.title,
+        overview = EXCLUDED.overview,
+        key_themes = EXCLUDED.key_themes,
+        agreements = EXCLUDED.agreements,
+        disagreements = EXCLUDED.disagreements,
+        user_notes_section = EXCLUDED.user_notes_section,
+        knowledge_gaps = EXCLUDED.knowledge_gaps,
+        source_links = EXCLUDED.source_links,
+        updated_at = NOW()
+    `;
+  }
+
+  // Upsert personal context memories with explicit provenance & confirmation status
+  const memories = Array.isArray(snapshot.userMemories) ? snapshot.userMemories : [];
+  for (const m of memories) {
+    await sql`
+      INSERT INTO mempa.user_memories (
+        id, workspace_id, user_id, category, content, evidence, source_book_id,
+        tags, pinned, auto_learned, provenance_type, confirmation_status,
+        source_explanation, confidence, created_at, updated_at
+      ) VALUES (
+        ${m.id}, ${userId}, ${userId}, ${m.category || 'fact'}, ${m.content || ''},
+        ${m.evidence || ''}, ${m.sourceBookId || null}, ${Array.isArray(m.tags) ? m.tags : []},
+        ${Boolean(m.pinned)}, ${Boolean(m.autoLearned)},
+        ${m.provenanceType || (m.autoLearned ? 'inferred' : 'explicit')},
+        ${m.confirmationStatus || 'confirmed'},
+        ${m.sourceExplanation || m.evidence || ''},
+        ${m.confidence ?? null},
+        ${m.createdAt || new Date().toISOString()},
+        ${m.updatedAt || new Date().toISOString()}
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        content = EXCLUDED.content,
+        pinned = EXCLUDED.pinned,
+        provenance_type = EXCLUDED.provenance_type,
+        confirmation_status = EXCLUDED.confirmation_status,
+        source_explanation = EXCLUDED.source_explanation,
+        updated_at = NOW()
+    `;
+  }
+
+  // Upsert lossless workspace snapshot for cross-device pull (migration 0006)
+  try {
+    await sql`
+      INSERT INTO mempa.workspace_snapshots (user_id, schema_version, snapshot_json, updated_at)
+      VALUES (${userId}, 6, ${JSON.stringify(snapshot)}::jsonb, NOW())
+      ON CONFLICT (user_id) DO UPDATE SET
+        schema_version = EXCLUDED.schema_version,
+        snapshot_json = EXCLUDED.snapshot_json,
+        updated_at = NOW()
+    `;
+  } catch {
+    // Migration 0006 optional
+  }
+
+  // Upsert reading sessions & weekly reflections (migration 0006)
+  const sessions = Array.isArray(snapshot.readingSessions) ? snapshot.readingSessions : [];
+  for (const s of sessions.slice(0, 60)) {
+    try {
+      await sql`
+        INSERT INTO mempa.reading_sessions (
+          id, user_id, item_id, started_at, ended_at, duration_seconds, local_date, completed_meaningfully
+        ) VALUES (
+          ${s.id}, ${userId}, ${s.bookId && s.bookId !== 'general' ? s.bookId : null},
+          ${s.startedAt || new Date().toISOString()}, ${s.endedAt || new Date().toISOString()},
+          ${Math.max(60, Number(s.durationSeconds) || 60)},
+          ${s.localDate || new Date().toISOString().slice(0, 10)},
+          ${s.completedMeaningfully !== false}
+        )
+        ON CONFLICT (id) DO NOTHING
+      `;
+    } catch {
+      // ignore if 0006 not applied
+    }
+  }
+
+  const reflections = Array.isArray(snapshot.weeklyReflections) ? snapshot.weeklyReflections : [];
+  for (const wr of reflections.slice(0, 26)) {
+    try {
+      await sql`
+        INSERT INTO mempa.weekly_reflections (
+          id, user_id, week_key, what_stood_out, idea_to_carry_forward, pace_feeling, created_at
+        ) VALUES (
+          ${wr.id}, ${userId}, ${wr.weekKey}, ${wr.whatStoodOut || ''},
+          ${wr.ideaToCarryForward || null}, ${wr.paceFeeling || 'just_right'},
+          ${wr.createdAt || new Date().toISOString()}
+        )
+        ON CONFLICT (user_id, week_key) DO UPDATE SET
+          what_stood_out = EXCLUDED.what_stood_out,
+          idea_to_carry_forward = EXCLUDED.idea_to_carry_forward,
+          pace_feeling = EXCLUDED.pace_feeling
+      `;
+    } catch {
+      // ignore if 0006 not applied
+    }
+  }
+
+  // Upsert semantic knowledge embeddings (pgvector when enabled + JSONB fallback)
+  let embeddingsIndexed = 0;
+  try {
+    const chunks = buildChunksFromSnapshot(snapshot);
+    if (chunks.length > 0) {
+      const { vectors, model } = await embedBatch(chunks.map((c) => c.contentText));
+      const vectorEnabled = await checkVectorSupport(sql);
+      for (let i = 0; i < chunks.length; i += 1) {
+        const ch = chunks[i];
+        const vec = vectors[i];
+        if (!vec) continue;
+        if (vectorEnabled) {
+          const vecLit = formatPgVectorLiteral(vec);
+          await sql`
+            INSERT INTO mempa.knowledge_embeddings (
+              id, user_id, item_id, chunk_kind, source_title, source_location,
+              content_text, embedding_model, embedding_json, embedding, updated_at
+            ) VALUES (
+              ${ch.id}, ${userId}, ${ch.itemId || null}, ${ch.chunkKind},
+              ${ch.sourceTitle}, ${ch.sourceLocation}, ${ch.contentText},
+              ${model}, ${JSON.stringify(vec)}::jsonb, ${vecLit}::vector, NOW()
+            )
+            ON CONFLICT (id) DO UPDATE SET
+              source_title = EXCLUDED.source_title,
+              source_location = EXCLUDED.source_location,
+              content_text = EXCLUDED.content_text,
+              embedding_model = EXCLUDED.embedding_model,
+              embedding_json = EXCLUDED.embedding_json,
+              embedding = EXCLUDED.embedding,
+              updated_at = NOW()
+          `;
+        } else {
+          await sql`
+            INSERT INTO mempa.knowledge_embeddings (
+              id, user_id, item_id, chunk_kind, source_title, source_location,
+              content_text, embedding_model, embedding_json, updated_at
+            ) VALUES (
+              ${ch.id}, ${userId}, ${ch.itemId || null}, ${ch.chunkKind},
+              ${ch.sourceTitle}, ${ch.sourceLocation}, ${ch.contentText},
+              ${model}, ${JSON.stringify(vec)}::jsonb, NOW()
+            )
+            ON CONFLICT (id) DO UPDATE SET
+              source_title = EXCLUDED.source_title,
+              source_location = EXCLUDED.source_location,
+              content_text = EXCLUDED.content_text,
+              embedding_model = EXCLUDED.embedding_model,
+              embedding_json = EXCLUDED.embedding_json,
+              updated_at = NOW()
+          `;
+        }
+        embeddingsIndexed += 1;
+      }
+    }
+  } catch {
+    // Non-blocking if embeddings table not migrated yet
+  }
+
   return {
     collections: cols.length,
     items: books.length,
     takeaways: recalls.length,
     reviewEvents: events.length,
     reviewSchedules: schedules.length,
+    knowledgeBriefs: briefs.length,
+    userMemories: memories.length,
+    embeddingsIndexed,
+    embeddingProvider: getEmbeddingProviderInfo().provider,
   };
 }

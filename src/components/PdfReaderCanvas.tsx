@@ -9,6 +9,7 @@ import {
   MessageSquare,
   Minimize2,
   RotateCcw,
+  Sparkles,
   Trash2,
   Volume2,
   X,
@@ -31,6 +32,7 @@ type PdfReaderCanvasProps = {
   onDeleteNote: (bookId: string, noteId: string) => void;
   onTranslateSelection: (text: string) => Promise<string>;
   onSpeakSelection: (text: string) => void;
+  onDiscussSelection?: (text: string, pageNumber: number) => void;
 };
 
 type ActiveSelection = {
@@ -50,6 +52,7 @@ export function PdfReaderCanvas({
   onDeleteNote,
   onTranslateSelection,
   onSpeakSelection,
+  onDiscussSelection,
 }: PdfReaderCanvasProps) {
   const pageCardRef = useRef<HTMLElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -544,6 +547,19 @@ export function PdfReaderCanvas({
                   >
                     <Highlighter size={12} /> Highlight
                   </button>
+                  {onDiscussSelection && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ background: '#176b53', borderColor: '#2d9375', color: '#fff' }}
+                      onClick={() => {
+                        onDiscussSelection(selection.text, selection.pageNumber);
+                        setSelection(null);
+                      }}
+                    >
+                      <Sparkles size={12} /> Discuss with AI
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn btn-sm"

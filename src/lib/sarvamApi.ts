@@ -1,10 +1,16 @@
 import type {
+  AssistantMessage,
+  AssistantScope,
+  AssistantSourceGrounding,
   Book,
+  ExternalCitation,
   Collection,
   CrossBookSpark,
   GraphNodeKind,
   InlineNote,
   IntelligentQuestion,
+  KnowledgeBrief,
+  KnowledgeBriefSourceLink,
   LanguagePreferences,
   OntologyRelation,
   PrismRecallAnswers,
@@ -956,6 +962,169 @@ export async function suggestCollectionWithPrism(params: {
     mode: data.mode,
     outputTokens: data.outputTokens ?? 0,
     summary: `Suggested ${data.answers.best_collection?.choice || 'new'} (fit=${data.answers.fit_quality?.score?.toFixed(1) ?? '—'}/4)`,
+  });
+
+  return data;
+}
+
+export type ContextualDiscussResponse = {
+  mode: 'live' | 'preview';
+  model: string;
+  latencyMs: number;
+  answer: string;
+  sourceGrounding: AssistantSourceGrounding[];
+  userNotesReferenced: string[];
+  analysisNote: string;
+  externalKnowledgeUsed: boolean;
+  externalSources: string[];
+  externalCitations?: ExternalCitation[];
+  uncertaintyNote: string;
+  suggestedTakeaway: string;
+  spoilerWarning: boolean;
+};
+
+export async function discussWithAssistant(params: {
+  message: string;
+  history?: Array<Pick<AssistantMessage, 'role' | 'content'>>;
+  scope: AssistantScope;
+  activeBook?: Book | null;
+  selectedPassage?: string;
+  libraryBooks: Book[];
+  recalls: RecallSession[];
+  userMemories?: UserMemory[];
+  allowExternal?: boolean;
+  allowSpoilers?: boolean;
+  responseLanguage?: string;
+}): Promise<ContextualDiscussResponse> {
+  const serializeBook = (b: Book, includeFullText: boolean) => ({
+    id: b.id,
+    title: b.title,
+    author: b.author,
+    category: b.category,
+    sourceType: b.sourceType || (b.format === 'physical_book' ? 'physical_book' : 'book_nonfiction'),
+    chapterTitle: b.chapterTitle,
+    progressPct: b.progressPct,
+    currentPage: b.currentPage,
+    totalPages: b.totalPages,
+    coverQuote: b.coverQuote,
+    bookMetadata: b.bookMetadata,
+    sourceText: includeFullText
+      ? b.blocks.map((blk) => blk.text).join('\n').slice(0, 3200)
+      : b.blocks.slice(0, 4).map((blk) => blk.text).join(' ').slice(0, 700),
+    highlights: b.highlights.slice(0, 6),
+    notes: b.notes.filter((n) => !n.deleted).map((n) => n.text).slice(0, 5),
+  });
+
+  const data = await callGateway<ContextualDiscussResponse>('synthesize', {
+    action: 'contextual-discuss',
+    message: params.message,
+    history: (params.history || []).slice(-6).map((h) => ({ role: h.role, content: h.content })),
+    scope: params.scope,
+    activeBook: params.activeBook ? serializeBook(params.activeBook, true) : null,
+    selectedPassage: params.selectedPassage || '',
+    libraryBooks: params.libraryBooks.slice(0, 12).map((b) => serializeBook(b, false)),
+    recalls: params.recalls.slice(0, 12).map((r) => ({
+      bookId: r.bookId,
+      bookTitle: r.bookTitle,
+      chapterTitle: r.chapterTitle,
+      memoryCrystal: r.memoryCrystal,
+      userApplicationExample: r.userApplicationExample,
+    })),
+    userMemories: (params.userMemories || []).slice(0, 10).map((m) => ({
+      category: m.category,
+      content: m.content,
+      provenanceType: m.provenanceType,
+      confirmationStatus: m.confirmationStatus,
+    })),
+    allowExternal: Boolean(params.allowExternal),
+    allowSpoilers: Boolean(params.allowSpoilers),
+    responseLanguage: params.responseLanguage || 'en-IN',
+  });
+
+  emitTelemetry({
+    apiName: 'mempa Assistant (Grounded)',
+    model: data.model,
+    endpoint: '/v2/chat/completions',
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `Scope: ${params.scope} · ${data.sourceGrounding.length} citation(s)`,
+  });
+
+  return data;
+}
+
+export type SynthesizedBriefDraft = {
+  title: string;
+  overview: string;
+  keyThemes: string[];
+  agreements: string[];
+  disagreements: string[];
+  userNotesSection: string[];
+  knowledgeGaps: string[];
+  sourceLinks: KnowledgeBriefSourceLink[];
+};
+
+export async function generateKnowledgeBrief(params: {
+  question: string;
+  scope: 'selected' | 'library';
+  books: Book[];
+  recalls: RecallSession[];
+  userMemories?: UserMemory[];
+  existingBrief?: KnowledgeBrief | null;
+}): Promise<{
+  mode: 'live' | 'preview';
+  model: string;
+  latencyMs: number;
+  brief: SynthesizedBriefDraft;
+}> {
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    model: string;
+    latencyMs: number;
+    brief: SynthesizedBriefDraft;
+  }>('synthesize', {
+    action: 'knowledge-synthesis',
+    question: params.question,
+    scope: params.scope,
+    books: params.books.slice(0, 10).map((b) => ({
+      id: b.id,
+      title: b.title,
+      author: b.author,
+      category: b.category,
+      sourceType: b.sourceType || 'book_nonfiction',
+      chapterTitle: b.chapterTitle,
+      currentPage: b.currentPage,
+      coverQuote: b.coverQuote,
+      excerpt: b.blocks.slice(0, 5).map((blk) => blk.text).join(' ').slice(0, 750),
+      highlights: b.highlights.slice(0, 6),
+      notes: b.notes.filter((n) => !n.deleted).map((n) => n.text).slice(0, 5),
+    })),
+    recalls: params.recalls.slice(0, 14).map((r) => ({
+      bookId: r.bookId,
+      bookTitle: r.bookTitle,
+      chapterTitle: r.chapterTitle,
+      chapterOrSection: r.chapterOrSection,
+      memoryCrystal: r.memoryCrystal,
+      transcript: r.transcript,
+      userApplicationExample: r.userApplicationExample,
+    })),
+    userMemories: (params.userMemories || []).slice(0, 8).map((m) => ({
+      category: m.category,
+      content: m.content,
+      confirmationStatus: m.confirmationStatus,
+    })),
+    existingBrief: params.existingBrief
+      ? { title: params.existingBrief.title, overview: params.existingBrief.overview }
+      : null,
+  });
+
+  emitTelemetry({
+    apiName: 'Knowledge Synthesis Brief',
+    model: data.model,
+    endpoint: '/v2/chat/completions',
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `Synthesized brief across ${params.books.length} source(s)`,
   });
 
   return data;

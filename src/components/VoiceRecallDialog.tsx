@@ -43,6 +43,7 @@ type VoiceRecallDialogProps = {
     meta?: { chapterOrSection?: string; pageNumber?: number; userApplicationExample?: string },
   ) => void;
   onUpdateRecallExample: (recallId: string, example: string) => void;
+  onToggleRecallApplied?: (recallId: string) => void;
   onSaveQuestions: (bookId: string, questions: IntelligentQuestion[]) => void;
   onChangeReadingMode: (bookId: string, mode: ReadingMode) => void;
 };
@@ -55,6 +56,7 @@ export function VoiceRecallDialog({
   onSaveSession,
   onSaveReflection,
   onUpdateRecallExample,
+  onToggleRecallApplied,
   onSaveQuestions,
   onChangeReadingMode,
 }: VoiceRecallDialogProps) {
@@ -78,9 +80,10 @@ export function VoiceRecallDialog({
   const [anchorPage, setAnchorPage] = useState('');
   const [applicationDraft, setApplicationDraft] = useState('');
   const [applicationSaved, setApplicationSaved] = useState(false);
+  const [appliedConfirmed, setAppliedConfirmed] = useState(false);
   const [savedSessionId, setSavedSessionId] = useState<string | null>(null);
   const [detectedLang, setDetectedLang] = useState('auto');
-  const [speakReply, setSpeakReply] = useState(true);
+  const [speakReply, setSpeakReply] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
   const [reflectionSaved, setReflectionSaved] = useState(false);
   const [followUpDraft, setFollowUpDraft] = useState('');
@@ -164,6 +167,7 @@ export function VoiceRecallDialog({
       setAnchorPage(String(book.currentPage || book.lastPdfPage || ''));
       setApplicationDraft('');
       setApplicationSaved(false);
+      setAppliedConfirmed(false);
       setSavedSessionId(null);
       setFeedbackLang(
         book.preferredExplanationLanguage ||
@@ -385,6 +389,10 @@ export function VoiceRecallDialog({
       return;
     }
     setTranscript('');
+    setApplicationDraft('');
+    setApplicationSaved(false);
+    setAppliedConfirmed(false);
+    setSavedSessionId(null);
     setReflectionSaved(false);
     setFollowUpDraft('');
     setFollowUpSaved(false);
@@ -407,7 +415,7 @@ export function VoiceRecallDialog({
           <div className="dialog-header">
             <div>
               <div className="section-kicker">
-                {isReflectMode ? 'Light Reflection · Unscored' : 'Intelligent Recall Check-In'}
+                {isReflectMode ? 'Light Reflection · Unscored' : 'Recall & Self-Explanation'}
               </div>
               <h1 id={titleId} className="dialog-title">
                 {book.title}
@@ -661,7 +669,7 @@ export function VoiceRecallDialog({
             {reflectionSaved && (
               <div className="surface-card" style={{ padding: '0.95rem 1.05rem', background: 'var(--bg-sage-soft)', borderColor: 'rgba(35,93,70,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.55rem', fontSize: '0.86rem', color: 'var(--brand-forest)', fontWeight: 600 }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
-                  <BookHeart size={17} /> Saved to Book Notes &amp; Memory.
+                  <BookHeart size={17} /> Saved to Book Notes &amp; Ideas.
                 </span>
               </div>
             )}
@@ -706,11 +714,27 @@ export function VoiceRecallDialog({
                   </div>
                 </div>
 
-                {/* Anchor a Personal Real-World Application Example */}
+                {/* Anchor a Personal Real-World Application Example + Applied Confirmation */}
                 {savedSessionId && (
-                  <div style={{ marginBlockStart: '0.7rem', padding: '0.72rem 0.9rem', borderRadius: '10px', background: 'var(--bg-amber-soft)', border: '1px solid rgba(217, 130, 43, 0.28)', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#824b17' }}>
-                      Anchor With Your Own Real-Life Example (Optional)
+                  <div style={{ marginBlockStart: '0.7rem', padding: '0.72rem 0.9rem', borderRadius: '10px', background: 'var(--bg-amber-soft)', border: '1px solid rgba(217, 130, 43, 0.28)', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem' }}>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#824b17' }}>
+                        Anchor With Your Own Real-Life Example (Optional)
+                      </div>
+                      {onToggleRecallApplied && (
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${appliedConfirmed ? 'btn-primary' : ''}`}
+                          style={{ fontSize: '0.71rem', padding: '0.18rem 0.55rem' }}
+                          onClick={() => {
+                            onToggleRecallApplied(savedSessionId);
+                            setAppliedConfirmed((v) => !v);
+                          }}
+                        >
+                          <CheckCircle2 size={12} />{' '}
+                          {appliedConfirmed ? 'Applied in real life' : 'Mark as applied'}
+                        </button>
+                      )}
                     </div>
                     {applicationSaved ? (
                       <div style={{ fontSize: '0.8rem', color: 'var(--brand-forest)', fontWeight: 600 }}>

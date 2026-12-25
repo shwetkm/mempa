@@ -1,35 +1,55 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Menu, Plus, X } from 'lucide-react';
+import { AlertTriangle, BookMarked, CheckCircle2, FileText, Globe, Menu, Plus, X } from 'lucide-react';
 import type {
   AppTheme,
+  AssistantConversation,
   Book,
   BookChapter,
+  BookMetadata,
+  CoachPreferences,
   Collection,
-  CrossBookSpark,
   GamificationState,
   HighlightColor,
   InlineNote,
   IntelligentQuestion,
+  KnowledgeBrief,
   KnowledgeGraphState,
   LanguagePreferences,
   MempaReadState,
   NavTab,
   PdfHighlight,
+  ReaderJumpTarget,
   ReaderPreferences,
   ReaderProfile,
   ReadingGoal,
   ReadingMode,
+  ReadingSessionRecord,
   RecallSession,
   ReviewEvent,
   ReviewSchedule,
   ReviewSurface,
+  SourceType,
   SupportedLanguageCode,
   UserMemory,
+  WeeklyReflectionEntry,
 } from './types/mempa';
 import { extractUserMemories, type DesignedCollectionGroup } from './lib/sarvamApi';
 import { createBlankState, loadMempaState, resetMempaState, saveMempaState } from './lib/storage';
 import { deletePdfBinary } from './lib/pdfStore';
 import { getCollectionPathLabel, getDescendantCollectionIds } from './lib/collections';
+import {
+  computeWeeklyRhythmAndObservations,
+  DEFAULT_COACH_PREFERENCES,
+  getBookCollectionIds,
+  getCurrentWeekKey,
+} from './lib/coach';
+import { fetchCloudStatus, pushCloudSnapshot } from './lib/cloudSync';
+import {
+  buildCalmReminderCopy,
+  markNotifiedToday,
+  sendReadingReminderNotification,
+  shouldFireScheduledReminder,
+} from './lib/notifications';
 import { decodeSharedReadParam } from './lib/shareDiscuss';
 import {
   applyStreakQualification,
@@ -41,7 +61,7 @@ import { Sidebar } from './components/Sidebar';
 import { TodayView } from './components/TodayView';
 import { BookshelfView } from './components/BookshelfView';
 import { ReaderView } from './components/ReaderView';
-import { MemoryView } from './components/MemoryView';
+import { AssistantView, type AssistantSubTab } from './components/AssistantView';
 import { VoiceRecallDialog } from './components/VoiceRecallDialog';
 import { AddBookDialog, type ImportSourceTab } from './components/AddBookDialog';
 import { GoalSettingsDialog } from './components/GoalSettingsDialog';
@@ -70,6 +90,11 @@ export default function App() {
   const [autoListen, setAutoListen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const [assistantSubTab, setAssistantSubTab] = useState<AssistantSubTab>('chat');
+  const [assistantFocusBookId, setAssistantFocusBookId] = useState<string | null>(null);
+  const [readerJumpTarget, setReaderJumpTarget] = useState<ReaderJumpTarget | null>(null);
+  const [addChooserOpen, setAddChooserOpen] = useState(false);
+  const addChooserRef = useRef<HTMLDivElement | null>(null);
 
   const [recallBookId, setRecallBookId] = useState<string | null>(null);
   const recallBook = state.books.find((b) => b.id === recallBookId) || null;
@@ -95,13 +120,58 @@ export default function App() {
   }>({ open: false, onlyUnsorted: false });
   const [notices, setNotices] = useState<CalmNotice[]>([]);
   const queuedNoticesRef = useRef<Array<Omit<CalmNotice, 'id'>>>([]);
+  const cloudConfiguredRef = useRef<boolean>(false);
+  const cloudSyncTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const res = saveMempaState(state);
     if (res.warning) {
       setStorageWarning(res.warning);
     }
+    if (cloudConfiguredRef.current) {
+      if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current);
+      cloudSyncTimerRef.current = window.setTimeout(() => {
+        void pushCloudSnapshot(state);
+      }, 4500);
+    }
   }, [state]);
+
+  // Detect optional Neon Postgres cloud sync availability once on boot
+  useEffect(() => {
+    void fetchCloudStatus().then((st) => {
+      cloudConfiguredRef.current = st.configured;
+    });
+    return () => {
+      if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current);
+    };
+  }, []);
+
+  // Quiet-hours-aware browser notification reminder scheduler (strictly opt-in)
+  useEffect(() => {
+    const cp: CoachPreferences = { ...DEFAULT_COACH_PREFERENCES, ...(state.coachPreferences || {}) };
+    if (!cp.notificationsEnabled || cp.reminderFrequency === 'off') return;
+    const checkReminder = () => {
+      const evalRes = shouldFireScheduledReminder({
+        coachPreferences: cp,
+        goal: state.goal,
+        dailyLog: state.dailyLog || {},
+        minutesToday: state.gamification.dailyQuests.minutesLogged,
+      });
+      if (!evalRes.shouldFire) return;
+      const topBook = state.books.find((b) => !b.archived && !b.finished) || state.books[0];
+      const copy = buildCalmReminderCopy({
+        coachPreferences: cp,
+        goal: state.goal,
+        activeBookTitle: topBook?.title,
+      });
+      if (sendReadingReminderNotification({ title: copy.title, body: copy.body })) {
+        markNotifiedToday();
+      }
+    };
+    checkReminder();
+    const timer = window.setInterval(checkReminder, 5 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [state.coachPreferences, state.goal, state.dailyLog, state.gamification.dailyQuests.minutesLogged, state.books]);
 
   // Open shared Discuss Mode links (?share=...) directly in Reader with Discuss Mode active
   useEffect(() => {
@@ -149,7 +219,26 @@ export default function App() {
     });
   }, [state]);
 
-  // Keep due dates and local-day streak synced while open or on focus
+  // Close compact global Add Content chooser on outside click or Escape
+  useEffect(() => {
+    if (!addChooserOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (addChooserRef.current && !addChooserRef.current.contains(e.target as Node)) {
+        setAddChooserOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAddChooserOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [addChooserOpen]);
+
+  // Keep due dates and local-day state synced while open or on focus
   useEffect(() => {
     const sync = () => setState((prev) => syncStreakAndQuests(prev));
     const timer = window.setInterval(sync, 15 * 60 * 1000);
@@ -192,19 +281,14 @@ export default function App() {
     const nextGam = opts.gamPatch ? opts.gamPatch(prev.gamification) : prev.gamification;
 
     const mergedGoalBase = opts.goalPatch ? { ...prev.goal, ...opts.goalPatch } : prev.goal;
-    const prevQualified = prev.goal.lastQualifiedDate === todayKey();
     const qualifiedGoal = applyStreakQualification(
       mergedGoalBase,
       nextGam.dailyQuests.minutesLogged,
       nextGam.dailyQuests.recallsPassed,
     );
-    const justSecuredStreak = !prevQualified && qualifiedGoal.lastQualifiedDate === todayKey();
 
     if (opts.noticeTitle) {
       enqueueNotice(opts.noticeTitle, opts.noticeSubtitle);
-    }
-    if (justSecuredStreak) {
-      enqueueNotice(`${qualifiedGoal.streakDays}-day streak kept!`, '5 min reading or 1 recall done today');
     }
 
     const today = todayKey();
@@ -230,8 +314,26 @@ export default function App() {
 
   const activeBook = state.books.find((b) => b.id === activeBookId) || state.books[0];
   const dueCount = state.books.filter((b) => isBookDueNow(b)).length;
+  const coachPreferences: CoachPreferences = {
+    ...DEFAULT_COACH_PREFERENCES,
+    ...(state.coachPreferences || {}),
+  };
+  const personalizationEnabled = coachPreferences.personalizationEnabled !== false;
+  const weeklyRhythm = computeWeeklyRhythmAndObservations({
+    dailyLog: state.dailyLog || {},
+    readingSessions: state.readingSessions || [],
+    books: state.books,
+    minutesToday: state.gamification.dailyQuests.minutesLogged,
+    recallsToday: state.gamification.dailyQuests.recallsPassed,
+    coachPreferences,
+  });
+  const daysReadThisWeek = weeklyRhythm.daysReadThisWeek;
 
-  const handleOpenBook = (bookId: string, listen = false) => {
+  const handleOpenBook = (
+    bookId: string,
+    listen = false,
+    jump?: Omit<ReaderJumpTarget, 'bookId'>,
+  ) => {
     const openedAt = new Date().toISOString();
     setState((prev) => ({
       ...prev,
@@ -239,8 +341,50 @@ export default function App() {
     }));
     setActiveBookId(bookId);
     setAutoListen(listen);
+    setReaderJumpTarget(jump ? { bookId, ...jump } : null);
     setActiveTab('reader');
     setMobileMenuOpen(false);
+  };
+
+  const handleSaveReadingPosition = (
+    bookId: string,
+    pos: { lastScrollPct?: number; lastBlockId?: string },
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      books: prev.books.map((b) =>
+        b.id === bookId
+          ? {
+              ...b,
+              ...(pos.lastScrollPct !== undefined ? { lastScrollPct: pos.lastScrollPct } : {}),
+              ...(pos.lastBlockId !== undefined ? { lastBlockId: pos.lastBlockId } : {}),
+            }
+          : b,
+      ),
+    }));
+  };
+
+  const handleSaveWeeklyReflection = (
+    entry: Omit<WeeklyReflectionEntry, 'id' | 'weekKey' | 'createdAt'>,
+  ) => {
+    const weekKey = getCurrentWeekKey();
+    const nowIso = new Date().toISOString();
+    setState((prev) => {
+      const existing = (prev.weeklyReflections || []).filter((r) => r.weekKey !== weekKey);
+      const next: WeeklyReflectionEntry = {
+        id: `wr-${weekKey}`,
+        weekKey,
+        whatStoodOut: entry.whatStoodOut,
+        ideaToCarryForward: entry.ideaToCarryForward,
+        paceFeeling: entry.paceFeeling,
+        createdAt: nowIso,
+      };
+      return {
+        ...prev,
+        weeklyReflections: [next, ...existing].slice(0, 26),
+      };
+    });
+    enqueueNotice('Weekly reflection saved', `${weekKey} · Stored cleanly in your reading journal`);
   };
 
   const handleSelectChapter = (bookId: string, chapterId: string) => {
@@ -435,22 +579,103 @@ export default function App() {
     setState((prev) => ({
       ...prev,
       collections: (prev.collections || []).filter((c) => !toRemove.has(c.id)),
-      // Keep items safe — move them to Unsorted instead of deleting books/articles!
-      books: prev.books.map((b) =>
-        b.collectionId && toRemove.has(b.collectionId) ? { ...b, collectionId: null } : b,
-      ),
+      // Keep items safe — remove deleted folder IDs while keeping other assigned folders intact
+      books: prev.books.map((b) => {
+        const nextIds = getBookCollectionIds(b).filter((id) => !toRemove.has(id));
+        return { ...b, collectionIds: nextIds, collectionId: nextIds[0] ?? null };
+      }),
     }));
     if (toRemove.has(selectedCollectionId)) {
       setSelectedCollectionId('all');
     }
-    if (victim) enqueueNotice(`Removed collection “${victim.name}”`, 'Items moved to Unsorted');
+    if (victim) enqueueNotice(`Removed collection “${victim.name}”`, 'Items remain safely in your Library');
   };
 
   const handleMoveBookToCollection = (bookId: string, collectionId: string | null) => {
     setState((prev) => ({
       ...prev,
-      books: prev.books.map((b) => (b.id === bookId ? { ...b, collectionId } : b)),
+      books: prev.books.map((b) => {
+        if (b.id !== bookId) return b;
+        if (!collectionId) return { ...b, collectionId: null, collectionIds: [] };
+        const existing = getBookCollectionIds(b).filter((id) => id !== collectionId);
+        return { ...b, collectionId, collectionIds: [collectionId, ...existing] };
+      }),
     }));
+  };
+
+  const handleToggleBookCollection = (bookId: string, collectionId: string) => {
+    setState((prev) => ({
+      ...prev,
+      books: prev.books.map((b) => {
+        if (b.id !== bookId) return b;
+        const existing = getBookCollectionIds(b);
+        const has = existing.includes(collectionId);
+        const nextIds = has
+          ? existing.filter((id) => id !== collectionId)
+          : [...existing, collectionId];
+        return {
+          ...b,
+          collectionIds: nextIds,
+          collectionId: nextIds[0] ?? null,
+        };
+      }),
+    }));
+  };
+
+  const handleUpdateBookMeta = (
+    bookId: string,
+    patch: {
+      sourceType?: SourceType;
+      bookMetadata?: BookMetadata;
+      archived?: boolean;
+      finished?: boolean;
+      progressPct?: number;
+      currentPage?: number;
+      totalPages?: number;
+    },
+  ) => {
+    setState((prev) => {
+      const target = prev.books.find((b) => b.id === bookId);
+      if (!target) return prev;
+      const finishedChanged =
+        patch.finished !== undefined && patch.finished !== target.finished;
+      const nextBooks = prev.books.map((b) => {
+        if (b.id !== bookId) return b;
+        const nextArchived = patch.archived !== undefined ? patch.archived : b.archived;
+        return {
+          ...b,
+          ...(patch.sourceType !== undefined ? { sourceType: patch.sourceType } : {}),
+          ...(patch.bookMetadata !== undefined
+            ? { bookMetadata: { ...(b.bookMetadata || {}), ...patch.bookMetadata } }
+            : {}),
+          ...(patch.archived !== undefined
+            ? {
+                archived: nextArchived,
+                archivedAt: nextArchived ? new Date().toISOString() : undefined,
+                dueForRecall: nextArchived ? false : b.dueForRecall,
+              }
+            : {}),
+          ...(patch.finished !== undefined ? { finished: patch.finished } : {}),
+          ...(patch.progressPct !== undefined ? { progressPct: patch.progressPct } : {}),
+          ...(patch.currentPage !== undefined ? { currentPage: patch.currentPage } : {}),
+          ...(patch.totalPages !== undefined ? { totalPages: patch.totalPages } : {}),
+        };
+      });
+      return {
+        ...prev,
+        books: nextBooks,
+        goal: finishedChanged
+          ? {
+              ...prev.goal,
+              booksFinished: patch.finished
+                ? prev.goal.booksFinished + 1
+                : Math.max(0, prev.goal.booksFinished - 1),
+            }
+          : prev.goal,
+      };
+    });
+    if (patch.archived === true) enqueueNotice('Moved item to Archive');
+    else if (patch.archived === false) enqueueNotice('Restored item to active Library');
   };
 
   const handleCloseOnboarding = (skipped?: boolean) => {
@@ -530,9 +755,10 @@ export default function App() {
       }
 
       const validIds = new Set(nextCollections.map((c) => c.id));
-      const nextBooks = prev.books.map((b) =>
-        b.collectionId && !validIds.has(b.collectionId) ? { ...b, collectionId: null } : b,
-      );
+      const nextBooks = prev.books.map((b) => {
+        const filteredIds = getBookCollectionIds(b).filter((id) => validIds.has(id));
+        return { ...b, collectionIds: filteredIds, collectionId: filteredIds[0] ?? null };
+      });
 
       const nextLangPrefs: LanguagePreferences = {
         preferredExplanationLanguage:
@@ -564,7 +790,7 @@ export default function App() {
     setOnboardingModal((m) => ({ ...m, open: false }));
     setSelectedCollectionId('all');
     if (onboardingModal.mode === 'personalize') {
-      setActiveTab('bookshelf');
+      setActiveTab('library');
     }
     enqueueNotice(
       `Applied ${created.length} collection${created.length === 1 ? '' : 's'}`,
@@ -639,9 +865,12 @@ export default function App() {
       return {
         ...prev,
         collections: nextCols,
-        books: prev.books.map((b) =>
-          moveMap.has(b.id) ? { ...b, collectionId: moveMap.get(b.id)! } : b,
-        ),
+        books: prev.books.map((b) => {
+          if (!moveMap.has(b.id)) return b;
+          const targetId = moveMap.get(b.id)!;
+          const rest = getBookCollectionIds(b).filter((id) => id !== targetId);
+          return { ...b, collectionId: targetId, collectionIds: [targetId, ...rest] };
+        }),
       };
     });
 
@@ -693,7 +922,7 @@ export default function App() {
     if (recallBookId === bookId) setRecallBookId(null);
     if (activeBookId === bookId) {
       setActiveBookId(remaining[0]?.id || '');
-      if (activeTab === 'reader') setActiveTab('bookshelf');
+      if (activeTab === 'reader') setActiveTab('library');
     }
   };
 
@@ -740,8 +969,20 @@ export default function App() {
 
   const handleLogReadingMinutes = (minutes: number, showSummary = false) => {
     if (minutes <= 0) return;
-    setState((prev) =>
-      applyHabitProgress(prev, {
+    const nowIso = new Date().toISOString();
+    const durationSeconds = Math.max(60, Math.round(minutes * 60));
+    const startedAt = new Date(Date.now() - durationSeconds * 1000).toISOString();
+    const record: ReadingSessionRecord = {
+      id: `rs-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      bookId: activeBook?.id || 'general',
+      startedAt,
+      endedAt: nowIso,
+      durationSeconds,
+      localDate: todayKey(),
+      completedMeaningfully: true,
+    };
+    setState((prev) => {
+      const updated = applyHabitProgress(prev, {
         noticeTitle: showSummary ? `${minutes} min reading logged` : undefined,
         goalPatch: { minutesToday: prev.goal.minutesToday + minutes },
         gamPatch: (g) => ({
@@ -751,8 +992,12 @@ export default function App() {
             minutesLogged: g.dailyQuests.minutesLogged + minutes,
           },
         }),
-      }),
-    );
+      });
+      return {
+        ...updated,
+        readingSessions: [record, ...(prev.readingSessions || [])].slice(0, 180),
+      };
+    });
   };
 
   const handleLogAudioSession = () => {
@@ -997,7 +1242,7 @@ export default function App() {
   };
 
   const triggerBackgroundMemoryAutoLearn = (latestRecall: RecallSession) => {
-    if (state.autoLearnMemory === false) return;
+    if (state.autoLearnMemory === false || !personalizationEnabled) return;
     extractUserMemories({
       books: state.books,
       recalls: [latestRecall, ...state.recalls],
@@ -1008,14 +1253,197 @@ export default function App() {
       .then((res) => {
         if (res.memories && res.memories.length > 0) {
           handleAddUserMemories(
-            res.memories.map((m) => ({ ...m, autoLearned: true })),
-            true,
+            res.memories.map((m) => ({
+              ...m,
+              autoLearned: true,
+              provenanceType: 'inferred',
+              confirmationStatus: 'pending_confirmation',
+              sourceExplanation: m.evidence || 'Inferred from recent recall notes',
+            })),
+            false,
+          );
+          enqueueNotice(
+            `Suggested ${res.memories.length} new reading pattern${res.memories.length === 1 ? '' : 's'}`,
+            'Review or confirm anytime in Settings & Memory',
           );
         }
       })
       .catch(() => {
         // silent background auto-learn failure
       });
+  };
+
+  const handleSnoozeRecall = (bookId: string, days: number) => {
+    const snoozedUntil = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+    setState((prev) => ({
+      ...prev,
+      books: prev.books.map((b) => (b.id === bookId ? { ...b, snoozedUntil } : b)),
+      reviewSchedules: (prev.reviewSchedules || []).map((s) =>
+        s.bookId === bookId ? { ...s, dueAt: snoozedUntil, updatedAt: new Date().toISOString() } : s,
+      ),
+    }));
+    enqueueNotice(`Snoozed for ${days} day${days === 1 ? '' : 's'}`, 'It will reappear when you are ready');
+  };
+
+  const handleToggleSkipToday = () => {
+    const today = todayKey();
+    const alreadySkipped = (coachPreferences.skippedDates || []).includes(today);
+    setState((prev) => {
+      const prevCoach = { ...DEFAULT_COACH_PREFERENCES, ...(prev.coachPreferences || {}) };
+      const existing = prevCoach.skippedDates || [];
+      const nextSkipped = alreadySkipped
+        ? existing.filter((d) => d !== today)
+        : [...existing, today].slice(-60);
+      return {
+        ...prev,
+        coachPreferences: { ...prevCoach, skippedDates: nextSkipped },
+      };
+    });
+    enqueueNotice(
+      alreadySkipped ? 'Rest day cleared' : 'Today marked as a guilt-free rest day',
+      alreadySkipped ? 'Your reading intention is active again' : 'Your weekly rhythm stays intact — see you tomorrow',
+    );
+  };
+
+  const handleSaveCoachPreferences = (patch: Partial<CoachPreferences>) => {
+    setState((prev) => ({
+      ...prev,
+      coachPreferences: {
+        ...DEFAULT_COACH_PREFERENCES,
+        ...(prev.coachPreferences || {}),
+        ...patch,
+      },
+    }));
+  };
+
+  const handleSaveAssistantTakeaway = (params: {
+    bookId: string;
+    chapterOrSection: string;
+    pageNumber?: number;
+    sourceQuote?: string;
+    blockId?: string;
+    takeawayText: string;
+    userNote?: string;
+  }) => {
+    const targetBook = state.books.find((b) => b.id === params.bookId);
+    if (!targetBook) return;
+    const nowIso = new Date().toISOString();
+    const session: RecallSession = {
+      id: `takeaway-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      bookId: targetBook.id,
+      bookTitle: targetBook.title,
+      chapterTitle: params.chapterOrSection || targetBook.chapterTitle,
+      chapterOrSection: params.chapterOrSection || targetBook.chapterTitle,
+      pageNumber: params.pageNumber,
+      sourceQuote: params.sourceQuote,
+      blockId: params.blockId,
+      approvedByUser: true,
+      promptQuestion: 'Saved from Assistant discussion',
+      transcript: params.userNote || params.takeawayText,
+      detectedLanguage: state.languagePreferences?.preferredExplanationLanguage || 'en-IN',
+      inputModality: 'text',
+      retentionPct: 0,
+      nextReviewDays: 3,
+      nextReviewLabel: 'In 3 days',
+      understood: params.takeawayText,
+      missedNuance: '',
+      prismLatencyMs: 0,
+      prismAnswers: {},
+      companionReply: '',
+      followUpQuestion: '',
+      memoryCrystal: params.takeawayText,
+      createdAt: nowIso,
+      mode: 'live',
+    };
+    setState((prev) => ({
+      ...prev,
+      recalls: [session, ...prev.recalls],
+    }));
+    enqueueNotice('Saved to Ideas & Takeaways', `Linked to “${targetBook.title}”`);
+  };
+
+  const handleToggleRecallApplied = (recallId: string) => {
+    setState((prev) => ({
+      ...prev,
+      recalls: prev.recalls.map((r) =>
+        r.id === recallId ? { ...r, appliedConfirmed: !r.appliedConfirmed } : r,
+      ),
+    }));
+  };
+
+  const handleSaveThread = (thread: AssistantConversation) => {
+    setState((prev) => {
+      const existing = prev.assistantThreads || [];
+      const rest = existing.filter((t) => t.id !== thread.id);
+      return {
+        ...prev,
+        assistantThreads: [thread, ...rest].slice(0, 30),
+      };
+    });
+  };
+
+  const handleDeleteThread = (threadId: string) => {
+    setState((prev) => ({
+      ...prev,
+      assistantThreads: (prev.assistantThreads || []).filter((t) => t.id !== threadId),
+    }));
+  };
+
+  const handleSaveBrief = (brief: KnowledgeBrief) => {
+    setState((prev) => ({
+      ...prev,
+      knowledgeBriefs: [brief, ...(prev.knowledgeBriefs || [])],
+    }));
+    enqueueNotice('Knowledge Brief saved', `${brief.sourceBookIds.length} source${brief.sourceBookIds.length === 1 ? '' : 's'} synthesized`);
+  };
+
+  const handleUpdateBrief = (briefId: string, patch: Partial<KnowledgeBrief>) => {
+    setState((prev) => ({
+      ...prev,
+      knowledgeBriefs: (prev.knowledgeBriefs || []).map((b) =>
+        b.id === briefId ? { ...b, ...patch, updatedAt: new Date().toISOString() } : b,
+      ),
+    }));
+    enqueueNotice('Knowledge Brief updated');
+  };
+
+  const handleDeleteBrief = (briefId: string) => {
+    setState((prev) => ({
+      ...prev,
+      knowledgeBriefs: (prev.knowledgeBriefs || []).filter((b) => b.id !== briefId),
+    }));
+    enqueueNotice('Knowledge Brief deleted');
+  };
+
+  const handleLogFeedback = (rating: 'helpful' | 'okay' | 'friction', note?: string) => {
+    setState((prev) => ({
+      ...prev,
+      feedbackLog: [
+        {
+          id: `fb-${Date.now()}`,
+          surface: 'settings',
+          rating,
+          note: note?.trim() || undefined,
+          createdAt: new Date().toISOString(),
+        },
+        ...(prev.feedbackLog || []),
+      ].slice(0, 50),
+    }));
+    enqueueNotice('Feedback saved', 'Thank you — stored locally on this device');
+  };
+
+  const handleOpenAssistantForBook = (bookId: string) => {
+    setAssistantFocusBookId(bookId);
+    setAssistantSubTab('chat');
+    setActiveTab('assistant');
+    setMobileMenuOpen(false);
+  };
+
+  const handleOpenReviewMore = () => {
+    setAssistantFocusBookId(null);
+    setAssistantSubTab('ideas');
+    setActiveTab('assistant');
+    setMobileMenuOpen(false);
   };
 
   const handleUpdatePhysicalProgress = (
@@ -1347,7 +1775,7 @@ export default function App() {
     }));
     setActiveBookId(stamped[0].id);
     setAutoListen(false);
-    setActiveTab(stamped.length === 1 ? 'reader' : 'bookshelf');
+    setActiveTab(stamped.length === 1 ? 'reader' : 'library');
   };
 
   const handleAppendChapter = (
@@ -1385,10 +1813,6 @@ export default function App() {
     setActiveTab('reader');
   };
 
-  const handleUpdateSparks = (sparks: CrossBookSpark[]) => {
-    setState((prev) => ({ ...prev, sparks }));
-  };
-
   const handleUpdateCuriosityHook = (bookId: string, hook: string) => {
     setState((prev) => ({
       ...prev,
@@ -1398,7 +1822,7 @@ export default function App() {
 
   const handleSaveGoal = (goalPatch: Partial<ReadingGoal>) => {
     setState((prev) => ({ ...prev, goal: { ...prev.goal, ...goalPatch } }));
-    enqueueNotice('Habit settings saved');
+    enqueueNotice('Reading rhythm saved');
   };
 
   const handleUpdateBookReadingMode = (bookId: string, readingMode: ReadingMode) => {
@@ -1441,32 +1865,6 @@ export default function App() {
         appTheme: nextAppTheme,
       },
     }));
-  };
-
-  const handleCompleteDailyRitual = () => {
-    const today = todayKey();
-    setState((prev) => {
-      const prevLog = prev.dailyLog || {};
-      const nextLog = {
-        ...prevLog,
-        [today]: {
-          ...(prevLog[today] || { minutes: 0, recalls: 0 }),
-          ritualDone: true,
-        },
-      };
-      return {
-        ...applyHabitProgress(prev, {
-          noticeTitle: 'Daily Ritual Complete!',
-          noticeSubtitle: 'Your reading rings are glowing — ready to dive into your chapter.',
-          goalPatch: { minutesToday: prev.goal.minutesToday + 2 },
-          gamPatch: (g) => ({
-            ...g,
-            dailyQuests: { ...g.dailyQuests, minutesLogged: g.dailyQuests.minutesLogged + 2 },
-          }),
-        }),
-        dailyLog: nextLog,
-      };
-    });
   };
 
   const handleUpdatePreferences = (patch: Partial<ReaderPreferences>) => {
@@ -1541,19 +1939,19 @@ export default function App() {
   const topTitle =
     activeTab === 'today'
       ? 'Today'
-      : activeTab === 'bookshelf'
+      : activeTab === 'library'
         ? selectedCollectionPath || 'Library'
-        : activeTab === 'memory'
-          ? 'Memory'
+        : activeTab === 'assistant'
+          ? 'Assistant'
           : activeBook?.title || 'Reader';
 
   const topSubtitle =
     activeTab === 'today'
-      ? 'Read a little every day, keep what matters'
-      : activeTab === 'bookshelf'
-        ? 'Books, PDFs, scanned pages & web articles'
-        : activeTab === 'memory'
-          ? 'Your constellation, takeaways, and timed practice'
+      ? 'Read more. Think deeper. Remember what matters.'
+      : activeTab === 'library'
+        ? 'Books, articles, research papers & PDFs'
+        : activeTab === 'assistant'
+          ? 'Discuss, synthesize Knowledge Briefs, recall & connect'
           : activeBook?.author || '';
 
   return (
@@ -1566,17 +1964,18 @@ export default function App() {
         books={state.books}
         recalls={state.recalls}
         goal={state.goal}
+        daysReadThisWeek={daysReadThisWeek}
         dueCount={dueCount}
         appTheme={appTheme}
         mobileOpen={mobileMenuOpen}
         onSelectTab={(tab) => {
-          if (tab === 'bookshelf') setSelectedCollectionId('all');
+          if (tab === 'library') setSelectedCollectionId('all');
           setActiveTab(tab);
           setMobileMenuOpen(false);
         }}
         onSelectCollection={(colId) => {
           setSelectedCollectionId(colId);
-          setActiveTab('bookshelf');
+          setActiveTab('library');
           setMobileMenuOpen(false);
         }}
         onCreateCollection={handleCreateCollection}
@@ -1618,14 +2017,66 @@ export default function App() {
             </div>
           </div>
 
-          <div className="topbar-actions">
+          <div className="topbar-actions" ref={addChooserRef} style={{ position: 'relative' }}>
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              onClick={() => setAddBookState({ open: true, mode: 'pdf', targetBookId: 'new' })}
+              aria-expanded={addChooserOpen}
+              aria-haspopup="menu"
+              onClick={() => setAddChooserOpen((v) => !v)}
             >
-              <Plus size={14} /> Add
+              <Plus size={14} /> Add Content
             </button>
+
+            {addChooserOpen && (
+              <div className="add-chooser-popover" role="menu" aria-label="Add content options">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="add-chooser-item"
+                  onClick={() => {
+                    setAddChooserOpen(false);
+                    setAddBookState({ open: true, mode: 'physical', targetBookId: 'new' });
+                  }}
+                >
+                  <BookMarked size={15} color="var(--brand-forest)" />
+                  <div>
+                    <div className="add-chooser-title">Add a book</div>
+                    <div className="add-chooser-desc">Physical book, Kindle notes, or EPUB</div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="add-chooser-item"
+                  onClick={() => {
+                    setAddChooserOpen(false);
+                    setAddBookState({ open: true, mode: 'url', targetBookId: 'new' });
+                  }}
+                >
+                  <Globe size={15} color="var(--brand-forest)" />
+                  <div>
+                    <div className="add-chooser-title">Paste a link</div>
+                    <div className="add-chooser-desc">Web article, newsletter, or essay URL</div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="add-chooser-item"
+                  onClick={() => {
+                    setAddChooserOpen(false);
+                    setAddBookState({ open: true, mode: 'pdf', targetBookId: 'new' });
+                  }}
+                >
+                  <FileText size={15} color="var(--brand-forest)" />
+                  <div>
+                    <div className="add-chooser-title">Upload a file</div>
+                    <div className="add-chooser-desc">PDF, research paper, scanned page, or text</div>
+                  </div>
+                </button>
+              </div>
+            )}
           </div>
         </header>
 
@@ -1664,68 +2115,54 @@ export default function App() {
           {activeTab === 'today' && (
             <TodayView
               goal={state.goal}
+              coachPreferences={coachPreferences}
               dailyLog={state.dailyLog || {}}
-              languagePreferences={
-                state.languagePreferences || {
-                  preferredExplanationLanguage: 'hi-IN',
-                  preferredExplanationStyle: 'code-mixed',
-                  preferredAudioLanguage: 'en-IN',
-                  preferredTtsSpeaker: 'simran_en_customer',
-                }
-              }
+              readingSessions={state.readingSessions || []}
               minutesToday={state.gamification.dailyQuests.minutesLogged}
-              capturesToday={state.gamification.dailyQuests.capturesLogged}
               recallsToday={state.gamification.dailyQuests.recallsPassed}
-              ritualDoneToday={Boolean((state.dailyLog || {})[todayKey()]?.ritualDone)}
               isSampleShelf={Boolean(state.isSampleShelf)}
               books={state.books}
               recalls={state.recalls}
-              sparks={state.sparks}
-              userMemories={state.userMemories || []}
+              userMemories={personalizationEnabled ? state.userMemories || [] : []}
+              weeklyReflections={state.weeklyReflections || []}
+              onSaveWeeklyReflection={handleSaveWeeklyReflection}
               onOpenBook={handleOpenBook}
               onStartRecall={(b) => setRecallBookId(b.id)}
-              onSaveRecallSession={(session) => {
-                handleSaveRecallSession(session, 'daily_ritual');
-                triggerBackgroundMemoryAutoLearn(session);
-              }}
-              onSaveReflection={(bookId, question, answer, meta) => {
-                handleAddNote(bookId, 'reflection-journal', `Q: ${question}\n${answer}`, meta);
-                enqueueNotice('Reflection saved to Book Notes');
-              }}
-              onCompleteDailyRitual={handleCompleteDailyRitual}
-              onUpdateSparks={handleUpdateSparks}
+              onSnoozeRecall={handleSnoozeRecall}
+              onOpenReviewMore={handleOpenReviewMore}
+              onOpenAssistantForBook={handleOpenAssistantForBook}
+              onUpdateGoalMinutes={(minutes) => handleSaveGoal({ dailyGoalMinutes: minutes })}
+              onToggleSkipToday={handleToggleSkipToday}
               onUpdateCuriosityHook={handleUpdateCuriosityHook}
               onOpenAddBook={(mode = 'pdf') => setAddBookState({ open: true, mode, targetBookId: 'new' })}
               onOpenSettings={() => setSettingsOpen(true)}
               onOpenPersonalize={() => setOnboardingModal({ open: true, mode: 'personalize' })}
-              onSaveLanguagePreferences={handleSaveLanguagePreferences}
               onStartBlankShelf={handleStartBlankShelf}
               onDismissSampleBanner={handleDismissSampleBanner}
             />
           )}
 
-          {activeTab === 'bookshelf' && (
+          {activeTab === 'library' && (
             <BookshelfView
               books={state.books}
               recalls={state.recalls}
+              assistantThreads={state.assistantThreads || []}
               userMemories={state.userMemories || []}
+              personalizationEnabled={personalizationEnabled}
               collections={collections}
               selectedCollectionId={selectedCollectionId}
               goal={state.goal}
-              dailyLog={state.dailyLog || {}}
-              recallsToday={state.gamification.dailyQuests.recallsPassed}
               onSelectCollection={setSelectedCollectionId}
               onCreateCollection={handleCreateCollection}
               onMoveCollection={handleMoveCollection}
               onMoveBookToCollection={handleMoveBookToCollection}
+              onToggleBookCollection={handleToggleBookCollection}
+              onUpdateBookMeta={handleUpdateBookMeta}
               onUpdateBookTags={handleUpdateBookTags}
               onOpenPersonalize={() => setOnboardingModal({ open: true, mode: 'personalize' })}
               onOpenOrganize={(onlyUnsorted = false) => setOrganizeModal({ open: true, onlyUnsorted })}
               onOpenBook={handleOpenBook}
-              onReviewTakeaways={(book) => {
-                setActiveBookId(book.id);
-                setActiveTab('memory');
-              }}
+              onOpenAssistantForBook={handleOpenAssistantForBook}
               onStartRecall={(b) => setRecallBookId(b.id)}
               onOpenAddBook={(mode = 'physical', targetBookId = 'new') =>
                 setAddBookState({ open: true, mode, targetBookId })
@@ -1738,6 +2175,10 @@ export default function App() {
           {activeTab === 'reader' && activeBook && (
             <ReaderView
               book={activeBook}
+              allBooks={state.books}
+              allRecalls={state.recalls}
+              userMemories={state.userMemories || []}
+              personalizationEnabled={personalizationEnabled}
               collections={collections}
               bookRecalls={state.recalls.filter((r) => r.bookId === activeBook.id)}
               autoListen={autoListen}
@@ -1752,7 +2193,11 @@ export default function App() {
                 }
               }
               onUpdatePreferences={handleUpdatePreferences}
-              onBack={() => setActiveTab('bookshelf')}
+              onBack={() => setActiveTab('library')}
+              onOpenBook={(id, jump) => handleOpenBook(id, false, jump)}
+              jumpTarget={readerJumpTarget}
+              onClearJumpTarget={() => setReaderJumpTarget(null)}
+              onSaveReadingPosition={handleSaveReadingPosition}
               onSelectChapter={handleSelectChapter}
               onCompleteChapter={handleCompleteChapter}
               onUpdatePdfPage={handleUpdatePdfPage}
@@ -1766,6 +2211,7 @@ export default function App() {
               onAddPdfHighlight={handleAddPdfHighlight}
               onRemovePdfHighlight={handleRemovePdfHighlight}
               onAddNote={handleAddNote}
+              onSaveAssistantTakeaway={handleSaveAssistantTakeaway}
               onDeleteNote={handleDeleteNote}
               onDeleteRecall={handleDeleteRecall}
               onUpdateRecallExample={handleUpdateRecallExample}
@@ -1780,14 +2226,15 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'memory' && (
-            <MemoryView
+          {activeTab === 'assistant' && (
+            <AssistantView
               books={state.books}
               recalls={state.recalls}
               reviewEvents={state.reviewEvents || []}
               reviewSchedules={state.reviewSchedules || []}
-              sparks={state.sparks}
-              goal={state.goal}
+              dailyLog={state.dailyLog || {}}
+              readingSessions={state.readingSessions || []}
+              daysReadThisWeek={daysReadThisWeek}
               languagePreferences={
                 state.languagePreferences || {
                   preferredExplanationLanguage: 'hi-IN',
@@ -1797,20 +2244,32 @@ export default function App() {
                 }
               }
               userMemories={state.userMemories || []}
-              autoLearnMemory={state.autoLearnMemory !== false}
-              onToggleAutoLearnMemory={handleToggleAutoLearnMemory}
-              onAddUserMemories={handleAddUserMemories}
-              onUpdateUserMemory={handleUpdateUserMemory}
-              onDeleteUserMemory={handleDeleteUserMemory}
+              personalizationEnabled={personalizationEnabled}
+              knowledgeBriefs={state.knowledgeBriefs || []}
+              assistantThreads={state.assistantThreads || []}
               knowledgeGraph={state.knowledgeGraph || { customNodes: [], edges: [], nodePositions: {} }}
-              onUpdateKnowledgeGraph={handleUpdateKnowledgeGraph}
               bestBlitzCombo={state.gamification.bestBlitzCombo}
+              initialSubTab={assistantSubTab}
+              initialFocusBookId={assistantFocusBookId}
+              onClearInitialFocus={() => setAssistantFocusBookId(null)}
               onStartRecall={(b) => setRecallBookId(b.id)}
-              onOpenBook={(id) => handleOpenBook(id, false)}
+              onOpenBook={(id, jump) => handleOpenBook(id, false, jump)}
+              onSaveThread={handleSaveThread}
+              onDeleteThread={handleDeleteThread}
+              onSaveBrief={handleSaveBrief}
+              onUpdateBrief={handleUpdateBrief}
+              onDeleteBrief={handleDeleteBrief}
+              onSaveAssistantNote={(bookId, text) => {
+                handleAddNote(bookId, 'assistant-note', text);
+                enqueueNotice('Saved as book note');
+              }}
+              onSaveAssistantTakeaway={handleSaveAssistantTakeaway}
               onDeleteRecall={handleDeleteRecall}
               onUpdateRecallExample={handleUpdateRecallExample}
+              onToggleRecallApplied={handleToggleRecallApplied}
               onUpdateRecallTags={handleUpdateRecallTags}
               onDeleteNote={handleDeleteNote}
+              onUpdateKnowledgeGraph={handleUpdateKnowledgeGraph}
               onCompleteBlitzTurn={handleCompleteBlitzTurn}
             />
           )}
@@ -1872,6 +2331,7 @@ export default function App() {
           enqueueNotice('Reflection saved to Book Notes');
         }}
         onUpdateRecallExample={handleUpdateRecallExample}
+        onToggleRecallApplied={handleToggleRecallApplied}
         onSaveQuestions={handleSaveIntelligentQuestions}
         onChangeReadingMode={handleUpdateBookReadingMode}
       />
@@ -1899,7 +2359,13 @@ export default function App() {
         state={state}
         onClose={() => setSettingsOpen(false)}
         onSaveGoal={handleSaveGoal}
+        onSaveCoachPreferences={handleSaveCoachPreferences}
         onSaveLanguagePreferences={handleSaveLanguagePreferences}
+        onToggleAutoLearnMemory={handleToggleAutoLearnMemory}
+        onAddUserMemories={handleAddUserMemories}
+        onUpdateUserMemory={handleUpdateUserMemory}
+        onDeleteUserMemory={handleDeleteUserMemory}
+        onLogFeedback={handleLogFeedback}
         onImportBackup={(next) => {
           setState(syncStreakAndQuests(next));
           if (next.books[0]) setActiveBookId(next.books[0].id);

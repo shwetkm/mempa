@@ -1,5 +1,6 @@
-import type { Book, MempaReadState, RecallSession, ReviewEvent, ReviewSchedule } from '../types/mempa';
+import type { Book, MempaReadState, RecallSession, ReviewEvent, ReviewSchedule, UserMemory } from '../types/mempa';
 import { createDemoState } from '../data/demoLibrary';
+import { DEFAULT_COACH_PREFERENCES, getBookCollectionIds, inferSourceType } from './coach';
 import { createFreshDailyQuests, syncStreakAndQuests, todayKey } from './gamification';
 import { RECALL_PASS_THRESHOLD } from './srs';
 
@@ -136,10 +137,15 @@ export function loadMempaState(): MempaReadState {
                 scannedImageUrl: book.scannedImageUrl,
               },
             ];
+      const colIds = getBookCollectionIds(book);
       return {
         ...book,
         format: inferBookFormat(book),
+        sourceType: inferSourceType(book),
+        collectionIds: colIds,
+        collectionId: colIds[0] ?? null,
         sourceLanguage: book.sourceLanguage || book.language,
+        firstEncounteredAt: book.firstEncounteredAt || book.lastOpenedAt || new Date().toISOString(),
         retentionPct: typeof book.retentionPct === 'number' ? book.retentionPct : null,
         chapters,
         activeChapterId: book.activeChapterId || chapters[0].id,
@@ -170,6 +176,16 @@ export function loadMempaState(): MempaReadState {
     const resolvedSchedules = Array.isArray(parsed.reviewSchedules)
       ? parsed.reviewSchedules
       : backfillReviewSchedules(evidenceBackedBooks, resolvedEvents);
+
+    const normalizedMemories: UserMemory[] = (
+      Array.isArray(parsed.userMemories) ? parsed.userMemories : base.userMemories || []
+    ).map((m) => ({
+      ...m,
+      provenanceType: m.provenanceType || (m.autoLearned ? 'inferred' : 'explicit'),
+      confirmationStatus:
+        m.confirmationStatus || (m.autoLearned ? 'pending_confirmation' : 'confirmed'),
+      sourceExplanation: m.sourceExplanation || m.evidence || '',
+    }));
 
     const merged: MempaReadState = {
       goal: {
@@ -208,8 +224,19 @@ export function loadMempaState(): MempaReadState {
             onboardingCompleted: true,
             updatedAt: new Date().toISOString(),
           },
+      userMemories: normalizedMemories,
+      autoLearnMemory: parsed.autoLearnMemory ?? base.autoLearnMemory ?? true,
       reviewEvents: resolvedEvents,
       reviewSchedules: resolvedSchedules,
+      knowledgeBriefs: Array.isArray(parsed.knowledgeBriefs) ? parsed.knowledgeBriefs : [],
+      assistantThreads: Array.isArray(parsed.assistantThreads) ? parsed.assistantThreads : [],
+      readingSessions: Array.isArray(parsed.readingSessions) ? parsed.readingSessions : [],
+      coachPreferences: {
+        ...DEFAULT_COACH_PREFERENCES,
+        ...(parsed.coachPreferences || {}),
+      },
+      feedbackLog: Array.isArray(parsed.feedbackLog) ? parsed.feedbackLog : [],
+      weeklyReflections: Array.isArray(parsed.weeklyReflections) ? parsed.weeklyReflections : [],
       isSampleShelf: parsed.isSampleShelf ?? false,
       books: evidenceBackedBooks,
       recalls: resolvedRecalls,
@@ -316,8 +343,16 @@ export function createBlankState(): MempaReadState {
       { id: 'col-reading', name: 'Books & PDFs', parentId: null, tone: 'forest', defaultReadingMode: 'remember' },
       { id: 'col-articles', name: 'Web Articles', parentId: null, tone: 'amber', defaultReadingMode: 'reflect' },
     ],
+    userMemories: [],
+    autoLearnMemory: true,
     reviewEvents: [],
     reviewSchedules: [],
+    knowledgeBriefs: [],
+    assistantThreads: [],
+    readingSessions: [],
+    coachPreferences: { ...DEFAULT_COACH_PREFERENCES },
+    feedbackLog: [],
+    weeklyReflections: [],
     isSampleShelf: false,
     books: [],
     recalls: [],

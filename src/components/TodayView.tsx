@@ -1,127 +1,122 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookMarked,
   BookOpen,
-  CalendarClock,
+  CalendarDays,
   Check,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
+  Compass,
   FileText,
-  Flame,
   Globe,
   Headphones,
-  Languages,
-  Loader2,
-  Mic,
-  Play,
+  Lightbulb,
+  MessageSquareText,
   Plus,
   RefreshCw,
+  SlidersHorizontal,
   Sparkles,
-  Square,
-  Volume2,
   X,
 } from 'lucide-react';
 import type {
   Book,
-  CrossBookSpark,
+  CoachPreferences,
   DailyLogEntry,
-  LanguagePreferences,
   ReadingGoal,
+  ReadingSessionRecord,
   RecallSession,
-  SupportedLanguageCode,
   UserMemory,
+  WeeklyReflectionEntry,
 } from '../types/mempa';
 import type { ImportSourceTab } from './AddBookDialog';
 import {
   buildMemoryContextSummary,
-  evaluateRecallWithPrismAndCompanion,
   generateCuriosityHook,
   pickBestReadWithPrism,
-  synthesizeBulbulSpeech,
-  synthesizeCrossBookSparks,
-  transcribeRecallWithSaaras,
-  translateParagraphWithSarvam,
 } from '../lib/sarvamApi';
-import { buildHeatmapDays, getBookActiveChapter, todayKey } from '../lib/gamification';
-import { computePrismSrsSchedule, isBookDueNow } from '../lib/srs';
-import { WavVoiceRecorder } from '../lib/audioRecorder';
+import {
+  computeWeeklyRhythmAndObservations,
+  getCoachGuidanceLine,
+  getCurrentWeekKey,
+  getReadingStatus,
+  inferSourceType,
+  SOURCE_TYPE_META,
+} from '../lib/coach';
+import { buildHeatmapDays } from '../lib/gamification';
+import { formatTimestamp, isBookDueNow } from '../lib/srs';
 
 type TodayViewProps = {
   goal: ReadingGoal;
+  coachPreferences: CoachPreferences;
   dailyLog: Record<string, DailyLogEntry>;
-  languagePreferences: LanguagePreferences;
+  readingSessions: ReadingSessionRecord[];
   minutesToday: number;
-  capturesToday: number;
   recallsToday: number;
-  ritualDoneToday: boolean;
   isSampleShelf: boolean;
   books: Book[];
   recalls: RecallSession[];
-  sparks: CrossBookSpark[];
   userMemories?: UserMemory[];
+  weeklyReflections?: WeeklyReflectionEntry[];
+  onSaveWeeklyReflection?: (entry: Omit<WeeklyReflectionEntry, 'id' | 'weekKey' | 'createdAt'>) => void;
   onOpenBook: (bookId: string, autoListen?: boolean) => void;
   onStartRecall: (book: Book) => void;
-  onSaveRecallSession: (session: RecallSession) => void;
-  onSaveReflection: (
-    bookId: string,
-    question: string,
-    answer: string,
-    meta?: { chapterOrSection?: string; pageNumber?: number },
-  ) => void;
-  onCompleteDailyRitual: () => void;
-  onUpdateSparks: (sparks: CrossBookSpark[]) => void;
+  onSnoozeRecall: (bookId: string, days: number) => void;
+  onOpenReviewMore: () => void;
+  onOpenAssistantForBook: (bookId: string) => void;
+  onUpdateGoalMinutes: (minutes: number) => void;
+  onToggleSkipToday: () => void;
   onUpdateCuriosityHook: (bookId: string, hook: string) => void;
   onOpenAddBook: (mode?: ImportSourceTab) => void;
   onOpenSettings: () => void;
   onOpenPersonalize: () => void;
-  onSaveLanguagePreferences: (patch: Partial<LanguagePreferences>) => void;
   onStartBlankShelf: () => void;
   onDismissSampleBanner: () => void;
 };
 
-const QUICK_LANGUAGES: Array<{ code: SupportedLanguageCode; label: string; speaker: string }> = [
-  { code: 'en-IN', label: 'English', speaker: 'simran_en_customer' },
-  { code: 'hi-IN', label: 'Hindi / Hinglish', speaker: 'kavya_hi_conversational' },
-  { code: 'kn-IN', label: 'Kannada (ಕನ್ನಡ)', speaker: 'simran_en_customer' },
-  { code: 'ta-IN', label: 'Tamil (தமிழ்)', speaker: 'simran_en_customer' },
-  { code: 'te-IN', label: 'Telugu (తెలుగు)', speaker: 'simran_en_customer' },
-  { code: 'bn-IN', label: 'Bengali (বাংলা)', speaker: 'simran_en_customer' },
-  { code: 'mr-IN', label: 'Marathi (मराठी)', speaker: 'kavya_hi_conversational' },
-];
+const QUICK_GOAL_MINUTES = [5, 10, 20, 30];
 
 const MOODS = [
-  { id: '5 min commute (audio)', short: '5m commute' },
-  { id: '10 min quick web article', short: '10m article' },
-  { id: '10 min Indian language / Bilingual', short: '10m bilingual' },
+  { id: '5 min quick read', short: '5m quick' },
+  { id: '10 min web article or essay', short: '10m article' },
+  { id: '15 min bilingual reading', short: '15m bilingual' },
   { id: '30 min deep evening focus', short: '30m deep focus' },
 ];
 
+function formatTimeEstimate(minutesLeft: number, dailyGoalMinutes: number): string {
+  if (minutesLeft <= 0) return 'Almost done';
+  if (minutesLeft <= Math.max(20, dailyGoalMinutes)) {
+    return `~${Math.max(3, minutesLeft)} min left`;
+  }
+  const sessions = Math.ceil(minutesLeft / Math.max(5, dailyGoalMinutes));
+  return `~${minutesLeft} min left · ~${sessions} sessions`;
+}
+
 export function TodayView({
   goal,
+  coachPreferences,
   dailyLog,
-  languagePreferences,
+  readingSessions,
   minutesToday,
-  capturesToday,
   recallsToday,
-  ritualDoneToday,
   isSampleShelf,
   books,
   recalls,
-  sparks,
   userMemories = [],
+  weeklyReflections = [],
+  onSaveWeeklyReflection,
   onOpenBook,
   onStartRecall,
-  onSaveRecallSession,
-  onSaveReflection,
-  onCompleteDailyRitual,
-  onUpdateSparks,
+  onSnoozeRecall,
+  onOpenReviewMore,
+  onOpenAssistantForBook,
+  onUpdateGoalMinutes,
+  onToggleSkipToday,
   onUpdateCuriosityHook,
   onOpenAddBook,
   onOpenSettings,
   onOpenPersonalize,
-  onSaveLanguagePreferences,
   onStartBlankShelf,
   onDismissSampleBanner,
 }: TodayViewProps) {
@@ -129,43 +124,33 @@ export function TodayView({
   const startFreshTitleId = useId();
   const [confirmStartFresh, setConfirmStartFresh] = useState(false);
 
-  // Mood picker state
   const [showMoodPicker, setShowMoodPicker] = useState(false);
-  const [selectedMood, setSelectedMood] = useState<string>('');
-  const [matchPick, setMatchPick] = useState<{
-    bookId: string;
-    confidence: number;
-    useAudioProb: number;
-  } | null>(null);
+  const [selectedMood, setSelectedMood] = useState('');
+  const [matchPick, setMatchPick] = useState<{ bookId: string; confidence: number } | null>(null);
   const [loadingMatch, setLoadingMatch] = useState(false);
-  const [loadingSparks, setLoadingSparks] = useState(false);
   const [refreshingHook, setRefreshingHook] = useState(false);
+  const [snoozeOpen, setSnoozeOpen] = useState(false);
 
-  // Interactive 3-Card Daily Ritual Deck state
-  const [ritualStep, setRitualStep] = useState<0 | 1 | 2 | 3>(ritualDoneToday ? 3 : 0);
-  const [catchUpLoading, setCatchUpLoading] = useState(false);
-  const [playingCatchUp, setPlayingCatchUp] = useState(false);
-  const [catchUpError, setCatchUpError] = useState('');
-  const catchUpAudioRef = useRef<HTMLAudioElement | null>(null);
+  const currentWeekKey = getCurrentWeekKey();
+  const thisWeekReflection = useMemo(
+    () => weeklyReflections.find((r) => r.weekKey === currentWeekKey) || null,
+    [weeklyReflections, currentWeekKey],
+  );
+  const [weeklyOpen, setWeeklyOpen] = useState(false);
+  const [weeklyStoodOut, setWeeklyStoodOut] = useState(thisWeekReflection?.whatStoodOut || '');
+  const [weeklyCarry, setWeeklyCarry] = useState(thisWeekReflection?.ideaToCarryForward || '');
+  const [weeklyPace, setWeeklyPace] = useState<WeeklyReflectionEntry['paceFeeling']>(
+    thisWeekReflection?.paceFeeling || 'just_right',
+  );
 
-  // Card 2 Active 30-45s Voice/Text Recall state
-  const [cardAnswer, setCardAnswer] = useState('');
-  const [cardUsedVoice, setCardUsedVoice] = useState(false);
-  const [cardRecording, setCardRecording] = useState(false);
-  const [recordElapsedSec, setRecordElapsedSec] = useState(0);
-  const [cardBusy, setCardBusy] = useState(false);
-  const [cardError, setCardError] = useState('');
-  const [cardResult, setCardResult] = useState<{
-    summary: string;
-    understood?: string;
-    missedNuance?: string;
-    practicalPrompt?: string;
-    score?: number;
-    takeaway?: string;
-  } | null>(null);
-  const recorderRef = useRef<WavVoiceRecorder | null>(null);
+  useEffect(() => {
+    if (thisWeekReflection) {
+      setWeeklyStoodOut(thisWeekReflection.whatStoodOut);
+      setWeeklyCarry(thisWeekReflection.ideaToCarryForward || '');
+      setWeeklyPace(thisWeekReflection.paceFeeling);
+    }
+  }, [thisWeekReflection]);
 
-  // Sync Start Fresh confirmation <dialog>
   useEffect(() => {
     const dialog = startFreshDialogRef.current;
     if (!dialog) return;
@@ -181,8 +166,12 @@ export function TodayView({
       const r = dialog.getBoundingClientRect();
       return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
     };
-    const onDown = (e: PointerEvent) => { pressedOutside = isOutside(e); };
-    const onUp = (e: PointerEvent) => { if (pressedOutside && isOutside(e)) dialog.close(); };
+    const onDown = (e: PointerEvent) => {
+      pressedOutside = isOutside(e);
+    };
+    const onUp = (e: PointerEvent) => {
+      if (pressedOutside && isOutside(e)) dialog.close();
+    };
     dialog.addEventListener('pointerdown', onDown);
     dialog.addEventListener('pointerup', onUp);
     return () => {
@@ -191,353 +180,178 @@ export function TodayView({
     };
   }, []);
 
-  // Elapsed timer while recording 30-45s recall
-  useEffect(() => {
-    if (!cardRecording) {
-      setRecordElapsedSec(0);
-      return;
-    }
-    const id = window.setInterval(() => setRecordElapsedSec((s) => s + 1), 1000);
-    return () => window.clearInterval(id);
-  }, [cardRecording]);
+  const activeLibrary = useMemo(() => books.filter((b) => !b.archived), [books]);
 
-  const continueBook =
-    [...books]
-      .filter((b) => !b.finished)
-      .sort((a, b) => Date.parse(b.lastOpenedAt || '') - Date.parse(a.lastOpenedAt || ''))[0] ||
-    books[0];
+  // 1. Continue Reading: one prominent active in-progress item
+  const activeReadingItem = useMemo(() => {
+    const inProgress = activeLibrary
+      .filter((b) => getReadingStatus(b) === 'reading')
+      .sort((a, b) => Date.parse(b.lastOpenedAt || '') - Date.parse(a.lastOpenedAt || ''));
+    return inProgress[0] || null;
+  }, [activeLibrary]);
 
-  const dueBooks = books.filter((b) => isBookDueNow(b));
-  const hasRecallBooks = books.some((b) => (b.readingMode || 'remember') === 'remember');
-  const questionBook =
-    dueBooks[0] ||
-    books.find((b) => (b.readingMode || 'remember') !== 'leisure') ||
-    continueBook;
+  // Next Read suggestion (used when no active item exists, OR in the secondary slot when no review is due)
+  const nextReadSuggestion = useMemo(() => {
+    const candidates = activeLibrary.filter(
+      (b) => !b.finished && b.id !== activeReadingItem?.id,
+    );
+    if (candidates.length === 0) return null;
 
-  // Avoid duplicating the exact same book in both Card 2 and Spaced Review Queue when other due items exist
-  const queuedReviewBooks =
-    dueBooks.length > 1 && questionBook
-      ? dueBooks.filter((b) => b.id !== questionBook.id)
-      : dueBooks.length === 1 && questionBook && dueBooks[0].id === questionBook.id
-        ? []
-        : dueBooks;
+    const targetMins = Math.max(5, goal.dailyGoalMinutes);
+    const scored = candidates.map((b) => {
+      const fitsSession = b.minutesLeft <= targetMins ? 30 : Math.max(0, 20 - (b.minutesLeft - targetMins) * 0.3);
+      const started = b.progressPct > 0 ? 15 : 10;
+      return { book: b, score: fitsSession + started };
+    });
+    scored.sort((a, b) => b.score - a.score);
+    const chosen = scored[0].book;
+    const typeLabel = SOURCE_TYPE_META[inferSourceType(chosen)].shortLabel.toLowerCase();
+    const reason =
+      chosen.minutesLeft <= targetMins
+        ? `A focused ${typeLabel} (${Math.max(3, chosen.minutesLeft)} min left) that fits cleanly inside your ${targetMins}-minute goal.`
+        : chosen.progressPct > 0
+          ? `You’re already ${chosen.progressPct}% into this ${typeLabel} — easy to pick right back up.`
+          : `Queued next in ${chosen.category || 'your library'} with ~${Math.max(5, chosen.minutesLeft)} min remaining.`;
+    return { book: chosen, reason };
+  }, [activeLibrary, activeReadingItem?.id, goal.dailyGoalMinutes]);
 
-  const questionPrompt = questionBook
-    ? questionBook.intelligentQuestions?.[0]?.question ||
-      questionBook.recallQuestions?.[0] ||
-      `Explain the core idea from “${questionBook.chapterTitle}” in your own words.`
+  // 2. Remember Something: at most ONE prominent due-memory prompt
+  const singleDueBook = useMemo(() => {
+    const due = activeLibrary.filter((b) => isBookDueNow(b));
+    if (due.length === 0) return null;
+    // Prefer the oldest due item
+    return [...due].sort((a, b) => (Date.parse(a.dueAt || '') || 0) - (Date.parse(b.dueAt || '') || 0))[0];
+  }, [activeLibrary]);
+
+  const totalDueCount = useMemo(
+    () => activeLibrary.filter((b) => isBookDueNow(b)).length,
+    [activeLibrary],
+  );
+
+  const duePromptQuestion = singleDueBook
+    ? singleDueBook.intelligentQuestions?.[0]?.question ||
+      singleDueBook.recallQuestions?.[0] ||
+      `In your own words, what is the core idea worth remembering from “${singleDueBook.chapterTitle}”?`
     : '';
 
-  // Triple Reading Rings calculations (never penalize Just Enjoy-only libraries for zero recalls)
-  const readPct = Math.min(100, Math.round((minutesToday / Math.max(5, goal.dailyGoalMinutes)) * 100));
-  const capturePct = Math.min(100, capturesToday > 0 ? 100 : 0);
-  const rememberClosed = hasRecallBooks
-    ? recallsToday > 0 || ritualDoneToday
-    : minutesToday >= 5 || ritualDoneToday || capturesToday > 0;
-  const rememberPct = rememberClosed ? 100 : 0;
-  const streakSecuredToday =
-    goal.lastQualifiedDate === todayKey() || minutesToday >= 5 || recallsToday >= 1;
+  const recentTakeaway = recalls[0] || null;
 
-  const ringStroke = (r: number, pct: number) => {
-    const c = 2 * Math.PI * r;
-    const clamped = Math.max(4, pct);
-    return { dasharray: c, dashoffset: c * (1 - clamped / 100) };
-  };
+  // 3. Supportive Reading Rhythm (no compulsory rings, no punitive streaks)
+  const rhythm = useMemo(
+    () =>
+      computeWeeklyRhythmAndObservations({
+        dailyLog,
+        readingSessions,
+        books: activeLibrary,
+        minutesToday,
+        recallsToday,
+        coachPreferences,
+      }),
+    [dailyLog, readingSessions, activeLibrary, minutesToday, recallsToday, coachPreferences],
+  );
 
-  // Last 7 days for the Week Strip
-  const last7Days = buildHeatmapDays(dailyLog, minutesToday, recallsToday, 7);
+  const last7Days = useMemo(
+    () => buildHeatmapDays(dailyLog, minutesToday, recallsToday, 7),
+    [dailyLog, minutesToday, recallsToday],
+  );
 
-  // Spoiler-free context setup for Card 1 (Recall-Before-Reveal: never spoils the takeaway!)
-  const catchUpText = continueBook
-    ? continueBook.format === 'physical_book' && continueBook.totalPages
-      ? `You left off around page ${continueBook.currentPage || 0} of ${continueBook.totalPages} in “${continueBook.title}” by ${continueBook.author} (${continueBook.chapterTitle}). Before peeking at your notes, pause for 10 seconds to recall the core idea from those pages.`
-      : continueBook.pdfStorageKey && continueBook.pdfPageCount
-        ? `You left off on page ${continueBook.lastPdfPage || 1} of ${continueBook.pdfPageCount} in “${continueBook.title}”. Before checking your highlights, try recalling the key argument in your own words on the next card.`
-        : continueBook.sourceKind === 'web-article'
-          ? `You are reading the saved article “${continueBook.title}” (${continueBook.progressPct}% read). Take a moment to recall the author's main thesis before reopening your notes.`
-          : `You are ${continueBook.progressPct}% through “${continueBook.title}” by ${continueBook.author}, currently at ${continueBook.chapterTitle}. Before peeking at your highlights, test what you remember on the next card.`
-    : '';
-
-  const stopCatchUpAudio = () => {
-    if (catchUpAudioRef.current) {
-      catchUpAudioRef.current.pause();
-      catchUpAudioRef.current = null;
-    }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    setPlayingCatchUp(false);
-    setCatchUpLoading(false);
-  };
-
-  const handlePlayCatchUp = async () => {
-    if (!continueBook || !catchUpText) return;
-    if (playingCatchUp || catchUpLoading) {
-      stopCatchUpAudio();
-      return;
-    }
-    setCatchUpError('');
-    setCatchUpLoading(true);
-    try {
-      const langCode =
-        languagePreferences.preferredAudioLanguage ||
-        continueBook.preferredAudioLanguage ||
-        'en-IN';
-      const langMeta = QUICK_LANGUAGES.find((l) => l.code === langCode) || QUICK_LANGUAGES[0];
-      const speaker = langMeta.speaker || languagePreferences.preferredTtsSpeaker || 'simran_en_customer';
-
-      let spokenScript = catchUpText;
-      if (langCode !== 'en-IN') {
-        try {
-          const tr = await translateParagraphWithSarvam({
-            input: catchUpText,
-            sourceLanguageCode: 'en-IN',
-            targetLanguageCode: langCode,
-            style: langCode === 'hi-IN' ? 'code-mixed' : 'modern-colloquial',
-          });
-          if (tr.translatedText) spokenScript = tr.translatedText;
-        } catch {
-          // continue with English script if translation fails
-        }
-      }
-
-      const res = await synthesizeBulbulSpeech({
-        text: spokenScript,
-        languageCode: langCode,
-        speaker,
-        pace: 1.02,
-        dictId: continueBook.pronunciationDictId || null,
-      });
-      setCatchUpLoading(false);
-      setPlayingCatchUp(true);
-      if (res.audioBase64) {
-        const audio = new Audio(`data:audio/wav;base64,${res.audioBase64}`);
-        catchUpAudioRef.current = audio;
-        audio.onended = () => setPlayingCatchUp(false);
-        audio.onerror = () => {
-          setPlayingCatchUp(false);
-          setCatchUpError('Could not play audio clip — check device volume or try again.');
-        };
-        await audio.play();
-      } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        const utt = new SpeechSynthesisUtterance(spokenScript);
-        utt.lang = langCode;
-        utt.onend = () => setPlayingCatchUp(false);
-        utt.onerror = () => {
-          setPlayingCatchUp(false);
-          setCatchUpError('Browser voice playback was interrupted.');
-        };
-        window.speechSynthesis.speak(utt);
-      } else {
-        setPlayingCatchUp(false);
-        setCatchUpError('Audio playback is unavailable in this browser.');
-      }
-    } catch (err) {
-      setCatchUpLoading(false);
-      setPlayingCatchUp(false);
-      setCatchUpError(
-        err instanceof Error ? err.message : 'Voice catch-up is temporarily unavailable. You can read the context above.',
-      );
-    }
-  };
-
-  const handleCardMic = async () => {
-    if (!questionBook) return;
-    setCardError('');
-    if (!cardRecording) {
-      try {
-        const rec = new WavVoiceRecorder();
-        recorderRef.current = rec;
-        await rec.start();
-        setCardRecording(true);
-      } catch (err) {
-        setCardError(
-          err instanceof Error
-            ? `${err.message} You can type your explanation directly.`
-            : 'Microphone unavailable — type your explanation below.',
-        );
-      }
-      return;
-    }
-    setCardRecording(false);
-    setCardBusy(true);
-    try {
-      const wav = await recorderRef.current!.stop();
-      const stt = await transcribeRecallWithSaaras({
-        audioBase64: wav.base64,
-        mimeType: wav.mimeType,
-        languageCode: 'auto',
-        mode: 'codemix',
-        keyterms: questionBook.keyterms,
-        bookTitle: questionBook.title,
-      });
-      setCardAnswer(stt.transcript);
-      setCardUsedVoice(true);
-    } catch (err) {
-      setCardError(err instanceof Error ? err.message : 'Could not transcribe voice — try typing below.');
-    } finally {
-      setCardBusy(false);
-    }
-  };
-
-  const handleSubmitCardAnswer = async () => {
-    if (!questionBook || !cardAnswer.trim()) return;
-    setCardError('');
-    const activePage = questionBook.currentPage || questionBook.lastPdfPage;
-    if (questionBook.readingMode === 'reflect' || questionBook.readingMode === 'leisure') {
-      onSaveReflection(questionBook.id, questionPrompt, cardAnswer.trim(), {
-        chapterOrSection: questionBook.chapterTitle,
-        pageNumber: activePage,
-      });
-      setCardResult({ summary: 'Saved quietly to your Book Notes (unscored reflection).' });
-      setCardUsedVoice(false);
-      return;
-    }
-
-    setCardBusy(true);
-    try {
-      const ch = getBookActiveChapter(questionBook);
-      const explainLang =
-        languagePreferences.preferredExplanationLanguage ||
-        questionBook.preferredExplanationLanguage ||
-        questionBook.language;
-      const audioLang =
-        languagePreferences.preferredAudioLanguage ||
-        questionBook.preferredAudioLanguage ||
-        explainLang;
-      const langMeta = QUICK_LANGUAGES.find((l) => l.code === audioLang) || QUICK_LANGUAGES[0];
-
-      const res = await evaluateRecallWithPrismAndCompanion({
-        bookTitle: questionBook.title,
-        chapterTitle: ch.title,
-        sourcePassage: ch.blocks.map((b) => b.text).join('\n'),
-        highlights: questionBook.highlights,
-        userRecall: `Question: ${questionPrompt}\nAnswer: ${cardAnswer.trim()}`,
-        preferredLanguage: explainLang,
-        audioLanguage: audioLang,
-        memoryContext: buildMemoryContextSummary(userMemories),
-        speakReply: false,
-        speaker: langMeta.speaker || languagePreferences.preferredTtsSpeaker || 'simran_en_customer',
-      });
-      const srs = computePrismSrsSchedule(res.prism.answers, questionBook.nextReviewDays);
-      onSaveRecallSession({
-        id: `rec-${Date.now()}`,
-        bookId: questionBook.id,
-        bookTitle: questionBook.title,
-        chapterTitle: ch.title,
-        chapterOrSection: ch.title,
-        pageNumber: activePage,
-        promptQuestion: questionPrompt,
-        transcript: cardAnswer.trim(),
-        detectedLanguage: 'auto',
-        inputModality: cardUsedVoice ? 'voice' : 'text',
-        prismLatencyMs: res.prism.latencyMs,
-        prismAnswers: res.prism.answers,
-        retentionPct: srs.retentionPct,
-        nextReviewDays: srs.nextReviewDays,
-        nextReviewLabel: srs.nextReviewLabel,
-        understood: res.companion.understood,
-        missedNuance: res.companion.missedNuance,
-        companionReply: res.companion.reply,
-        followUpQuestion: res.companion.followUpQuestion,
-        memoryCrystal: res.companion.memoryCrystal,
-        createdAt: new Date().toISOString(),
-        mode: res.mode,
-      });
-      setCardResult({
-        score: srs.retentionPct,
-        summary: srs.plainSummary,
-        understood: res.companion.understood,
-        missedNuance: res.companion.missedNuance,
-        practicalPrompt: res.companion.followUpQuestion,
-        takeaway: res.companion.memoryCrystal,
-      });
-      setCardUsedVoice(false);
-    } catch (err) {
-      setCardError(err instanceof Error ? err.message : 'Could not evaluate your recall right now. Try again.');
-    } finally {
-      setCardBusy(false);
-    }
-  };
+  const coachLine = getCoachGuidanceLine({
+    style: coachPreferences.style || 'gentle',
+    daysReadThisWeek: rhythm.daysReadThisWeek,
+    minutesToday,
+    dailyGoalMinutes: goal.dailyGoalMinutes,
+    skippedToday: rhythm.skippedToday,
+    typicalSessionMinutes: rhythm.typicalSessionMinutes,
+    habitCue: coachPreferences.habitCue,
+  });
 
   const handleMoodMatch = async (mood: string) => {
     setSelectedMood(mood);
     setLoadingMatch(true);
     try {
-      const res = await pickBestReadWithPrism(mood, books);
-      const bookId = res.answers.best_book?.choice || books[0]?.id || '';
+      const res = await pickBestReadWithPrism(mood, activeLibrary);
+      const bookId = res.answers.best_book?.choice || activeLibrary[0]?.id || '';
       setMatchPick({
         bookId,
         confidence: Math.round((res.answers.best_book?.confidence ?? 0.74) * 100),
-        useAudioProb: Math.round((res.answers.should_use_audio?.noul ?? 0.5) * 100),
       });
     } finally {
       setLoadingMatch(false);
     }
   };
 
-  const handleRefreshSparks = async () => {
-    setLoadingSparks(true);
-    try {
-      const res = await synthesizeCrossBookSparks(books);
-      if (res.sparks.length > 0) onUpdateSparks(res.sparks);
-    } finally {
-      setLoadingSparks(false);
-    }
-  };
-
   const handleRefreshHeroHook = async () => {
-    if (!continueBook) return;
+    if (!activeReadingItem) return;
     setRefreshingHook(true);
     try {
-      const res = await generateCuriosityHook(continueBook, buildMemoryContextSummary(userMemories));
-      if (res.hook) onUpdateCuriosityHook(continueBook.id, res.hook);
+      const res = await generateCuriosityHook(
+        activeReadingItem,
+        coachPreferences.personalizationEnabled === false ? '' : buildMemoryContextSummary(userMemories),
+      );
+      if (res.hook) onUpdateCuriosityHook(activeReadingItem.id, res.hook);
     } finally {
       setRefreshingHook(false);
     }
   };
 
-  const recommendedBook = matchPick ? books.find((b) => b.id === matchPick.bookId) : null;
-  const resumeLocation = continueBook
-    ? continueBook.format === 'physical_book' && continueBook.totalPages
-      ? `Page ${continueBook.currentPage || 0} of ${continueBook.totalPages} (Physical)`
-      : continueBook.pdfStorageKey && continueBook.pdfPageCount
-        ? `Page ${continueBook.lastPdfPage || 1} of ${continueBook.pdfPageCount}`
-        : continueBook.chapterTitle
+  const recommendedBook = matchPick ? activeLibrary.find((b) => b.id === matchPick.bookId) : null;
+
+  const resumeLocation = activeReadingItem
+    ? activeReadingItem.format === 'physical_book' && activeReadingItem.totalPages
+      ? `Page ${activeReadingItem.currentPage || 0} of ${activeReadingItem.totalPages}`
+      : activeReadingItem.pdfStorageKey && activeReadingItem.pdfPageCount
+        ? `Page ${activeReadingItem.lastPdfPage || 1} of ${activeReadingItem.pdfPageCount}`
+        : activeReadingItem.chapterTitle
     : '';
 
-  const finishForecast = continueBook
-    ? continueBook.minutesLeft <= goal.dailyGoalMinutes
-      ? `~${Math.max(3, continueBook.minutesLeft)} min left`
-      : `~${Math.ceil(continueBook.minutesLeft / Math.max(5, goal.dailyGoalMinutes))} days left`
-    : '';
-
-  const ritualDisplay = (() => {
-    const t = goal.ritualTime || '21:00';
-    const [hStr, mStr] = t.split(':');
-    const h = Number(hStr) || 21;
-    const ampm = h >= 12 ? 'PM' : 'AM';
-    const h12 = h % 12 || 12;
-    return `${h12}:${mStr || '00'} ${ampm}`;
-  })();
-
-  const outerRing = ringStroke(36, readPct);
-  const midRing = ringStroke(26, capturePct);
-  const innerRing = ringStroke(16, rememberPct);
+  const renderThumbIcon = (book: Book) => {
+    const pct = Math.max(0, Math.min(100, book.finished ? 100 : book.progressPct));
+    const r = 18;
+    const circ = 2 * Math.PI * r;
+    const dashOffset = circ * (1 - pct / 100);
+    const HeroIcon =
+      book.sourceKind === 'web-article' || book.format === 'web_article'
+        ? Globe
+        : book.format === 'physical_book'
+          ? BookMarked
+          : book.format === 'pdf' || book.pdfStorageKey || book.sourceKind === 'scanned-page'
+            ? FileText
+            : BookOpen;
+    return (
+      <div style={{ position: 'relative', inlineSize: '44px', blockSize: '44px', display: 'grid', placeItems: 'center' }}>
+        <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true" style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)' }}>
+          <circle cx="22" cy="22" r={r} fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="2.4" />
+          <circle
+            cx="22"
+            cy="22"
+            r={r}
+            fill="none"
+            stroke="#8be6be"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeDasharray={circ}
+            strokeDashoffset={dashOffset}
+            style={{ transition: 'stroke-dashoffset 320ms ease' }}
+          />
+        </svg>
+        <HeroIcon size={18} color="#faf7f0" strokeWidth={1.9} />
+      </div>
+    );
+  };
 
   return (
-    <div className="page-container">
+    <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
       {isSampleShelf && (
         <div className="sample-banner">
           <span>
-            <strong>Sample reading studio</strong> — try the 3-Card Daily Ritual live, or add your own book.
+            <strong>Sample library active</strong> — explore reading, contextual discussion, and synthesis, or start with your own books and articles.
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenAddBook('pdf')}>
-              <Plus size={12} /> Add My Book
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenAddBook('physical')}>
+              <Plus size={12} /> Add My Content
             </button>
             <button type="button" className="btn btn-sm" onClick={onOpenPersonalize}>
-              <Sparkles size={12} /> Personalize Library
+              <Sparkles size={12} /> Personalize
             </button>
             <button
               type="button"
@@ -560,226 +374,86 @@ export function TodayView({
         </div>
       )}
 
-      {/* 1. Triple SVG Reading Rings + 7-Day Flame Strip */}
-      <section className="surface-card rings-strip-card">
-        <div className="rings-cluster">
-          <svg width="88" height="88" viewBox="0 0 88 88" aria-label="Daily reading rings: Read, Capture, Remember">
-            {/* Tracks */}
-            <circle cx="44" cy="44" r="36" fill="none" stroke="var(--bg-subtle)" strokeWidth="7" />
-            <circle cx="44" cy="44" r="26" fill="none" stroke="var(--bg-subtle)" strokeWidth="7" />
-            <circle cx="44" cy="44" r="16" fill="none" stroke="var(--bg-subtle)" strokeWidth="7" />
-            {/* Read Ring — Botanical Emerald */}
-            <circle
-              cx="44"
-              cy="44"
-              r="36"
-              fill="none"
-              stroke="var(--brand-forest)"
-              strokeWidth="7"
-              strokeLinecap="round"
-              strokeDasharray={outerRing.dasharray}
-              strokeDashoffset={outerRing.dashoffset}
-              transform="rotate(-90 44 44)"
-              style={{ transition: 'stroke-dashoffset 400ms ease' }}
-            />
-            {/* Capture Ring — Marigold Saffron */}
-            <circle
-              cx="44"
-              cy="44"
-              r="26"
-              fill="none"
-              stroke="var(--brand-amber)"
-              strokeWidth="7"
-              strokeLinecap="round"
-              strokeDasharray={midRing.dasharray}
-              strokeDashoffset={midRing.dashoffset}
-              transform="rotate(-90 44 44)"
-              style={{ transition: 'stroke-dashoffset 400ms ease' }}
-            />
-            {/* Remember Ring — Terracotta Coral */}
-            <circle
-              cx="44"
-              cy="44"
-              r="16"
-              fill="none"
-              stroke="var(--brand-terracotta)"
-              strokeWidth="7"
-              strokeLinecap="round"
-              strokeDasharray={innerRing.dasharray}
-              strokeDashoffset={innerRing.dashoffset}
-              transform="rotate(-90 44 44)"
-              style={{ transition: 'stroke-dashoffset 400ms ease' }}
-            />
-          </svg>
-
-          <div className="ring-legend">
-            <div style={{ fontFamily: 'var(--font-serif)', fontWeight: 700, fontSize: '1rem', color: 'var(--ink-primary)', marginBlockEnd: '0.1rem' }}>
-              Today’s Reading Rings
-            </div>
-            <div className="ring-legend-row">
-              <span className="ring-dot" style={{ background: 'var(--brand-forest)' }} />
-              <span><strong>Read</strong> {Math.floor(minutesToday)}/{goal.dailyGoalMinutes} min</span>
-            </div>
-            <div className="ring-legend-row">
-              <span className="ring-dot" style={{ background: 'var(--brand-amber)' }} />
-              <span><strong>Capture</strong> {capturesToday > 0 ? 'Closed ✓' : '1 highlight or note'}</span>
-            </div>
-            <div className="ring-legend-row">
-              <span className="ring-dot" style={{ background: 'var(--brand-terracotta)' }} />
-              <span>
-                <strong>{hasRecallBooks ? 'Remember' : 'Enjoy'}</strong>{' '}
-                {rememberClosed
-                  ? 'Closed ✓'
-                  : hasRecallBooks
-                    ? '1 recall or ritual card'
-                    : 'Relaxed mode · 5m read'}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* 7-Day Duolingo-Style Momentum Strip */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.55rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <span className={`pill ${streakSecuredToday ? 'pill-coral' : 'pill-amber'}`}>
-              <Flame size={12} /> {goal.streakDays}-day streak {streakSecuredToday ? '· Safe today' : '· 5m to keep'}
-            </span>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={onOpenSettings}
-              style={{ fontSize: '0.74rem', padding: '0.22rem 0.5rem' }}
-            >
-              <CalendarClock size={12} /> {ritualDisplay}
-            </button>
-          </div>
-
-          <div className="week-strip" role="img" aria-label="Last 7 days reading consistency">
-            {last7Days.map((day) => {
-              const shortWeekday = day.label.slice(0, 3);
-              const isFull = day.recalls >= 1 || day.minutes >= 10;
-              const isRead = day.minutes >= 1;
-              return (
-                <div key={day.dateKey} className="week-day-pill" title={`${day.label}: ${day.minutes}m read${day.recalls ? `, ${day.recalls} recall` : ''}`}>
-                  <div
-                    className={`week-day-circle ${isFull ? 'done-full' : isRead ? 'done-read' : ''} ${day.isToday ? 'is-today' : ''}`}
-                  >
-                    {isFull ? <Flame size={13} /> : isRead ? <Check size={13} /> : null}
-                  </div>
-                  <span style={{ color: day.isToday ? 'var(--brand-terracotta)' : undefined }}>
-                    {day.isToday ? 'Today' : shortWeekday}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* 2. Studio Split Stage: Continue Reading (Midnight) + 3-Card Daily Ritual Deck */}
+      {/* Primary Hierarchy: 1. Continue Reading (or Choose Your Next Read) + 2. Remember Something (or Next Read / Recent Takeaway) */}
       <div className="studio-split-grid">
-        {/* Left: Midnight Continue Reading Stage */}
+        {/* LEFT: Continue Reading OR Choose Your Next Read */}
         <section className="hero-banner today-hero-single" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-          {continueBook ? (
+          {activeReadingItem ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.95rem' }}>
                 <button
                   type="button"
-                  aria-label={`Continue ${continueBook.title}`}
-                  onClick={() => onOpenBook(continueBook.id, false)}
-                  className={`hero-book-thumb cover-${continueBook.coverTone}`}
+                  aria-label={`Continue reading ${activeReadingItem.title}`}
+                  onClick={() => onOpenBook(activeReadingItem.id, false)}
+                  className={`hero-book-thumb cover-${activeReadingItem.coverTone}`}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     position: 'relative',
                     overflow: 'hidden',
-                    ...(continueBook.coverImage
+                    ...(activeReadingItem.coverImage
                       ? {
-                          backgroundImage: `url("${continueBook.coverImage}")`,
+                          backgroundImage: `url("${activeReadingItem.coverImage}")`,
                           backgroundSize: 'cover',
                           backgroundPosition: 'center',
                         }
                       : {}),
                   }}
                 >
-                  {!continueBook.coverImage && (() => {
-                    const pct = Math.max(0, Math.min(100, continueBook.finished ? 100 : continueBook.progressPct));
-                    const r = 18;
-                    const circ = 2 * Math.PI * r;
-                    const dashOffset = circ * (1 - pct / 100);
-                    const HeroIcon =
-                      continueBook.sourceKind === 'web-article' || continueBook.format === 'web_article'
-                        ? Globe
-                        : continueBook.format === 'physical_book'
-                          ? BookMarked
-                          : continueBook.format === 'pdf' || continueBook.pdfStorageKey || continueBook.sourceKind === 'scanned-page'
-                            ? FileText
-                            : BookOpen;
-                    return (
-                      <div style={{ position: 'relative', inlineSize: '44px', blockSize: '44px', display: 'grid', placeItems: 'center' }}>
-                        <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true" style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)' }}>
-                          <circle cx="22" cy="22" r={r} fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="2.4" />
-                          <circle
-                            cx="22"
-                            cy="22"
-                            r={r}
-                            fill="none"
-                            stroke="#8be6be"
-                            strokeWidth="2.4"
-                            strokeLinecap="round"
-                            strokeDasharray={circ}
-                            strokeDashoffset={dashOffset}
-                            style={{ transition: 'stroke-dashoffset 320ms ease' }}
-                          />
-                        </svg>
-                        <HeroIcon size={18} color="#faf7f0" strokeWidth={1.9} />
-                      </div>
-                    );
-                  })()}
+                  {!activeReadingItem.coverImage && renderThumbIcon(activeReadingItem)}
                 </button>
 
                 <div style={{ minInlineSize: 0, flex: 1 }}>
-                  <div className="hero-eyebrow" style={{ marginBlockEnd: '0.2rem', color: '#8be6be' }}>
-                    <BookOpen size={12} /> Continue Reading · {continueBook.progressPct}% {finishForecast ? `· ${finishForecast}` : ''}
+                  <div className="hero-eyebrow" style={{ marginBlockEnd: '0.22rem', color: '#8be6be' }}>
+                    <BookOpen size={12} /> Continue Reading · {SOURCE_TYPE_META[inferSourceType(activeReadingItem)].shortLabel} · {activeReadingItem.progressPct}%
                   </div>
-                  <h1 className="hero-heading" style={{ marginBottom: '0.2rem', fontSize: 'clamp(1.5rem, 2.4vw, 2rem)' }}>
-                    {continueBook.title}
+                  <h1 className="hero-heading" style={{ marginBottom: '0.22rem', fontSize: 'clamp(1.48rem, 2.3vw, 1.95rem)' }}>
+                    {activeReadingItem.title}
                   </h1>
-                  <div style={{ fontSize: '0.84rem', color: 'rgba(246,243,235,0.82)' }}>
-                    {continueBook.author} · <strong>{resumeLocation}</strong>
+                  <div style={{ fontSize: '0.84rem', color: 'rgba(246,243,235,0.84)' }}>
+                    {activeReadingItem.author} · <strong>{resumeLocation}</strong>
+                  </div>
+                  <div style={{ fontSize: '0.76rem', color: '#b4d6c5', marginBlockStart: '0.22rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <Clock size={12} /> {formatTimeEstimate(activeReadingItem.minutesLeft, goal.dailyGoalMinutes)}
                   </div>
                 </div>
               </div>
 
-              <div className="hero-curiosity-box">
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: '0.66rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#f5bc62', fontWeight: 700, marginBlockEnd: '0.22rem' }}>
-                    Up Next · Curiosity Pull
-                  </div>
-                  <div style={{ fontFamily: 'var(--font-serif)', fontStyle: 'italic', fontSize: '0.96rem', lineHeight: 1.46, color: '#faf7f0' }}>
-                    “{continueBook.curiosityHook}”
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  title="Write a fresh curiosity question"
-                  aria-label="Refresh curiosity question"
-                  onClick={handleRefreshHeroHook}
-                  disabled={refreshingHook}
-                  style={{ color: '#c4e4d4', padding: '0.28rem', flexShrink: 0 }}
-                >
-                  <RefreshCw size={13} className={refreshingHook ? 'spin-icon' : ''} />
-                </button>
+              <div className="goal-bar-track" style={{ background: 'rgba(255,255,255,0.14)', blockSize: '6px' }}>
+                <div className="goal-bar-fill" style={{ width: `${Math.max(4, activeReadingItem.progressPct)}%`, background: '#8be6be' }} />
               </div>
 
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              {activeReadingItem.curiosityHook && (
+                <div className="hero-curiosity-box">
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: '0.66rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#f5bc62', fontWeight: 700, marginBlockEnd: '0.2rem' }}>
+                      Where You Left Off
+                    </div>
+                    <div style={{ fontFamily: 'var(--font-serif)', fontStyle: 'italic', fontSize: '0.94rem', lineHeight: 1.46, color: '#faf7f0' }}>
+                      “{activeReadingItem.curiosityHook}”
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    title="Refresh prompt"
+                    aria-label="Refresh reading prompt"
+                    onClick={handleRefreshHeroHook}
+                    disabled={refreshingHook}
+                    style={{ color: '#c4e4d4', padding: '0.28rem', flexShrink: 0 }}
+                  >
+                    <RefreshCw size={13} className={refreshingHook ? 'spin-icon' : ''} />
+                  </button>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
                 <button
                   type="button"
                   className="btn btn-sm"
                   style={{ background: '#faf7f0', color: '#14332a', borderColor: '#faf7f0', padding: '0.5rem 1rem', fontSize: '0.84rem' }}
-                  onClick={() => onOpenBook(continueBook.id, false)}
+                  onClick={() => onOpenBook(activeReadingItem.id, false)}
                 >
                   <BookOpen size={14} /> Continue Reading
                 </button>
@@ -787,18 +461,26 @@ export function TodayView({
                   type="button"
                   className="btn btn-sm"
                   style={{ background: 'rgba(255,255,255,0.12)', borderColor: 'rgba(255,255,255,0.24)', color: '#fff' }}
-                  onClick={() => onOpenBook(continueBook.id, true)}
+                  onClick={() => onOpenBook(activeReadingItem.id, true)}
                 >
-                  <Headphones size={13} /> Eyes-Free Audio
+                  <Headphones size={13} /> Listen
                 </button>
-                {books.length > 1 && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ color: '#dff2e8', fontSize: '0.77rem' }}
+                  onClick={() => onOpenAssistantForBook(activeReadingItem.id)}
+                >
+                  <MessageSquareText size={13} /> Discuss
+                </button>
+                {activeLibrary.length > 1 && (
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
                     style={{ color: '#f5bc62', fontSize: '0.76rem', marginInlineStart: 'auto' }}
                     onClick={() => setShowMoodPicker((v) => !v)}
                   >
-                    <Sparkles size={12} /> Switch by mood {showMoodPicker ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                    <Compass size={12} /> Match time {showMoodPicker ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                   </button>
                 )}
               </div>
@@ -820,17 +502,11 @@ export function TodayView({
                   </div>
                   {(loadingMatch || recommendedBook) && (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                      <span style={{ fontSize: '0.8rem', color: '#dff2e8', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '0.8rem', color: '#dff2e8' }}>
                         {loadingMatch
-                          ? 'Matching your books & articles…'
+                          ? 'Finding a good fit from your library…'
                           : recommendedBook
-                            ? (
-                              <>
-                                Best fit:
-                                {recommendedBook.sourceKind === 'web-article' && <Globe size={12} color="#f5bc62" />}
-                                <strong>{recommendedBook.title}</strong> ({matchPick?.confidence}%)
-                              </>
-                            )
+                            ? <>Suggested fit: <strong>{recommendedBook.title}</strong></>
                             : null}
                       </span>
                       {recommendedBook && !loadingMatch && (
@@ -838,7 +514,7 @@ export function TodayView({
                           type="button"
                           className="btn btn-sm"
                           style={{ background: '#faf7f0', color: '#14332a', borderColor: '#faf7f0', padding: '0.25rem 0.65rem' }}
-                          onClick={() => onOpenBook(recommendedBook.id, Boolean(matchPick && matchPick.useAudioProb >= 65))}
+                          onClick={() => onOpenBook(recommendedBook.id, false)}
                         >
                           Open
                         </button>
@@ -848,341 +524,532 @@ export function TodayView({
                 </div>
               )}
             </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              <h1 className="hero-heading">Start your daily reading ritual.</h1>
-              <p className="hero-copy">
-                Add your first PDF, Kindle export, EPUB, or scanned book page.
+          ) : nextReadSuggestion ? (
+            /* Empty Continue Reading state → Choose Your Next Read */
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <div className="hero-eyebrow" style={{ color: '#8be6be' }}>
+                <Compass size={12} /> Choose Your Next Read · {SOURCE_TYPE_META[inferSourceType(nextReadSuggestion.book)].shortLabel}
+              </div>
+              <h1 className="hero-heading" style={{ marginBottom: '0.15rem', fontSize: 'clamp(1.48rem, 2.3vw, 1.95rem)' }}>
+                {nextReadSuggestion.book.title}
+              </h1>
+              <div style={{ fontSize: '0.84rem', color: 'rgba(246,243,235,0.84)' }}>
+                {nextReadSuggestion.book.author} · {formatTimeEstimate(nextReadSuggestion.book.minutesLeft, goal.dailyGoalMinutes)}
+              </div>
+              <p className="hero-copy" style={{ margin: 0, fontSize: '0.88rem', lineHeight: 1.52 }}>
+                {nextReadSuggestion.reason}
               </p>
-              <div>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBlockStart: '0.2rem' }}>
                 <button
                   type="button"
                   className="btn btn-sm"
-                  style={{ background: '#faf7f0', color: '#14332a', borderColor: '#faf7f0', padding: '0.5rem 1rem' }}
+                  style={{ background: '#faf7f0', color: '#14332a', borderColor: '#faf7f0', padding: '0.5rem 1rem', fontSize: '0.84rem' }}
+                  onClick={() => onOpenBook(nextReadSuggestion.book.id, false)}
+                >
+                  <BookOpen size={14} /> Start Reading
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ background: 'rgba(255,255,255,0.12)', borderColor: 'rgba(255,255,255,0.24)', color: '#fff' }}
+                  onClick={() => onOpenAddBook('url')}
+                >
+                  <Plus size={13} /> Add Something New
+                </button>
+              </div>
+            </div>
+          ) : (
+            /* Completely empty library state */
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+              <div className="hero-eyebrow" style={{ color: '#8be6be' }}>
+                <BookOpen size={12} /> Choose Your Next Read
+              </div>
+              <h1 className="hero-heading">Read more. Think deeper. Remember what matters.</h1>
+              <p className="hero-copy">
+                Add a physical book, paste an essay or research paper link, or upload a PDF/EPUB to start your personal knowledge library.
+              </p>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ background: '#faf7f0', color: '#14332a', borderColor: '#faf7f0', padding: '0.5rem 0.95rem' }}
+                  onClick={() => onOpenAddBook('physical')}
+                >
+                  <BookMarked size={14} /> Add a Book
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ background: 'rgba(255,255,255,0.12)', borderColor: 'rgba(255,255,255,0.24)', color: '#fff' }}
+                  onClick={() => onOpenAddBook('url')}
+                >
+                  <Globe size={13} /> Paste a Link
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ background: 'rgba(255,255,255,0.12)', borderColor: 'rgba(255,255,255,0.24)', color: '#fff' }}
                   onClick={() => onOpenAddBook('pdf')}
                 >
-                  <Plus size={14} /> Add Your First Book
+                  <FileText size={13} /> Upload a File
                 </button>
               </div>
             </div>
           )}
         </section>
 
-        {/* Right: Finite 3-Card Daily Reading Ritual Deck (Readwise-inspired) */}
-        <section className={`ritual-deck-card ${ritualStep === 3 ? 'completed' : ''}`}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <div>
-              <div className="section-kicker" style={{ color: 'var(--brand-terracotta)' }}>
-                2-Minute Daily Ritual · Recall Before Reveal
+        {/* RIGHT: Remember Something (AT MOST ONE due prompt) OR Next Read / Recent Takeaway (never an empty review card!) */}
+        {singleDueBook ? (
+          <section className="ritual-deck-card" aria-label="Remember something">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+              <div>
+                <div className="section-kicker" style={{ color: 'var(--brand-forest)' }}>
+                  Remember Something
+                </div>
+                <h2 style={{ margin: '0.12rem 0 0', fontFamily: 'var(--font-serif)', fontSize: '1.18rem', fontWeight: 700 }}>
+                  {singleDueBook.title}
+                </h2>
+                <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', marginBlockStart: '0.12rem' }}>
+                  {singleDueBook.chapterTitle}
+                  {singleDueBook.retentionPct !== null ? ` · Last recall ${singleDueBook.retentionPct}%` : ''}
+                </div>
               </div>
-              <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.12rem', fontWeight: 700, marginBlockStart: '0.1rem' }}>
-                {ritualStep === 0 && '1 · 20-Second Context Catch-Up'}
-                {ritualStep === 1 && (questionBook?.readingMode === 'reflect' || questionBook?.readingMode === 'leisure' ? '2 · Quick Reflection' : '2 · 30–45s Active Recall')}
-                {ritualStep === 2 && '3 · Cross-Book Spark'}
-                {ritualStep === 3 && 'Daily Ritual Complete!'}
+              {totalDueCount > 1 && (
+                <span className="pill pill-amber" style={{ fontSize: '0.7rem' }}>
+                  1 of {totalDueCount} due
+                </span>
+              )}
+            </div>
+
+            <div
+              style={{
+                padding: '0.95rem 1.05rem',
+                borderRadius: '12px',
+                background: 'var(--bg-paper)',
+                border: '1px solid var(--border-hairline)',
+                fontFamily: 'var(--font-serif)',
+                fontSize: '0.98rem',
+                lineHeight: 1.5,
+                color: 'var(--ink-primary)',
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'center',
+              }}
+            >
+              <div>{duePromptQuestion}</div>
+              <div style={{ fontFamily: 'var(--font-sans)', fontSize: '0.74rem', color: 'var(--ink-muted)', marginBlockStart: '0.5rem' }}>
+                Try recalling in your own words before checking your notes. Optional — snooze anytime.
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem', fontSize: '0.7rem', color: 'var(--ink-muted)' }} title="Explanation & Audio Language">
-                <Languages size={12} color="var(--brand-forest)" />
-                <select
-                  aria-label="Explanation and audio language"
-                  value={languagePreferences.preferredExplanationLanguage || 'en-IN'}
-                  onChange={(e) => {
-                    const code = e.target.value as SupportedLanguageCode;
-                    const meta = QUICK_LANGUAGES.find((l) => l.code === code) || QUICK_LANGUAGES[0];
-                    onSaveLanguagePreferences({
-                      preferredExplanationLanguage: code,
-                      preferredAudioLanguage: code,
-                      preferredTtsSpeaker: meta.speaker,
-                    });
-                  }}
-                  style={{
-                    padding: '0.18rem 0.38rem',
-                    borderRadius: '7px',
-                    border: '1px solid var(--border-hairline)',
-                    background: 'var(--bg-paper)',
-                    color: 'var(--ink-primary)',
-                    fontSize: '0.72rem',
-                  }}
-                >
-                  {QUICK_LANGUAGES.map((l) => (
-                    <option key={l.code} value={l.code}>{l.label}</option>
-                  ))}
-                </select>
-              </label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', position: 'relative' }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => onStartRecall(singleDueBook)}
+              >
+                <Lightbulb size={13} /> Recall now
+              </button>
 
-              <div className="ritual-progress-dots" aria-label={`Ritual step ${Math.min(3, ritualStep + 1)} of 3`}>
-                {[0, 1, 2].map((i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    aria-label={`Jump to ritual card ${i + 1}`}
-                    onClick={() => {
-                      stopCatchUpAudio();
-                      setRitualStep(i as 0 | 1 | 2);
-                    }}
-                    style={{ padding: '0.35rem 0', background: 'transparent', border: 'none' }}
+              <div style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  aria-expanded={snoozeOpen}
+                  onClick={() => setSnoozeOpen((v) => !v)}
+                >
+                  <Clock size={13} /> Snooze
+                </button>
+                {snoozeOpen && (
+                  <div className="reader-popover" role="menu" style={{ minInlineSize: '150px', insetBlockEnd: 'calc(100% + 0.35rem)', insetBlockStart: 'auto' }}>
+                    {(
+                      [
+                        [1, 'Until tomorrow'],
+                        [3, 'For 3 days'],
+                        [7, 'For 1 week'],
+                      ] as const
+                    ).map(([days, label]) => (
+                      <button
+                        key={days}
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ justifyContent: 'flex-start', fontSize: '0.78rem' }}
+                        onClick={() => {
+                          onSnoozeRecall(singleDueBook.id, days);
+                          setSnoozeOpen(false);
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ marginInlineStart: 'auto' }}
+                onClick={onOpenReviewMore}
+              >
+                Review more <ArrowRight size={13} />
+              </button>
+            </div>
+          </section>
+        ) : nextReadSuggestion && activeReadingItem ? (
+          /* No review due → Next Read suggestion (no empty review card!) */
+          <section className="ritual-deck-card" aria-label="Next read suggestion">
+            <div>
+              <div className="section-kicker" style={{ color: 'var(--brand-forest)' }}>
+                Up Next When Ready
+              </div>
+              <h2 style={{ margin: '0.12rem 0 0', fontFamily: 'var(--font-serif)', fontSize: '1.16rem', fontWeight: 700 }}>
+                {nextReadSuggestion.book.title}
+              </h2>
+              <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', marginBlockStart: '0.1rem' }}>
+                {nextReadSuggestion.book.author} · {SOURCE_TYPE_META[inferSourceType(nextReadSuggestion.book)].shortLabel}
+              </div>
+            </div>
+
+            <div
+              style={{
+                padding: '0.9rem 1rem',
+                borderRadius: '12px',
+                background: 'var(--bg-paper)',
+                border: '1px solid var(--border-hairline)',
+                fontSize: '0.86rem',
+                lineHeight: 1.55,
+                color: 'var(--ink-secondary)',
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'center',
+                gap: '0.4rem',
+              }}
+            >
+              <div>{nextReadSuggestion.reason}</div>
+              {nextReadSuggestion.book.coverQuote && (
+                <div style={{ fontFamily: 'var(--font-serif)', fontStyle: 'italic', fontSize: '0.88rem', color: 'var(--ink-primary)' }}>
+                  “{nextReadSuggestion.book.coverQuote.slice(0, 140)}{nextReadSuggestion.book.coverQuote.length > 140 ? '…' : ''}”
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => onOpenBook(nextReadSuggestion.book.id, false)}
+              >
+                <BookOpen size={13} /> Open Next Read
+              </button>
+              {recentTakeaway && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenReviewMore}>
+                  Recent ideas <ArrowRight size={13} />
+                </button>
+              )}
+            </div>
+          </section>
+        ) : recentTakeaway ? (
+          /* Fallback when no review due & no extra unread item → Recent Takeaway */
+          <section className="ritual-deck-card" aria-label="Recent takeaway">
+            <div>
+              <div className="section-kicker" style={{ color: 'var(--brand-forest)' }}>
+                Recent Takeaway
+              </div>
+              <h2 style={{ margin: '0.12rem 0 0', fontFamily: 'var(--font-serif)', fontSize: '1.14rem', fontWeight: 700 }}>
+                {recentTakeaway.bookTitle}
+              </h2>
+              <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
+                {recentTakeaway.chapterOrSection || recentTakeaway.chapterTitle} · {formatTimestamp(recentTakeaway.createdAt)}
+              </div>
+            </div>
+
+            <div
+              style={{
+                padding: '0.9rem 1rem',
+                borderRadius: '12px',
+                background: 'var(--bg-sage-soft)',
+                color: '#173f2f',
+                fontFamily: 'var(--font-serif)',
+                fontSize: '0.96rem',
+                lineHeight: 1.52,
+                flex: 1,
+              }}
+            >
+              “{recentTakeaway.memoryCrystal}”
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+              <button type="button" className="btn btn-sm" onClick={() => onOpenBook(recentTakeaway.bookId, false)}>
+                <BookOpen size={13} /> Open Source
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenReviewMore}>
+                All ideas <ArrowRight size={13} />
+              </button>
+            </div>
+          </section>
+        ) : (
+          /* Clean companion intro when user has a brand-new blank library */
+          <section className="ritual-deck-card" aria-label="Getting started">
+            <div>
+              <div className="section-kicker" style={{ color: 'var(--brand-forest)' }}>
+                Personal Knowledge Companion
+              </div>
+              <h2 style={{ margin: '0.12rem 0 0', fontFamily: 'var(--font-serif)', fontSize: '1.16rem', fontWeight: 700 }}>
+                Your reading becomes your knowledge.
+              </h2>
+            </div>
+            <p style={{ margin: 0, fontSize: '0.86rem', lineHeight: 1.58, color: 'var(--ink-secondary)', flex: 1 }}>
+              Start with one book, essay, or paper. Highlight or take notes only when something resonates, discuss tricky passages with your Assistant, and revisit key ideas at your own pace.
+            </p>
+            <div>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenAddBook('url')}>
+                <Plus size={13} /> Add Your First Read
+              </button>
+            </div>
+          </section>
+        )}
+      </div>
+
+      {/* 3. Supportive Reading Rhythm (NO compulsory rings, NO streak threats, skippable intention) */}
+      <section
+        className="surface-card"
+        style={{
+          padding: '1.05rem 1.25rem',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.85rem',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.85rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', flex: '1 1 280px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--brand-forest)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                <CalendarDays size={13} /> Reading Rhythm
+              </span>
+              <span className="pill pill-sage" style={{ fontSize: '0.71rem' }}>
+                {rhythm.daysReadThisWeek} of 7 days · {rhythm.sessionsThisWeek} {rhythm.sessionsThisWeek === 1 ? 'session' : 'sessions'} this week
+              </span>
+              {minutesToday > 0 && (
+                <span className="pill" style={{ fontSize: '0.71rem' }}>
+                  {Math.floor(minutesToday)} min today
+                </span>
+              )}
+            </div>
+            <div style={{ fontSize: '0.86rem', color: 'var(--ink-secondary)', lineHeight: 1.48 }}>
+              {coachLine}
+            </div>
+          </div>
+
+          {/* 7-Day Calm Rhythm Dots */}
+          <div className="week-strip" role="img" aria-label={`Read on ${rhythm.daysReadThisWeek} of the last 7 days`}>
+            {last7Days.map((day) => {
+              const shortWeekday = day.label.slice(0, 3);
+              const didRead = day.minutes > 0 || day.recalls > 0;
+              return (
+                <div
+                  key={day.dateKey}
+                  className="week-day-pill"
+                  title={`${day.label}: ${day.minutes > 0 ? `${day.minutes}m read` : 'Rest day'}`}
+                >
+                  <div
+                    className={`week-day-circle ${didRead ? 'done-read' : ''} ${day.isToday ? 'is-today' : ''}`}
+                    style={
+                      didRead
+                        ? { background: 'var(--brand-forest)', color: '#fff', borderColor: 'var(--brand-forest)' }
+                        : undefined
+                    }
                   >
-                    <div
-                      className={`ritual-step-bar ${ritualStep > i ? 'done' : ritualStep === i ? 'active' : ''}`}
-                    />
+                    {didRead ? <Check size={13} /> : null}
+                  </div>
+                  <span style={{ color: day.isToday ? 'var(--brand-forest)' : undefined }}>
+                    {day.isToday ? 'Today' : shortWeekday}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Intention Controls: 5 / 10 / 20 / 30 min or Custom + Allow Skipping */}
+        <div
+          style={{
+            paddingTop: '0.7rem',
+            borderBlockStart: '1px solid var(--border-hairline)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.55rem',
+            fontSize: '0.76rem',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+            <span style={{ color: 'var(--ink-muted)', fontWeight: 600 }}>Daily intention:</span>
+            {QUICK_GOAL_MINUTES.map((mins) => (
+              <button
+                key={mins}
+                type="button"
+                className={`btn btn-sm ${goal.dailyGoalMinutes === mins ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ padding: '0.16rem 0.52rem', fontSize: '0.73rem' }}
+                onClick={() => onUpdateGoalMinutes(mins)}
+              >
+                {mins}m
+              </button>
+            ))}
+            <button
+              type="button"
+              className={`btn btn-sm ${!QUICK_GOAL_MINUTES.includes(goal.dailyGoalMinutes) ? 'btn-primary' : 'btn-ghost'}`}
+              style={{ padding: '0.16rem 0.52rem', fontSize: '0.73rem' }}
+              onClick={onOpenSettings}
+            >
+              <SlidersHorizontal size={11} />{' '}
+              {!QUICK_GOAL_MINUTES.includes(goal.dailyGoalMinutes) ? `${goal.dailyGoalMinutes}m` : 'Custom'}
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            {onSaveWeeklyReflection && (
+              <button
+                type="button"
+                className={`btn btn-sm ${weeklyOpen || thisWeekReflection ? 'btn-soft' : 'btn-ghost'}`}
+                style={{ fontSize: '0.74rem' }}
+                aria-expanded={weeklyOpen}
+                onClick={() => setWeeklyOpen((v) => !v)}
+              >
+                <Sparkles size={12} />{' '}
+                {thisWeekReflection ? 'Weekly reflection ✓' : 'Weekly reflection'}
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}
+              onClick={onToggleSkipToday}
+            >
+              {rhythm.skippedToday ? 'Resume today’s intention' : 'Skip today (guilt-free)'}
+            </button>
+          </div>
+        </div>
+
+        {/* Optional Calm Weekly Reflection Panel (Phase 2 Blueprint) */}
+        {weeklyOpen && onSaveWeeklyReflection && (
+          <div
+            style={{
+              padding: '0.9rem 1rem',
+              borderRadius: '12px',
+              background: 'var(--bg-paper)',
+              border: '1px solid var(--border-hairline)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.65rem',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <div>
+                <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--brand-forest)' }}>
+                  Weekly Reflection · {currentWeekKey} (Optional)
+                </div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', marginBlockStart: '0.1rem' }}>
+                  {rhythm.daysReadThisWeek} reading {rhythm.daysReadThisWeek === 1 ? 'day' : 'days'} · {rhythm.sessionsThisWeek} {rhythm.sessionsThisWeek === 1 ? 'session' : 'sessions'} · {rhythm.minutesThisWeek} min logged this week.
+                </div>
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setWeeklyOpen(false)} aria-label="Close weekly reflection">
+                <X size={14} />
+              </button>
+            </div>
+
+            <label style={{ display: 'flex', flexDirection: 'column', gap: '0.24rem', fontSize: '0.76rem', fontWeight: 600 }}>
+              What idea or passage stood out most this week?
+              <textarea
+                rows={2}
+                placeholder="One sentence is plenty…"
+                value={weeklyStoodOut}
+                onChange={(e) => setWeeklyStoodOut(e.target.value)}
+                style={{ padding: '0.48rem 0.65rem', borderRadius: '8px', border: '1px solid var(--border-strong)', background: 'var(--bg-card)', fontSize: '0.83rem', lineHeight: 1.48 }}
+              />
+            </label>
+
+            <label style={{ display: 'flex', flexDirection: 'column', gap: '0.24rem', fontSize: '0.76rem', fontWeight: 600 }}>
+              One idea to carry into next week (optional)
+              <input
+                type="text"
+                placeholder="e.g., Try a 5-minute pre-mortem before Monday’s sprint plan"
+                value={weeklyCarry}
+                onChange={(e) => setWeeklyCarry(e.target.value)}
+                style={{ padding: '0.44rem 0.65rem', borderRadius: '8px', border: '1px solid var(--border-hairline)', background: 'var(--bg-card)', fontSize: '0.82rem' }}
+              />
+            </label>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--ink-muted)' }}>How did this week’s pace feel?</span>
+                {(
+                  [
+                    ['too_fast', 'Felt too heavy'],
+                    ['just_right', 'Just right'],
+                    ['room_for_more', 'Room for more'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`btn btn-sm ${weeklyPace === id ? 'btn-primary' : ''}`}
+                    style={{ fontSize: '0.72rem', padding: '0.18rem 0.52rem' }}
+                    onClick={() => setWeeklyPace(id)}
+                  >
+                    {label}
                   </button>
                 ))}
               </div>
-            </div>
-          </div>
 
-          {/* CARD 1: Spoiler-Free Context Catch-Up */}
-          {ritualStep === 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1, justifyContent: 'space-between' }}>
-              <div style={{ padding: '0.9rem 1rem', borderRadius: '12px', background: 'var(--bg-paper)', border: '1px solid var(--border-hairline)', fontSize: '0.88rem', lineHeight: 1.55, color: 'var(--ink-primary)' }}>
-                {catchUpText || 'Add a book or web article to hear your 20-second spoiler-free context catch-up before reading.'}
-              </div>
-
-              {catchUpError && (
-                <div style={{ padding: '0.48rem 0.72rem', borderRadius: '8px', background: '#fcebe8', color: '#992d1f', fontSize: '0.76rem' }}>
-                  {catchUpError}
-                </div>
-              )}
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-                {continueBook && (
-                  <button type="button" className="btn btn-amber btn-sm" onClick={handlePlayCatchUp} disabled={catchUpLoading}>
-                    {catchUpLoading ? (
-                      <><Loader2 size={13} className="spin" /> Preparing voice…</>
-                    ) : playingCatchUp ? (
-                      <><Square size={12} /> Stop Voice</>
-                    ) : (
-                      <><Volume2 size={13} /> Play 20s Voice Catch-Up</>
-                    )}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  style={{ marginInlineStart: 'auto' }}
-                  onClick={() => {
-                    stopCatchUpAudio();
-                    setRitualStep(1);
-                  }}
-                >
-                  Recall Before Peeking <ArrowRight size={13} />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* CARD 2: Active 30-45s Voice or Text Recall */}
-          {ritualStep === 1 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem', flex: 1, justifyContent: 'space-between' }}>
-              <div style={{ padding: '0.85rem 1rem', borderRadius: '12px', background: 'var(--bg-paper)', border: '1px solid var(--border-hairline)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', marginBlockEnd: '0.25rem' }}>
-                  <span style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--brand-forest)' }}>
-                    {questionBook?.title || 'Your Shelf'}
-                  </span>
-                  <span style={{ fontSize: '0.68rem', color: 'var(--ink-muted)' }}>
-                    Explain in your own words before peeking
-                  </span>
-                </div>
-                <div style={{ fontFamily: 'var(--font-serif)', fontSize: '0.96rem', lineHeight: 1.48, color: 'var(--ink-primary)' }}>
-                  {questionPrompt || 'Open a book to unlock intelligent chapter questions.'}
-                </div>
-              </div>
-
-              {questionBook && (
-                <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                {weeklyPace === 'too_fast' && goal.dailyGoalMinutes > 5 && (
                   <button
                     type="button"
-                    className={`btn btn-sm ${cardRecording ? 'btn-coral voice-orb-active' : 'btn-amber'}`}
-                    onClick={handleCardMic}
-                    disabled={cardBusy}
-                    aria-label={cardRecording ? 'Stop recording' : 'Speak 30-45s recall'}
+                    className="btn btn-sm"
+                    style={{ fontSize: '0.72rem' }}
+                    onClick={() => onUpdateGoalMinutes(Math.max(5, goal.dailyGoalMinutes - 5))}
                   >
-                    {cardRecording ? (
-                      <><Square size={12} /> 00:{String(recordElapsedSec).padStart(2, '0')}</>
-                    ) : (
-                      <Mic size={14} />
-                    )}
-                  </button>
-                  <input
-                    type="text"
-                    placeholder="Speak (30–45s) or type in English, Hindi, Kannada, Tamil…"
-                    value={cardAnswer}
-                    onChange={(e) => setCardAnswer(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && !cardBusy && cardAnswer.trim()) handleSubmitCardAnswer(); }}
-                    style={{
-                      flex: 1,
-                      padding: '0.46rem 0.7rem',
-                      borderRadius: '9px',
-                      border: '1px solid var(--border-strong)',
-                      background: 'var(--bg-paper)',
-                      fontSize: '0.82rem',
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={cardBusy || !cardAnswer.trim()}
-                    onClick={handleSubmitCardAnswer}
-                  >
-                    {cardBusy ? <Loader2 size={13} className="spin" /> : 'Check'}
-                  </button>
-                </div>
-              )}
-
-              {cardError && (
-                <div style={{ padding: '0.48rem 0.72rem', borderRadius: '8px', background: '#fcebe8', color: '#992d1f', fontSize: '0.76rem' }}>
-                  {cardError}
-                </div>
-              )}
-
-              {cardResult && (
-                <div style={{ padding: '0.7rem 0.85rem', borderRadius: '10px', background: 'var(--bg-sage-soft)', fontSize: '0.78rem', color: 'var(--ink-primary)', lineHeight: 1.48, display: 'flex', flexDirection: 'column', gap: '0.32rem' }}>
-                  {cardResult.score !== undefined && (
-                    <div style={{ fontWeight: 700, color: 'var(--brand-forest)' }}>
-                      {cardResult.score}% recall · logged to your review history
-                    </div>
-                  )}
-                  {cardResult.understood ? (
-                    <>
-                      <div><strong style={{ color: 'var(--brand-forest)' }}>Understood:</strong> {cardResult.understood}</div>
-                      {cardResult.missedNuance && (
-                        <div><strong style={{ color: 'var(--brand-amber)' }}>Missed / Nuance to Add:</strong> {cardResult.missedNuance}</div>
-                      )}
-                      {cardResult.practicalPrompt && (
-                        <div><strong style={{ color: 'var(--ink-secondary)' }}>One Practical Prompt:</strong> {cardResult.practicalPrompt}</div>
-                      )}
-                    </>
-                  ) : (
-                    <div>{cardResult.summary}</div>
-                  )}
-                </div>
-              )}
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                {questionBook && (
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => onStartRecall(questionBook)} style={{ fontSize: '0.74rem' }}>
-                    More questions…
+                    Ease goal to {Math.max(5, goal.dailyGoalMinutes - 5)}m
                   </button>
                 )}
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
-                  style={{ marginInlineStart: 'auto' }}
-                  onClick={() => setRitualStep(2)}
-                >
-                  {cardResult ? 'Next Card' : 'Skip for Now'} <ArrowRight size={13} />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* CARD 3: Cross-Book Spark + Complete Ritual */}
-          {ritualStep === 2 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1, justifyContent: 'space-between' }}>
-              {sparks[0] ? (
-                <div style={{ padding: '0.88rem 1rem', borderRadius: '12px', background: 'var(--bg-paper)', border: '1px solid var(--border-hairline)', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <span className={`pill ${sparks[0].type === 'tension' ? 'pill-coral' : 'pill-sage'}`} style={{ alignSelf: 'flex-start', fontSize: '0.68rem' }}>
-                    {sparks[0].books.join(' × ')}
-                  </span>
-                  <strong style={{ fontFamily: 'var(--font-serif)', fontSize: '0.98rem' }}>{sparks[0].headline}</strong>
-                  <p style={{ margin: 0, fontSize: '0.82rem', lineHeight: 1.5, color: 'var(--ink-secondary)' }}>
-                    {sparks[0].insight}
-                  </p>
-                </div>
-              ) : (
-                <div style={{ padding: '0.9rem', borderRadius: '12px', background: 'var(--bg-paper)', fontSize: '0.84rem', color: 'var(--ink-muted)' }}>
-                  Add 2+ books to see unexpected ideas collide across your library.
-                </div>
-              )}
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={handleRefreshSparks} disabled={loadingSparks}>
-                  <RefreshCw size={12} className={loadingSparks ? 'spin-icon' : ''} /> Fresh link
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
+                  disabled={!weeklyStoodOut.trim()}
                   onClick={() => {
-                    onCompleteDailyRitual();
-                    setRitualStep(3);
+                    onSaveWeeklyReflection({
+                      whatStoodOut: weeklyStoodOut.trim(),
+                      ideaToCarryForward: weeklyCarry.trim() || undefined,
+                      paceFeeling: weeklyPace,
+                    });
+                    setWeeklyOpen(false);
                   }}
                 >
-                  <CheckCircle2 size={14} /> Complete Ritual
+                  Save Reflection
                 </button>
               </div>
             </div>
-          )}
 
-          {/* CELEBRATION STATE */}
-          {ritualStep === 3 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', flex: 1, justifyContent: 'center' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                <div style={{ inlineSize: '42px', blockSize: '42px', borderRadius: '999px', background: 'linear-gradient(135deg, #176b53, #35b586)', color: '#fff', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-                  <CheckCircle2 size={22} />
+            {weeklyReflections.length > 0 && (
+              <div style={{ paddingTop: '0.5rem', borderBlockStart: '1px solid var(--border-hairline)', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)' }}>
+                  Recent Weekly Reflections ({weeklyReflections.length})
                 </div>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--brand-forest)' }}>
-                    Your mind is warmed up for today!
+                {weeklyReflections.slice(0, 3).map((ref) => (
+                  <div key={ref.id} style={{ fontSize: '0.77rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                    <strong style={{ color: 'var(--ink-primary)' }}>{ref.weekKey}:</strong> {ref.whatStoodOut}
+                    {ref.ideaToCarryForward && <span style={{ color: 'var(--brand-forest)' }}> · Next: {ref.ideaToCarryForward}</span>}
                   </div>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
-                    Remember ring closed. Spend 5 calm minutes in your book to close the day.
-                  </div>
-                </div>
+                ))}
               </div>
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                {continueBook && (
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenBook(continueBook.id, false)}>
-                    <Play size={12} /> Read {continueBook.title.slice(0, 24)}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => {
-                    setCardResult(null);
-                    setCardAnswer('');
-                    setRitualStep(0);
-                  }}
-                >
-                  Replay Deck
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* Due Check-Ins (de-duplicated against Card 2 when other items exist) */}
-      {queuedReviewBooks.length > 0 && (
-        <section style={{ marginBlockStart: '1.35rem' }}>
-          <div className="section-head" style={{ marginBlockStart: 0 }}>
-            <div>
-              <div className="section-kicker">Spaced Review Queue</div>
-              <h2 className="section-title">Due for a 30-second check-in</h2>
-            </div>
-            <span className="pill pill-coral">{queuedReviewBooks.length} due</span>
+            )}
           </div>
-          <div className="surface-card queue-list">
-            {queuedReviewBooks.map((book) => (
-              <div key={book.id} className="queue-row">
-                <div style={{ minInlineSize: 0 }}>
-                  <strong style={{ fontSize: '0.94rem' }}>{book.title}</strong>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', marginBlockStart: '0.12rem' }}>
-                    {book.chapterTitle}
-                    {book.retentionPct !== null ? ` · Last check-in ${book.retentionPct}%` : ''}
-                  </div>
-                </div>
-                <button type="button" className="btn btn-amber btn-sm" onClick={() => onStartRecall(book)}>
-                  <Mic size={13} /> Start 30s Recall
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+        )}
+      </section>
 
       {/* Confirmation Dialog for Start Fresh */}
       <dialog
@@ -1211,16 +1078,11 @@ export function TodayView({
         </div>
         <div className="dialog-body">
           <p style={{ margin: 0, fontSize: '0.88rem', lineHeight: 1.55, color: 'var(--ink-secondary)' }}>
-            This clears the sample books, sample takeaways, and starter streak so you can start completely fresh with your own books, PDFs, and web articles. You can restore the sample shelf anytime from Settings.
+            This clears the sample books, takeaways, and sample reading log so you can start completely fresh with your own books, articles, and PDFs. You can restore the sample library anytime from Settings.
           </p>
         </div>
         <div className="dialog-footer">
-          <button
-            type="button"
-            className="btn"
-            autoFocus
-            onClick={() => setConfirmStartFresh(false)}
-          >
+          <button type="button" className="btn" autoFocus onClick={() => setConfirmStartFresh(false)}>
             Cancel
           </button>
           <button

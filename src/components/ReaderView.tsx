@@ -4,15 +4,16 @@ import {
   BookMarked,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   ExternalLink,
-  Flame,
   Headphones,
   Highlighter,
   Languages,
   Link2,
   Maximize2,
   MessageSquare,
+  MessageSquareText,
   Mic,
   MoreHorizontal,
   Pause,
@@ -41,12 +42,14 @@ import type {
   LanguagePreferences,
   PdfHighlight,
   ReaderBlock,
+  ReaderJumpTarget,
   ReaderPreferences,
   ReaderTheme,
   ReadingGoal,
   ReadingMode,
   RecallSession,
   SupportedLanguageCode,
+  UserMemory,
 } from '../types/mempa';
 import {
   createBookPronunciationDict,
@@ -55,16 +58,22 @@ import {
   synthesizeBulbulSpeech,
   translateParagraphWithSarvam,
 } from '../lib/sarvamApi';
+import { inferSourceType, SOURCE_TYPE_META } from '../lib/coach';
 import { flattenCollectionOptions } from '../lib/collections';
 import { addTagToList, getPageTagKey, removeTagFromList } from '../lib/tags';
 import { buildShareDiscussUrl, formatShareSummaryText } from '../lib/shareDiscuss';
-import { getBookActiveChapter, todayKey } from '../lib/gamification';
+import { getBookActiveChapter } from '../lib/gamification';
 import { formatTimestamp } from '../lib/srs';
 import { HIGHLIGHT_PALETTE, MathBlock, RichMathText } from './MathText';
 import { PdfReaderCanvas } from './PdfReaderCanvas';
+import { ContextualAssistantPanel } from './ContextualAssistantPanel';
 
 type ReaderViewProps = {
   book: Book;
+  allBooks: Book[];
+  allRecalls: RecallSession[];
+  userMemories: UserMemory[];
+  personalizationEnabled: boolean;
   collections: Collection[];
   bookRecalls: RecallSession[];
   autoListen?: boolean;
@@ -73,6 +82,10 @@ type ReaderViewProps = {
   languagePreferences: LanguagePreferences;
   onUpdatePreferences: (patch: Partial<ReaderPreferences>) => void;
   onBack: () => void;
+  onOpenBook?: (bookId: string, jump?: Omit<ReaderJumpTarget, 'bookId'>) => void;
+  jumpTarget?: ReaderJumpTarget | null;
+  onClearJumpTarget?: () => void;
+  onSaveReadingPosition?: (bookId: string, pos: { lastScrollPct?: number; lastBlockId?: string }) => void;
   onSelectChapter: (bookId: string, chapterId: string) => void;
   onCompleteChapter: (bookId: string, chapterId: string) => void;
   onUpdatePdfPage: (bookId: string, pageNumber: number, pageCount: number) => void;
@@ -100,6 +113,15 @@ type ReaderViewProps = {
     text: string,
     meta?: { chapterOrSection?: string; pageNumber?: number; userApplicationExample?: string; author?: string },
   ) => void;
+  onSaveAssistantTakeaway: (params: {
+    bookId: string;
+    chapterOrSection: string;
+    pageNumber?: number;
+    sourceQuote?: string;
+    blockId?: string;
+    takeawayText: string;
+    userNote?: string;
+  }) => void;
   onDeleteNote: (bookId: string, noteId: string) => void;
   onDeleteRecall: (recallId: string) => void;
   onUpdateRecallExample: (recallId: string, example: string) => void;
@@ -177,6 +199,10 @@ function sameMediaAsset(a?: string, b?: string): boolean {
 
 export function ReaderView({
   book,
+  allBooks,
+  allRecalls,
+  userMemories,
+  personalizationEnabled,
   collections,
   bookRecalls,
   autoListen = false,
@@ -185,6 +211,10 @@ export function ReaderView({
   languagePreferences,
   onUpdatePreferences,
   onBack,
+  onOpenBook,
+  jumpTarget,
+  onClearJumpTarget,
+  onSaveReadingPosition,
   onSelectChapter,
   onCompleteChapter,
   onUpdatePdfPage,
@@ -198,6 +228,7 @@ export function ReaderView({
   onAddPdfHighlight,
   onRemovePdfHighlight,
   onAddNote,
+  onSaveAssistantTakeaway,
   onDeleteNote,
   onDeleteRecall,
   onUpdateRecallExample,
@@ -236,6 +267,18 @@ export function ReaderView({
   const [refreshingWeb, setRefreshingWeb] = useState(false);
   const [addingTagScope, setAddingTagScope] = useState<'book' | 'page' | null>(null);
   const [tagInputDraft, setTagInputDraft] = useState('');
+
+  // Contextual Assistant Side Panel (desktop) / Bottom Sheet (mobile)
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantPassage, setAssistantPassage] = useState('');
+  const [assistantBlockId, setAssistantBlockId] = useState<string | undefined>(undefined);
+  const [assistantPageNum, setAssistantPageNum] = useState<number | undefined>(undefined);
+
+  // Lightweight Post-Session Reflection state ("Anything worth remembering from this session?")
+  const [reflectionMode, setReflectionMode] = useState<'idle' | 'highlight' | 'reflect' | 'skipped' | 'saved'>('idle');
+  const [quickReflectionDraft, setQuickReflectionDraft] = useState('');
+  const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
+  const restoredForKeyRef = useRef<string>('');
 
   const pageTagScope = useMemo(
     () =>
@@ -422,6 +465,128 @@ export function ReaderView({
     return () => stopAudio();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book.id, activeChapter.id]);
+
+  // Deep-link jump handling (from Knowledge Briefs or Assistant source citations)
+  useEffect(() => {
+    if (!jumpTarget || jumpTarget.bookId !== book.id) return;
+    const anchor = (jumpTarget.anchor || '').trim();
+    const snippet = (jumpTarget.snippet || '').trim();
+
+    // 1. PDF page jump if requested or parsed from anchor (e.g. "p. 12" / "Page 12")
+    const pageMatch = anchor.match(/(?:p\.|page)\s*(\d+)/i);
+    const targetPage = jumpTarget.pageNumber || (pageMatch ? Number(pageMatch[1]) : undefined);
+    if (targetPage && book.pdfStorageKey && viewMode === 'pdf') {
+      onUpdatePdfPage(book.id, targetPage, Math.max(book.pdfPageCount || targetPage, targetPage));
+      onClearJumpTarget?.();
+      return;
+    }
+
+    // 2. Switch chapter if anchor matches a different chapter in this book
+    if (anchor && book.chapters.length > 1) {
+      const anchorLower = anchor.toLowerCase();
+      const matchedCh = book.chapters.find(
+        (c) =>
+          c.title.toLowerCase().includes(anchorLower) ||
+          anchorLower.includes(c.title.toLowerCase()),
+      );
+      if (matchedCh && matchedCh.id !== activeChapter.id) {
+        onSelectChapter(book.id, matchedCh.id);
+        return; // Effect will re-run once activeChapter switches
+      }
+    }
+
+    // 3. Scroll directly to the cited block in the active chapter & highlight it briefly
+    const findBlock = (): ReaderBlock | undefined => {
+      if (jumpTarget.blockId) {
+        const direct = activeChapter.blocks.find((b) => b.id === jumpTarget.blockId);
+        if (direct) return direct;
+      }
+      const probe = (snippet || anchor).replace(/[“”"…]/g, '').trim().toLowerCase();
+      if (probe.length >= 6) {
+        const shortProbe = probe.slice(0, 42);
+        const bySnippet = activeChapter.blocks.find((b) => b.text.toLowerCase().includes(shortProbe));
+        if (bySnippet) return bySnippet;
+        const words = probe.split(/\s+/).filter((w) => w.length >= 4).slice(0, 5);
+        if (words.length > 0) {
+          let best: { blk: ReaderBlock; score: number } | null = null;
+          for (const blk of activeChapter.blocks) {
+            const txt = blk.text.toLowerCase();
+            const score = words.reduce((s, w) => s + (txt.includes(w) ? 1 : 0), 0);
+            if (score > 0 && (!best || score > best.score)) best = { blk, score };
+          }
+          if (best) return best.blk;
+        }
+      }
+      return activeChapter.blocks[0];
+    };
+
+    const targetBlock = findBlock();
+    if (targetBlock) {
+      restoredForKeyRef.current = `${book.id}::${activeChapter.id}`;
+      const timer = window.setTimeout(() => {
+        const el = document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(targetBlock.id)}"]`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setFocusedBlockId(targetBlock.id);
+        onClearJumpTarget?.();
+      }, 90);
+      const clearPulse = window.setTimeout(() => setFocusedBlockId(null), 3800);
+      return () => {
+        window.clearTimeout(timer);
+        window.clearTimeout(clearPulse);
+      };
+    }
+    onClearJumpTarget?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpTarget, book.id, activeChapter.id, viewMode]);
+
+  // Restore exact last reading position (block or scroll percentage) when opening a text book/article
+  useEffect(() => {
+    if (viewMode === 'pdf' || (jumpTarget && jumpTarget.bookId === book.id)) return;
+    const key = `${book.id}::${activeChapter.id}`;
+    if (restoredForKeyRef.current === key) return;
+    restoredForKeyRef.current = key;
+
+    const timer = window.setTimeout(() => {
+      if (book.lastBlockId) {
+        const el = document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(book.lastBlockId)}"]`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'auto', block: 'start' });
+          return;
+        }
+      }
+      if ((book.lastScrollPct ?? 0) > 2) {
+        const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        if (maxScroll > 120) {
+          window.scrollTo({ top: Math.round((maxScroll * (book.lastScrollPct || 0)) / 100), behavior: 'auto' });
+        }
+      }
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [book.id, activeChapter.id, book.lastBlockId, book.lastScrollPct, viewMode, jumpTarget]);
+
+  // Throttled scroll-position persistence so returning to a long essay/chapter restores right where you stopped
+  useEffect(() => {
+    if (viewMode === 'pdf' || !onSaveReadingPosition) return;
+    let debounceTimer: number | null = null;
+    const onScroll = () => {
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        const pct = Math.min(100, Math.max(0, Math.round((window.scrollY / maxScroll) * 100)));
+        const blockEls = Array.from(document.querySelectorAll<HTMLElement>('[data-block-id]'));
+        const visibleEl = blockEls.find((el) => el.getBoundingClientRect().top >= 60);
+        onSaveReadingPosition(book.id, {
+          lastScrollPct: pct,
+          lastBlockId: visibleEl?.dataset.blockId,
+        });
+      }, 900);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+    };
+  }, [book.id, viewMode, onSaveReadingPosition]);
 
   const playBase64OrBrowser = (
     audioBase64: string | null,
@@ -701,12 +866,19 @@ export function ReaderView({
 
   const mm = String(Math.floor(sessionSeconds / 60)).padStart(2, '0');
   const ss = String(sessionSeconds % 60).padStart(2, '0');
-  const liveMinutesToday = Math.floor(goal.minutesToday + sessionSeconds / 60);
-  const streakSecuredNow = goal.lastQualifiedDate === todayKey() || liveMinutesToday >= 5;
   const currentSpeakIdx = playingBlockId ? speakableBlocks.findIndex((b) => b.id === playingBlockId) : -1;
+  const sourceTypeLabel = SOURCE_TYPE_META[inferSourceType(book)].shortLabel;
+
+  const openContextualAssistant = (passage = '', blockId?: string, pageNum?: number) => {
+    if (passage) setAssistantPassage(passage);
+    if (blockId) setAssistantBlockId(blockId);
+    setAssistantPageNum(pageNum ?? book.currentPage ?? book.lastPdfPage);
+    setAssistantOpen(true);
+  };
 
   return (
-    <div className="page-container">
+    <div className={`page-container ${assistantOpen ? 'page-container-wide' : ''}`}>
+      <div className={`reader-workspace ${assistantOpen ? 'with-assistant' : ''}`}>
       <div className="reader-shell">
         {/* Grouped, Calm Reader Toolbar */}
         <div className="surface-card reader-toolbar" style={{ position: 'relative' }}>
@@ -787,22 +959,23 @@ export function ReaderView({
             )}
 
             <span
-              className={`pill pill-mono ${streakSecuredNow ? 'pill-sage' : 'pill-amber'}`}
-              title="Active reading timer (pauses after 90s idle; 5 active min keeps your daily streak)"
+              className="pill pill-mono pill-sage"
+              title={`Active reading timer (daily intention: ${goal.dailyGoalMinutes}m)`}
             >
-              {streakSecuredNow ? (
-                <>
-                  <CheckCircle2 size={11} /> Streak kept · {mm}:{ss}
-                </>
-              ) : (
-                <>
-                  <Flame size={11} /> {Math.min(5, liveMinutesToday)}/5m streak · {mm}:{ss}
-                </>
-              )}
+              <Clock size={11} /> {mm}:{ss}
             </span>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            {/* Contextual AI Assistant Panel Toggle */}
+            <button
+              type="button"
+              className={`btn btn-sm ${assistantOpen ? 'btn-primary' : ''}`}
+              aria-expanded={assistantOpen}
+              onClick={() => setAssistantOpen((v) => !v)}
+            >
+              <MessageSquareText size={13} /> Discuss
+            </button>
             {/* Grouped Audio Menu (Listen + Audio Recap) */}
             <div style={{ position: 'relative' }}>
               <button
@@ -1025,55 +1198,6 @@ export function ReaderView({
                       ))}
                     </select>
                   </label>
-                  <div style={{ borderBlockStart: '1px solid var(--border-hairline)', marginBlock: '0.2rem' }} />
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', padding: '0.1rem 0.15rem' }}>
-                    <span style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--ink-muted)' }}>
-                      Book Languages
-                    </span>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.3rem' }}>
-                      <label style={{ fontSize: '0.68rem', color: 'var(--ink-muted)', display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-                        Explain in
-                        <select
-                          value={book.preferredExplanationLanguage || languagePreferences.preferredExplanationLanguage}
-                          onChange={(e) => {
-                            const code = e.target.value as SupportedLanguageCode;
-                            onUpdateBookLanguages(book.id, { preferredExplanationLanguage: code });
-                            const idx = TARGET_LANGUAGES.findIndex((t) => t.code === code);
-                            if (idx >= 0) setTranslateTargetIdx(idx);
-                          }}
-                          style={{ padding: '0.24rem 0.35rem', borderRadius: '6px', border: '1px solid var(--border-hairline)', background: 'var(--bg-paper)', fontSize: '0.73rem' }}
-                        >
-                          <option value="hi-IN">Hindi</option>
-                          <option value="en-IN">English</option>
-                          <option value="kn-IN">Kannada</option>
-                          <option value="ta-IN">Tamil</option>
-                          <option value="te-IN">Telugu</option>
-                          <option value="bn-IN">Bengali</option>
-                          <option value="mr-IN">Marathi</option>
-                        </select>
-                      </label>
-                      <label style={{ fontSize: '0.68rem', color: 'var(--ink-muted)', display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-                        Audio in
-                        <select
-                          value={book.preferredAudioLanguage || book.language}
-                          onChange={(e) => {
-                            const code = e.target.value as SupportedLanguageCode;
-                            onUpdateBookLanguages(book.id, { preferredAudioLanguage: code });
-                            setSpeaker(code === 'hi-IN' || code === 'mr-IN' ? 'kavya_hi_conversational' : 'simran_en_customer');
-                          }}
-                          style={{ padding: '0.24rem 0.35rem', borderRadius: '6px', border: '1px solid var(--border-hairline)', background: 'var(--bg-paper)', fontSize: '0.73rem' }}
-                        >
-                          <option value="en-IN">English</option>
-                          <option value="hi-IN">Hindi</option>
-                          <option value="kn-IN">Kannada</option>
-                          <option value="ta-IN">Tamil</option>
-                          <option value="te-IN">Telugu</option>
-                          <option value="bn-IN">Bengali</option>
-                          <option value="mr-IN">Marathi</option>
-                        </select>
-                      </label>
-                    </div>
-                  </div>
                   <div style={{ borderBlockStart: '1px solid var(--border-hairline)', marginBlock: '0.2rem' }} />
                   {book.sourceUrl && (
                     <button
@@ -1589,29 +1713,77 @@ export function ReaderView({
                 });
                 await playBase64OrBrowser(res.audioBase64, selectedText, langCode, pace);
               }}
+              onDiscussSelection={(selectedText, pageNum) => {
+                openContextualAssistant(selectedText, `pdf-p-${pageNum}`, pageNum);
+              }}
             />
 
-            {/* PDF Closing Habit Ritual (respects book readingMode preference) */}
-            {readingMode !== 'leisure' && (
-              <div className="reader-closing-ritual">
-                <div>
-                  <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--brand-forest)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <Sparkles size={13} /> {readingMode === 'reflect' ? 'Optional Reflection' : 'Closing Ritual'} · Page {book.lastPdfPage || 1}{book.pdfPageCount ? ` of ${book.pdfPageCount}` : ''}
+            {/* PDF Lightweight Post-Session Reflection (skipping always allowed) */}
+            {reflectionMode !== 'skipped' && (
+              <div className="reader-closing-ritual" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '0.7rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <div>
+                    <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--brand-forest)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <Sparkles size={12} /> Optional Reflection · Page {book.lastPdfPage || 1}{book.pdfPageCount ? ` of ${book.pdfPageCount}` : ''}
+                    </div>
+                    <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.04rem', fontWeight: 600, marginBlockStart: '0.14rem' }}>
+                      Anything worth remembering from this session?
+                    </div>
                   </div>
-                  <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.08rem', fontWeight: 600, marginBlockStart: '0.18rem' }}>
-                    {readingMode === 'reflect'
-                      ? 'Pause with 3 thoughtful questions from what you just read.'
-                      : 'Done reading for now? Answer 1 intelligent question from these pages.'}
-                  </div>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', marginBlockStart: '0.12rem' }}>
-                    {readingMode === 'reflect'
-                      ? 'No scores or reminders — saved privately in your notes.'
-                      : 'Or switch this book to “Just Enjoy” anytime in the ⋯ menu.'}
+                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                    <button type="button" className="btn btn-sm" onClick={() => setReflectionMode('reflect')}>
+                      Write reflection
+                    </button>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartRecall(book)}>
+                      <Mic size={13} /> Explain an idea
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setReflectionMode('skipped')}>
+                      Skip
+                    </button>
                   </div>
                 </div>
-                <button type="button" className="btn btn-primary" onClick={() => onStartRecall(book)}>
-                  <Mic size={15} /> {readingMode === 'reflect' ? 'Explore Questions' : 'Explore Questions & Recall'}
-                </button>
+                {reflectionMode === 'reflect' && (
+                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                    <input
+                      type="text"
+                      autoFocus
+                      placeholder="Jot one thought or takeaway from these pages…"
+                      value={quickReflectionDraft}
+                      onChange={(e) => setQuickReflectionDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && quickReflectionDraft.trim()) {
+                          onAddNote(book.id, 'reflection-journal', quickReflectionDraft.trim(), {
+                            chapterOrSection: activeChapter.title,
+                            pageNumber: book.lastPdfPage || 1,
+                          });
+                          setQuickReflectionDraft('');
+                          setReflectionMode('saved');
+                        }
+                      }}
+                      style={{ flex: 1, minInlineSize: '200px', padding: '0.44rem 0.65rem', borderRadius: '8px', border: '1px solid var(--brand-forest)', background: 'var(--bg-card)', fontSize: '0.84rem' }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={!quickReflectionDraft.trim()}
+                      onClick={() => {
+                        onAddNote(book.id, 'reflection-journal', quickReflectionDraft.trim(), {
+                          chapterOrSection: activeChapter.title,
+                          pageNumber: book.lastPdfPage || 1,
+                        });
+                        setQuickReflectionDraft('');
+                        setReflectionMode('saved');
+                      }}
+                    >
+                      Save
+                    </button>
+                  </div>
+                )}
+                {reflectionMode === 'saved' && (
+                  <div style={{ fontSize: '0.78rem', color: 'var(--brand-forest)', fontWeight: 600 }}>
+                    ✓ Saved to your notes for this source.
+                  </div>
+                )}
               </div>
             )}
           </>
@@ -1700,6 +1872,18 @@ export function ReaderView({
                 <button
                   type="button"
                   className="reader-selection-btn"
+                  style={{ color: '#9cf2cb' }}
+                  onClick={() => {
+                    openContextualAssistant(selectionBar.selectedText, selBlock.id, book.currentPage || book.lastPdfPage);
+                    setSelectionBar(null);
+                    window.getSelection()?.removeAllRanges();
+                  }}
+                >
+                  <Sparkles size={12} /> Discuss with AI
+                </button>
+                <button
+                  type="button"
+                  className="reader-selection-btn"
                   disabled={translatingBlockId === selBlock.id}
                   onClick={() => {
                     handleTranslateBlock(selBlock, selectionBar.selectedText || undefined);
@@ -1732,16 +1916,16 @@ export function ReaderView({
                     window.getSelection()?.removeAllRanges();
                   }}
                 >
-                  <MessageSquare size={12} /> Discuss{selNoteCount > 0 ? ` (${selNoteCount})` : ''}
+                  <MessageSquare size={12} /> Note{selNoteCount > 0 ? ` (${selNoteCount})` : ''}
                 </button>
               </div>
             );
           })()}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <span className="pill pill-sage">{book.category}</span>
+            <span className="pill pill-sage">{sourceTypeLabel}</span>
+            <span className="pill">{book.category}</span>
             <span className="pill">{book.languageLabel}</span>
-            {book.retentionPct !== null && <span className="pill">Recall {book.retentionPct}%</span>}
-            {activeChapter.completed && <span className="pill pill-amber">✓ Chapter Complete</span>}
+            {activeChapter.completed && <span className="pill pill-amber">✓ Section Complete</span>}
           </div>
 
           <h1 className="reader-book-title">{book.title}</h1>
@@ -1802,11 +1986,12 @@ export function ReaderView({
             const isVisual = block.type === 'image' || block.type === 'chart';
 
             const isSelectedBlock = selectionBar?.blockId === block.id;
+            const isJumpFocused = focusedBlockId === block.id;
             return (
               <div
                 key={block.id}
                 data-block-id={block.id}
-                className={`reader-block-wrap ${isSpeaking ? 'is-speaking' : ''} ${isSelectedBlock ? 'is-selected-block' : ''} ${translation || notesOpen ? 'has-panel' : ''}`}
+                className={`reader-block-wrap ${isSpeaking ? 'is-speaking' : ''} ${isSelectedBlock ? 'is-selected-block' : ''} ${isJumpFocused ? 'is-jump-focused' : ''} ${translation || notesOpen ? 'has-panel' : ''}`}
               >
                 {block.type === 'heading' ? (
                   <h2 className="block-heading">
@@ -2030,40 +2215,26 @@ export function ReaderView({
             );
           })}
 
-          {/* Chapter Completion + Reading-Mode-Aware Closing Ritual */}
-          <div className={`reader-closing-ritual ${justCompletedChapter ? 'is-highlighted' : ''}`} style={{ marginBlockStart: '2rem' }}>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.73rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#235D46' }}>
-                <Sparkles size={13} />{' '}
-                {readingMode === 'leisure'
-                  ? 'Reading for Pleasure'
-                  : readingMode === 'reflect'
-                    ? 'Optional Reflection'
-                    : justCompletedChapter
-                      ? 'Chapter Finished — Close the Loop!'
-                      : 'Intelligent Recall Questions'}
+          {/* Chapter Completion + Lightweight Optional Post-Session Reflection (Skipping always allowed) */}
+          <div
+            className={`reader-closing-ritual ${justCompletedChapter ? 'is-highlighted' : ''}`}
+            style={{ marginBlockStart: '2rem', flexDirection: 'column', alignItems: 'stretch', gap: '0.75rem' }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem' }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#235D46' }}>
+                  <Sparkles size={13} /> Post-Session Reflection · Optional
+                </div>
+                <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.1rem', fontWeight: 600, marginBlockStart: '0.18rem' }}>
+                  Anything worth remembering from this session?
+                </div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--reader-muted)', marginBlockStart: '0.12rem' }}>
+                  Save a highlight, write a short reflection, explain an idea, or simply skip — your reading session counts either way.
+                </div>
               </div>
-              <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.1rem', fontWeight: 600, marginBlockStart: '0.2rem' }}>
-                {readingMode === 'leisure'
-                  ? 'Finished this chapter? Mark it done and keep your streak going.'
-                  : readingMode === 'reflect'
-                    ? 'Explore 3 thoughtful questions from this chapter (unscored)'
-                    : justCompletedChapter
-                      ? 'Great read! Pick 1 intelligent question from this chapter to lock it in.'
-                      : 'Test your grasp with 3 intelligent questions from this chapter'}
-              </div>
-              <div style={{ fontSize: '0.82rem', color: 'var(--reader-muted)', marginBlockStart: '0.15rem' }}>
-                {readingMode === 'leisure'
-                  ? 'Zero quizzes or recall prompts — you can switch reading style anytime in ⋯.'
-                  : readingMode === 'reflect'
-                    ? 'Jot or speak a quick personal thought into your notes — no scores, no reminders.'
-                    : 'Choose the angle that interests you most (Core Mechanism, Real-World Use, or Push Back).'}
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
               <button
                 type="button"
-                className={readingMode === 'leisure' ? 'btn btn-primary' : 'btn'}
+                className="btn btn-sm"
                 onClick={() => {
                   onCompleteChapter(book.id, activeChapter.id);
                   setJustCompletedChapter(true);
@@ -2072,20 +2243,128 @@ export function ReaderView({
               >
                 {activeChapter.completed ? (
                   <>
-                    <Trophy size={14} /> Chapter Done
+                    <Trophy size={14} /> Section Done
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 size={14} /> Mark Chapter Done
+                    <CheckCircle2 size={14} /> Mark Section Done
                   </>
                 )}
               </button>
-              {readingMode !== 'leisure' && (
-                <button type="button" className="btn btn-primary" onClick={() => onStartRecall(book)}>
-                  <Mic size={15} /> {readingMode === 'reflect' ? 'Reflect on Chapter' : 'Explore Questions & Recall'}
-                </button>
-              )}
             </div>
+
+            {reflectionMode !== 'skipped' ? (
+              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${reflectionMode === 'highlight' ? 'btn-primary' : ''}`}
+                  onClick={() => setReflectionMode(reflectionMode === 'highlight' ? 'idle' : 'highlight')}
+                >
+                  <Highlighter size={13} /> Save a highlight
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${reflectionMode === 'reflect' ? 'btn-primary' : ''}`}
+                  onClick={() => setReflectionMode(reflectionMode === 'reflect' ? 'idle' : 'reflect')}
+                >
+                  <MessageSquare size={13} /> Write a short reflection
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => onStartRecall(book)}
+                >
+                  <Mic size={13} /> Explain an idea
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => openContextualAssistant('', activeChapter.blocks[0]?.id, book.currentPage || book.lastPdfPage)}
+                >
+                  <MessageSquareText size={13} /> Discuss with Assistant
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ marginInlineStart: 'auto' }}
+                  onClick={() => setReflectionMode('skipped')}
+                >
+                  Skip
+                </button>
+              </div>
+            ) : (
+              <div style={{ fontSize: '0.78rem', color: 'var(--reader-muted)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Skipped reflection — reading session logged cleanly.</span>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setReflectionMode('idle')}>
+                  Undo
+                </button>
+              </div>
+            )}
+
+            {(reflectionMode === 'highlight' || reflectionMode === 'reflect') && (
+              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder={
+                    reflectionMode === 'highlight'
+                      ? 'Paste or type a passage worth keeping…'
+                      : 'Write a quick reflection in your own words…'
+                  }
+                  value={quickReflectionDraft}
+                  onChange={(e) => setQuickReflectionDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && quickReflectionDraft.trim()) {
+                      if (reflectionMode === 'highlight') {
+                        onToggleHighlight(book.id, quickReflectionDraft.trim(), 'amber');
+                      } else {
+                        onAddNote(book.id, 'reflection-journal', quickReflectionDraft.trim(), {
+                          chapterOrSection: activeChapter.title,
+                          pageNumber: book.currentPage || book.lastPdfPage,
+                        });
+                      }
+                      setQuickReflectionDraft('');
+                      setReflectionMode('saved');
+                    }
+                  }}
+                  style={{
+                    flex: 1,
+                    minInlineSize: '210px',
+                    padding: '0.46rem 0.68rem',
+                    borderRadius: '8px',
+                    border: '1px solid var(--brand-forest)',
+                    background: 'var(--reader-bg)',
+                    color: 'var(--reader-ink)',
+                    fontSize: '0.84rem',
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={!quickReflectionDraft.trim()}
+                  onClick={() => {
+                    if (reflectionMode === 'highlight') {
+                      onToggleHighlight(book.id, quickReflectionDraft.trim(), 'amber');
+                    } else {
+                      onAddNote(book.id, 'reflection-journal', quickReflectionDraft.trim(), {
+                        chapterOrSection: activeChapter.title,
+                        pageNumber: book.currentPage || book.lastPdfPage,
+                      });
+                    }
+                    setQuickReflectionDraft('');
+                    setReflectionMode('saved');
+                  }}
+                >
+                  Save
+                </button>
+              </div>
+            )}
+
+            {reflectionMode === 'saved' && (
+              <div style={{ fontSize: '0.78rem', color: '#235D46', fontWeight: 600 }}>
+                ✓ Saved to this source’s notes &amp; highlights.
+              </div>
+            )}
           </div>
         </article>
         )}
@@ -2310,6 +2589,40 @@ export function ReaderView({
             </div>
           </section>
         )}
+      </div>
+
+      {/* Contextual Assistant Side Panel (Desktop) / Bottom Sheet (Mobile) */}
+      <ContextualAssistantPanel
+        open={assistantOpen}
+        book={book}
+        chapterTitle={activeChapter.title}
+        currentPage={assistantPageNum ?? book.currentPage ?? book.lastPdfPage}
+        selectedPassage={assistantPassage}
+        selectedBlockId={assistantBlockId}
+        allBooks={allBooks}
+        recalls={allRecalls}
+        userMemories={userMemories}
+        personalizationEnabled={personalizationEnabled}
+        responseLanguage={
+          book.preferredExplanationLanguage ||
+          languagePreferences.preferredExplanationLanguage ||
+          'en-IN'
+        }
+        onClearSelectedPassage={() => {
+          setAssistantPassage('');
+          setAssistantBlockId(undefined);
+        }}
+        onClose={() => setAssistantOpen(false)}
+        onSaveAsNote={(text, blockId, pageNumber) => {
+          onAddNote(book.id, blockId || 'reflection-journal', text, {
+            chapterOrSection: activeChapter.title,
+            pageNumber,
+            author: 'Saved from Assistant',
+          });
+        }}
+        onSaveAsTakeaway={onSaveAssistantTakeaway}
+        onOpenBook={onOpenBook}
+      />
       </div>
 
       {/* Native <dialog> 350% Figure Zoom Lightbox */}

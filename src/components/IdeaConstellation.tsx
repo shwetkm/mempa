@@ -13,6 +13,7 @@ import {
   Network,
   Plus,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Tag,
   Trash2,
@@ -96,6 +97,13 @@ const RELATION_META: Record<
     color: '#d28ae2',
     dash: '2 3',
     hint: 'Concrete story, experiment, or case illustrating a principle',
+  },
+  learned_from: {
+    label: 'Learned From',
+    short: 'Learned From',
+    color: '#73e4f2',
+    dash: '4 3',
+    hint: 'A concept or idea is attributed to an originating source',
   },
 };
 
@@ -228,7 +236,10 @@ export function IdeaConstellation({
   const svgRef = useRef<SVGSVGElement | null>(null);
   const draggingRef = useRef<{ nodeId: string; moved: boolean } | null>(null);
 
-  const [viewMode, setViewMode] = useState<'graph' | 'list'>('graph');
+  const isSparseKnowledgeBase =
+    books.length + (graph.customNodes || []).length < 4 || (graph.edges || []).length === 0;
+  const [viewMode, setViewMode] = useState<'graph' | 'list'>(isSparseKnowledgeBase ? 'list' : 'graph');
+  const [showAdvancedControls, setShowAdvancedControls] = useState(false);
   const [relationFilter, setRelationFilter] = useState<OntologyRelation | 'all'>('all');
   const [activeTagFilter, setActiveTagFilter] = useState<string | null>(null);
   const [showTagNebulae, setShowTagNebulae] = useState(true);
@@ -816,6 +827,15 @@ export function IdeaConstellation({
           <button
             type="button"
             className="btn btn-sm"
+            style={{ background: showAdvancedControls ? '#faf7f0' : 'rgba(255,255,255,0.12)', borderColor: 'rgba(255,255,255,0.22)', color: showAdvancedControls ? '#142420' : '#faf7f0' }}
+            aria-expanded={showAdvancedControls}
+            onClick={() => setShowAdvancedControls((v) => !v)}
+          >
+            <SlidersHorizontal size={13} /> Filters
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
             style={{ background: '#f5bc62', borderColor: '#f5bc62', color: '#1b1a16' }}
             disabled={discovering || allNodes.length < 2}
             onClick={handleAutoDiscoverLinks}
@@ -862,88 +882,91 @@ export function IdeaConstellation({
         </div>
       )}
 
-      {/* Ontology Relation Filter Chips */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-        <button
-          type="button"
-          className={`mood-chip ${relationFilter === 'all' ? 'active' : ''}`}
-          style={{ fontSize: '0.7rem', padding: '0.22rem 0.58rem' }}
-          onClick={() => setRelationFilter('all')}
-        >
-          All Links ({(graph.edges || []).length})
-        </button>
-        {(Object.keys(RELATION_META) as OntologyRelation[]).map((rel) => {
-          const meta = RELATION_META[rel];
-          const count = (graph.edges || []).filter((e) => e.relation === rel).length;
-          return (
-            <button
-              key={rel}
-              type="button"
-              className={`mood-chip ${relationFilter === rel ? 'active' : ''}`}
-              style={{ fontSize: '0.7rem', padding: '0.22rem 0.58rem', display: 'inline-flex', alignItems: 'center', gap: '0.32rem' }}
-              onClick={() => setRelationFilter(relationFilter === rel ? 'all' : rel)}
-            >
-              <span style={{ inlineSize: '7px', blockSize: '7px', borderRadius: '999px', background: meta.color }} />
-              {meta.short}{count > 0 ? ` (${count})` : ''}
-            </button>
-          );
-        })}
-
-        {libraryTags.length > 0 && (
-          <button
-            type="button"
-            className={`mood-chip ${showTagNebulae ? 'active' : ''}`}
-            style={{ fontSize: '0.7rem', padding: '0.22rem 0.58rem', marginInlineStart: 'auto', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
-            onClick={() => setShowTagNebulae((v) => !v)}
-          >
-            <Tag size={11} /> {showTagNebulae ? 'Tag Nebulae On' : 'Tag Nebulae Off'}
-          </button>
-        )}
-      </div>
-
-      {/* Tag Cluster Filter Bar */}
-      {libraryTags.length > 0 && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', fontSize: '0.71rem' }}>
-          <span style={{ color: 'rgba(244,240,230,0.68)', display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontWeight: 600 }}>
-            <Tag size={11} color="#7de0b2" /> Tag Clusters:
-          </span>
-          {activeTagFilter && (
+      {/* Progressively Disclosed Ontology Filters & Tag Clusters */}
+      {(showAdvancedControls || relationFilter !== 'all' || activeTagFilter) && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.65rem 0.8rem', borderRadius: '11px', background: 'rgba(10, 18, 22, 0.36)', border: '1px solid rgba(255,255,255,0.1)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
             <button
               type="button"
-              className="mood-chip"
-              style={{ fontSize: '0.68rem', padding: '0.16rem 0.48rem' }}
-              onClick={() => {
-                setActiveTagFilter(null);
-                setSelectedTagNebula(null);
-              }}
+              className={`mood-chip ${relationFilter === 'all' ? 'active' : ''}`}
+              style={{ fontSize: '0.7rem', padding: '0.22rem 0.58rem' }}
+              onClick={() => setRelationFilter('all')}
             >
-              All stars ×
+              All Links ({(graph.edges || []).length})
             </button>
-          )}
-          {libraryTags.slice(0, 10).map(({ tag, count }) => {
-            const active = activeTagFilter === tag;
-            return (
+            {(Object.keys(RELATION_META) as OntologyRelation[]).map((rel) => {
+              const meta = RELATION_META[rel];
+              const count = (graph.edges || []).filter((e) => e.relation === rel).length;
+              return (
+                <button
+                  key={rel}
+                  type="button"
+                  className={`mood-chip ${relationFilter === rel ? 'active' : ''}`}
+                  style={{ fontSize: '0.7rem', padding: '0.22rem 0.58rem', display: 'inline-flex', alignItems: 'center', gap: '0.32rem' }}
+                  onClick={() => setRelationFilter(relationFilter === rel ? 'all' : rel)}
+                >
+                  <span style={{ inlineSize: '7px', blockSize: '7px', borderRadius: '999px', background: meta.color }} />
+                  {meta.short}{count > 0 ? ` (${count})` : ''}
+                </button>
+              );
+            })}
+
+            {libraryTags.length > 0 && (
               <button
-                key={tag}
                 type="button"
-                className={`mood-chip ${active ? 'active' : ''}`}
-                style={{ fontSize: '0.69rem', padding: '0.18rem 0.52rem' }}
-                onClick={() => {
-                  const next = active ? null : tag;
-                  setActiveTagFilter(next);
-                  if (next) {
-                    setSelectedTagNebula(next);
-                    setSelectedNodeId(null);
-                    setSelectedEdgeId(null);
-                  } else {
-                    setSelectedTagNebula(null);
-                  }
-                }}
+                className={`mood-chip ${showTagNebulae ? 'active' : ''}`}
+                style={{ fontSize: '0.7rem', padding: '0.22rem 0.58rem', marginInlineStart: 'auto', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                onClick={() => setShowTagNebulae((v) => !v)}
               >
-                #{tag} <span style={{ opacity: 0.65 }}>{count}</span>
+                <Tag size={11} /> {showTagNebulae ? 'Tag Nebulae On' : 'Tag Nebulae Off'}
               </button>
-            );
-          })}
+            )}
+          </div>
+
+          {libraryTags.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', fontSize: '0.71rem' }}>
+              <span style={{ color: 'rgba(244,240,230,0.68)', display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontWeight: 600 }}>
+                <Tag size={11} color="#7de0b2" /> Tag Clusters:
+              </span>
+              {activeTagFilter && (
+                <button
+                  type="button"
+                  className="mood-chip"
+                  style={{ fontSize: '0.68rem', padding: '0.16rem 0.48rem' }}
+                  onClick={() => {
+                    setActiveTagFilter(null);
+                    setSelectedTagNebula(null);
+                  }}
+                >
+                  All stars ×
+                </button>
+              )}
+              {libraryTags.slice(0, 10).map(({ tag, count }) => {
+                const active = activeTagFilter === tag;
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={`mood-chip ${active ? 'active' : ''}`}
+                    style={{ fontSize: '0.69rem', padding: '0.18rem 0.52rem' }}
+                    onClick={() => {
+                      const next = active ? null : tag;
+                      setActiveTagFilter(next);
+                      if (next) {
+                        setSelectedTagNebula(next);
+                        setSelectedNodeId(null);
+                        setSelectedEdgeId(null);
+                      } else {
+                        setSelectedTagNebula(null);
+                      }
+                    }}
+                  >
+                    #{tag} <span style={{ opacity: 0.65 }}>{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -1963,6 +1986,15 @@ export function IdeaConstellation({
                 </>
               ) : selectedEdge ? (
                 <>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
+                    <span className="pill" style={{ fontSize: '0.68rem' }}>
+                      {selectedEdge.provenance === 'inferred' || !selectedEdge.custom
+                        ? `Suggested connection${selectedEdge.confidence ? ` · ${Math.round(selectedEdge.confidence * 100)}% confidence` : ''}`
+                        : 'Created by you'}
+                    </span>
+                    {selectedEdge.inferredReason && <span>Why: {selectedEdge.inferredReason}</span>}
+                  </div>
+
                   <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
                     {(Object.keys(RELATION_META) as OntologyRelation[]).map((rel) => (
                       <button

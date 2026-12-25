@@ -1,24 +1,24 @@
 import { useMemo, useState } from 'react';
 import {
-  Brain,
+  CalendarDays,
   ChevronDown,
   ChevronRight,
-  Flame,
   FolderPlus,
   Globe,
   Inbox,
   Library,
   Lightbulb,
+  MessageSquareText,
   Moon,
   Plus,
   Settings,
-  Shield,
   Sparkles,
   Sun,
   Trash2,
   X,
 } from 'lucide-react';
 import type { AppTheme, Book, Collection, NavTab, ReadingGoal, ReadingMode, RecallSession } from '../types/mempa';
+import { getBookCollectionIds } from '../lib/coach';
 import { getIdeasKeptCount } from '../lib/gamification';
 import { buildCollectionTree, flattenCollectionOptions, type CollectionTreeNode } from '../lib/collections';
 
@@ -30,6 +30,7 @@ type SidebarProps = {
   books: Book[];
   recalls: RecallSession[];
   goal: ReadingGoal;
+  daysReadThisWeek: number;
   dueCount: number;
   appTheme: AppTheme;
   mobileOpen: boolean;
@@ -67,6 +68,7 @@ export function Sidebar({
   books,
   recalls,
   goal,
+  daysReadThisWeek,
   dueCount,
   appTheme,
   mobileOpen,
@@ -91,21 +93,26 @@ export function Sidebar({
   const goalPct = Math.min(100, Math.round((goal.booksFinished / Math.max(1, goal.targetBooks)) * 100));
   const ideasKept = getIdeasKeptCount(recalls, books);
 
-  const tree = useMemo(() => buildCollectionTree(collections, books), [collections, books]);
-  const flatOptions = useMemo(() => flattenCollectionOptions(collections, books), [collections, books]);
+  const activeBooks = useMemo(() => books.filter((b) => !b.archived), [books]);
+  const tree = useMemo(() => buildCollectionTree(collections, activeBooks), [collections, activeBooks]);
+  const flatOptions = useMemo(() => flattenCollectionOptions(collections, activeBooks), [collections, activeBooks]);
   const validColIds = useMemo(() => new Set(collections.map((c) => c.id)), [collections]);
   const unsortedCount = useMemo(
-    () => books.filter((b) => !b.collectionId || !validColIds.has(b.collectionId)).length,
-    [books, validColIds],
+    () =>
+      activeBooks.filter((b) => {
+        const ids = getBookCollectionIds(b).filter((cid) => validColIds.has(cid));
+        return ids.length === 0;
+      }).length,
+    [activeBooks, validColIds],
   );
 
-  // Recent 4 opened reads (books, PDFs, or web articles) for 1-click resume
+  // Recent 4 opened active reads for 1-click resume
   const recentReads = useMemo(
     () =>
-      [...books]
+      [...activeBooks]
         .sort((a, b) => Date.parse(b.lastOpenedAt || '') - Date.parse(a.lastOpenedAt || ''))
         .slice(0, 4),
-    [books],
+    [activeBooks],
   );
 
   const toggleExpand = (colId: string) => {
@@ -139,7 +146,7 @@ export function Sidebar({
 
   const renderTreeNode = (node: CollectionTreeNode) => {
     const { collection, depth, totalCount, children } = node;
-    const isActive = activeTab === 'bookshelf' && selectedCollectionId === collection.id;
+    const isActive = activeTab === 'library' && selectedCollectionId === collection.id;
     const hasChildren = children.length > 0;
     const isCollapsed = collapsedIds.has(collection.id);
 
@@ -255,76 +262,79 @@ export function Sidebar({
   };
 
   return (
-    <aside className={`sidebar ${mobileOpen ? 'mobile-open' : ''}`} aria-label="Primary navigation">
+    <aside className={`sidebar ${mobileOpen ? 'mobile-open' : ''}`} aria-label="Primary">
       <div className="brand-row">
         <div className="brand-lockup">
-          <div className="brand-mark">R</div>
+          <div className="brand-mark">m</div>
           <span className="brand-name">
-            Mempa<span className="brand-dot">.</span>
+            mempa<span className="brand-dot">.</span>
           </span>
         </div>
       </div>
 
-      {/* Calm Habit Card */}
+      {/* Calm Reading Rhythm Card (supportive intention, never a punitive streak contract) */}
       <button
         type="button"
         className="goal-widget"
         onClick={onOpenSettings}
         style={{ textAlign: 'left', inlineSize: '100%' }}
-        title="Edit reading goal & daily ritual"
+        title="Edit reading rhythm, personal context & settings"
       >
         <div className="goal-widget-top">
-          <span className="pill pill-amber" title={`${goal.streakFreezes} streak freeze tokens`}>
-            <Flame size={12} /> {goal.streakDays}-day streak
+          <span className="pill pill-sage">
+            <CalendarDays size={12} /> {daysReadThisWeek} of 7 days this week
           </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem', fontSize: '0.72rem', color: 'var(--ink-muted)' }} title="Streak freezes">
-            <Shield size={11} /> {goal.streakFreezes}
+          <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
+            {goal.dailyGoalMinutes}m goal
           </span>
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', fontWeight: 600 }}>
           <span>
-            {goal.booksFinished}/{goal.targetBooks} books
+            {goal.booksFinished}/{goal.targetBooks} finished
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', color: 'var(--brand-forest)' }}>
-            <Lightbulb size={12} /> {ideasKept} kept
+            <Lightbulb size={12} /> {ideasKept} ideas kept
           </span>
         </div>
 
-        <div className="goal-bar-track" aria-label="Yearly book goal progress">
+        <div className="goal-bar-track" aria-label="Yearly reading goal progress">
           <div className="goal-bar-fill" style={{ width: `${goalPct}%` }} />
         </div>
       </button>
 
-      <div className="nav-section-label">Workspace</div>
-      <nav className="nav-list">
+      <div className="nav-section-label">Destinations</div>
+      <nav className="nav-list" aria-label="Primary">
         <button
           type="button"
           className={`nav-btn ${activeTab === 'today' ? 'active' : ''}`}
+          aria-current={activeTab === 'today' ? 'page' : undefined}
           onClick={() => onSelectTab('today')}
         >
           <Sun size={16} />
           <span>Today</span>
-          {dueCount > 0 && <span className="nav-count">{dueCount} due</span>}
+          {dueCount > 0 && <span className="nav-count">1 due</span>}
         </button>
 
         <button
           type="button"
-          className={`nav-btn ${activeTab === 'bookshelf' && selectedCollectionId === 'all' ? 'active' : ''}`}
-          onClick={() => onSelectTab('bookshelf')}
+          className={`nav-btn ${activeTab === 'library' && selectedCollectionId === 'all' ? 'active' : ''}`}
+          aria-current={activeTab === 'library' && selectedCollectionId === 'all' ? 'page' : undefined}
+          onClick={() => onSelectTab('library')}
         >
           <Library size={16} />
-          <span>All Reads</span>
-          <span className="nav-count">{books.length}</span>
+          <span>Library</span>
+          <span className="nav-count">{activeBooks.length}</span>
         </button>
 
         <button
           type="button"
-          className={`nav-btn ${activeTab === 'memory' ? 'active' : ''}`}
-          onClick={() => onSelectTab('memory')}
+          className={`nav-btn ${activeTab === 'assistant' ? 'active' : ''}`}
+          aria-current={activeTab === 'assistant' ? 'page' : undefined}
+          onClick={() => onSelectTab('assistant')}
         >
-          <Brain size={16} />
-          <span>Memory</span>
+          <MessageSquareText size={16} />
+          <span>Assistant</span>
         </button>
       </nav>
 
@@ -440,7 +450,7 @@ export function Sidebar({
             <span style={{ inlineSize: '16px', flexShrink: 0 }} />
             <button
               type="button"
-              className={`sidebar-book-btn ${activeTab === 'bookshelf' && selectedCollectionId === '__unsorted__' ? 'active' : ''}`}
+              className={`sidebar-book-btn ${activeTab === 'library' && selectedCollectionId === '__unsorted__' ? 'active' : ''}`}
               onClick={() => onSelectCollection('__unsorted__')}
               style={{ paddingInlineStart: '0.35rem' }}
             >
@@ -527,7 +537,7 @@ export function Sidebar({
           onClick={onOpenSettings}
           style={{ justifyContent: 'flex-start' }}
         >
-          <Settings size={13} /> Goals, Ritual &amp; Backup
+          <Settings size={13} /> Settings &amp; Memory
         </button>
       </div>
     </aside>

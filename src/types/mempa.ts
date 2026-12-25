@@ -1,4 +1,4 @@
-export type NavTab = 'today' | 'bookshelf' | 'reader' | 'memory';
+export type NavTab = 'today' | 'library' | 'reader' | 'assistant';
 export type BookshelfLayout = 'cards' | 'moodboard' | 'list';
 export type ReaderTheme = 'paper' | 'sepia' | 'night';
 export type AppTheme = 'daylight' | 'candlelight';
@@ -6,6 +6,51 @@ export type FontSizeKey = 'S' | 'M' | 'L' | 'XL';
 export type ReadingMode = 'remember' | 'reflect' | 'leisure';
 export type HighlightColor = 'amber' | 'sage' | 'rose' | 'sky';
 export type UserMemoryCategory = 'goal' | 'taste' | 'style' | 'fact' | 'tension';
+export type MemoryProvenanceType = 'explicit' | 'observed' | 'inferred';
+export type MemoryConfirmationStatus = 'confirmed' | 'pending_confirmation' | 'dismissed';
+
+export type SourceType =
+  | 'book_nonfiction'
+  | 'fiction'
+  | 'research_paper'
+  | 'article_essay'
+  | 'textbook_pdf'
+  | 'physical_book';
+
+export type ReadingStatus = 'to_read' | 'reading' | 'finished' | 'archived';
+
+export type CoachStyle = 'gentle' | 'balanced' | 'accountable';
+
+export type CoachPreferences = {
+  style: CoachStyle;
+  habitCue?: string;
+  quietHoursEnabled?: boolean;
+  quietHoursStart?: string;
+  quietHoursEnd?: string;
+  reminderFrequency?: 'daily' | 'weekdays' | 'weekly' | 'off';
+  notificationsEnabled?: boolean;
+  personalizationEnabled?: boolean;
+  skippedDates?: string[];
+};
+
+export type ReadingSessionRecord = {
+  id: string;
+  bookId: string;
+  localDate: string;
+  durationSeconds: number;
+  startedAt: string;
+  endedAt: string;
+  completedMeaningfully: boolean;
+  format?: BookFormat;
+};
+
+export type AppFeedbackEntry = {
+  id: string;
+  rating: 'helpful' | 'okay' | 'friction';
+  note?: string;
+  surface: string;
+  createdAt: string;
+};
 
 export type UserMemory = {
   id: string;
@@ -16,6 +61,9 @@ export type UserMemory = {
   tags?: string[];
   pinned?: boolean;
   autoLearned?: boolean;
+  provenanceType?: MemoryProvenanceType;
+  confirmationStatus?: MemoryConfirmationStatus;
+  sourceExplanation?: string;
   confidence?: number;
   createdAt: string;
   updatedAt: string;
@@ -38,6 +86,104 @@ export type BookMetadata = {
   publisher?: string;
   edition?: string;
   shelfLocation?: string;
+  publicationDate?: string;
+  abstract?: string;
+  researchQuestion?: string;
+  methodology?: string;
+  datasetOrSample?: string;
+  results?: string;
+  limitations?: string;
+  references?: string;
+  spoilerBoundaryLabel?: string;
+  spoilerBoundaryPct?: number;
+  charactersOrEntities?: string[];
+};
+
+export type ReaderJumpTarget = {
+  bookId: string;
+  anchor?: string;
+  snippet?: string;
+  blockId?: string;
+  pageNumber?: number;
+};
+
+export type WeeklyReflectionEntry = {
+  id: string;
+  weekKey: string;
+  whatStoodOut: string;
+  ideaToCarryForward?: string;
+  paceFeeling: 'too_fast' | 'just_right' | 'room_for_more';
+  createdAt: string;
+};
+
+export type KnowledgeBriefSourceLink = {
+  bookId: string;
+  title: string;
+  anchor?: string;
+  snippet?: string;
+};
+
+export type KnowledgeBrief = {
+  id: string;
+  title: string;
+  question: string;
+  scope: 'selected' | 'library';
+  sourceBookIds: string[];
+  overview: string;
+  keyThemes: string[];
+  agreements: string[];
+  disagreements: string[];
+  userNotesSection: string[];
+  knowledgeGaps: string[];
+  sourceLinks: KnowledgeBriefSourceLink[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AssistantScope = 'source' | 'selected' | 'library';
+
+export type AssistantSourceGrounding = {
+  bookId: string;
+  title: string;
+  location?: string;
+  quote?: string;
+};
+
+export type ExternalCitation = {
+  title: string;
+  url: string;
+  snippet: string;
+  provider: string;
+};
+
+export type AssistantMessage = {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: string;
+  scope?: AssistantScope;
+  sourceBookIds?: string[];
+  selectedPassage?: string;
+  sourceGrounding?: AssistantSourceGrounding[];
+  userNotesReferenced?: string[];
+  analysisNote?: string;
+  externalKnowledgeUsed?: boolean;
+  externalSources?: string[];
+  externalCitations?: ExternalCitation[];
+  uncertaintyNote?: string;
+  suggestedTakeaway?: string;
+  spoilerWarning?: boolean;
+  savedAs?: 'note' | 'takeaway' | 'brief' | null;
+};
+
+export type AssistantConversation = {
+  id: string;
+  title: string;
+  scope: AssistantScope;
+  sourceBookIds: string[];
+  messages: AssistantMessage[];
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type LanguagePreferences = {
@@ -122,7 +268,8 @@ export type OntologyRelation =
   | 'contradicts'
   | 'extends'
   | 'applies_to'
-  | 'example_of';
+  | 'example_of'
+  | 'learned_from';
 
 export type KnowledgeNode = {
   id: string;
@@ -145,6 +292,8 @@ export type KnowledgeEdge = {
   strength: number; // 0..1 calibrated strength
   confidence?: number; // 0..1 from decision model
   note: string;
+  provenance?: 'user' | 'inferred';
+  inferredReason?: string;
   custom?: boolean;
   createdAt: string;
 };
@@ -248,6 +397,10 @@ export type RecallSession = {
   tags?: string[];
   promptQuestion?: string;
   userApplicationExample?: string;
+  appliedConfirmed?: boolean;
+  sourceQuote?: string;
+  blockId?: string;
+  approvedByUser?: boolean;
   transcript: string;
   detectedLanguage?: string;
   inputModality?: 'voice' | 'text';
@@ -284,11 +437,15 @@ export type Book = {
   sourceKind: 'book' | 'scanned-page' | 'bilingual-classic' | 'web-article';
   /** Granular format including physical books */
   format?: BookFormat;
+  /** Semantic source type driving source-aware AI behavior & metadata */
+  sourceType?: SourceType;
   totalPages?: number;
   currentPage?: number;
   bookMetadata?: BookMetadata;
   sourceUrl?: string;
   collectionId?: string | null;
+  /** Lightweight multi-collection membership without duplicating the item */
+  collectionIds?: string[];
   /** Book/article-level tags (e.g. ["mental-models", "decision-making"]) */
   tags?: string[];
   /** Page/section-level tags keyed by "page:<N>" or "section:<chapterId>" */
@@ -299,11 +456,17 @@ export type Book = {
   retentionPct: number | null;
   nextReviewDays: number;
   dueForRecall: boolean;
+  snoozedUntil?: string;
   lastReviewedAt?: string;
   dueAt?: string;
   lastOpenedAt?: string;
+  firstEncounteredAt?: string;
   lastPdfPage?: number;
+  lastScrollPct?: number;
+  lastBlockId?: string;
   finished?: boolean;
+  archived?: boolean;
+  archivedAt?: string;
   finishedRewarded?: boolean;
   rewardedHighlights?: string[];
   /** Per-book user preference: remember (spaced recall), reflect (light journal), leisure (pure reading) */
@@ -428,6 +591,12 @@ export type MempaReadState = {
   autoLearnMemory?: boolean;
   reviewEvents?: ReviewEvent[];
   reviewSchedules?: ReviewSchedule[];
+  knowledgeBriefs?: KnowledgeBrief[];
+  assistantThreads?: AssistantConversation[];
+  readingSessions?: ReadingSessionRecord[];
+  coachPreferences?: CoachPreferences;
+  feedbackLog?: AppFeedbackEntry[];
+  weeklyReflections?: WeeklyReflectionEntry[];
   isSampleShelf?: boolean;
   books: Book[];
   recalls: RecallSession[];

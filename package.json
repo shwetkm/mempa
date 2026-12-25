@@ -12,6 +12,7 @@
     "db:rollback": "node db/migrate.mjs down"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "@types/katex": "^0.16.8",
     "fflate": "^0.8.4",
     "katex": "^0.19.1",

@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS mempa.user_memories (
   category TEXT NOT NULL CHECK (category IN ('goal', 'taste', 'style', 'fact', 'tension')),
   content TEXT NOT NULL,
   evidence TEXT NOT NULL DEFAULT '',
-  source_book_id TEXT REFERENCES mempa.items(id) ON DELETE SET NULL,
+  source_book_id TEXT REFERENCES mempa.reading_items(id) ON DELETE SET NULL,
   tags TEXT[] NOT NULL DEFAULT '{}'::text[],
   pinned BOOLEAN NOT NULL DEFAULT FALSE,
   auto_learned BOOLEAN NOT NULL DEFAULT TRUE,

@@ -92,7 +92,12 @@ export function computePrismSrsSchedule(
  * Books in "Just Enjoy" (`leisure`) or "Light Reflection" (`reflect`) mode are never nagged as due.
  */
 export function isBookDueNow(book: Book, nowMs = Date.now()): boolean {
+  if (book.archived) return false;
   if (book.readingMode === 'leisure' || book.readingMode === 'reflect') return false;
+  if (book.snoozedUntil) {
+    const snoozeMs = Date.parse(book.snoozedUntil);
+    if (!Number.isNaN(snoozeMs) && nowMs < snoozeMs) return false;
+  }
   if (book.dueAt) {
     const dueMs = Date.parse(book.dueAt);
     if (!Number.isNaN(dueMs)) return nowMs >= dueMs;

@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Archive,
+  ArchiveRestore,
   BookMarked,
   BookOpen,
-  Brain,
   CheckCircle2,
   ChevronRight,
   Clock,
@@ -14,9 +15,11 @@ import {
   Globe,
   Headphones,
   Inbox,
+  Info,
   LayoutGrid,
   List,
   Loader2,
+  MessageSquareText,
   Mic,
   MoreHorizontal,
   Plus,
@@ -28,19 +31,27 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AssistantConversation,
   Book,
+  BookMetadata,
   BookshelfLayout,
   Collection,
-  DailyLogEntry,
   ReadingGoal,
   ReadingMode,
+  ReadingStatus,
   RecallSession,
-  SupportedLanguageCode,
+  SourceType,
   UserMemory,
 } from '../types/mempa';
 import type { ImportSourceTab } from './AddBookDialog';
-import { isBookDueNow } from '../lib/srs';
-import { buildHeatmapDays } from '../lib/gamification';
+import { ItemDetailDrawer } from './ItemDetailDrawer';
+import {
+  getBookCollectionIds,
+  getReadingStatus,
+  getReadingStatusLabel,
+  inferSourceType,
+  SOURCE_TYPE_META,
+} from '../lib/coach';
 import { buildMemoryContextSummary, runBacklogRescue, type BacklogRescueResult } from '../lib/sarvamApi';
 import {
   flattenCollectionOptions,
@@ -49,16 +60,17 @@ import {
   getDescendantCollectionIds,
 } from '../lib/collections';
 import { addTagToList, collectLibraryTags, getAllTagsForBook, removeTagFromList } from '../lib/tags';
+import { rankBooksSemantically } from '../lib/semanticSearch';
 
 type BookshelfViewProps = {
   books: Book[];
   recalls: RecallSession[];
+  assistantThreads: AssistantConversation[];
   userMemories?: UserMemory[];
+  personalizationEnabled?: boolean;
   collections: Collection[];
   selectedCollectionId: string;
   goal: ReadingGoal;
-  dailyLog: Record<string, DailyLogEntry>;
-  recallsToday: number;
   onSelectCollection: (collectionId: string) => void;
   onCreateCollection: (
     name: string,
@@ -68,11 +80,24 @@ type BookshelfViewProps = {
   ) => string;
   onMoveCollection: (collectionId: string, newParentId: string | null) => void;
   onMoveBookToCollection: (bookId: string, collectionId: string | null) => void;
+  onToggleBookCollection: (bookId: string, collectionId: string) => void;
+  onUpdateBookMeta: (
+    bookId: string,
+    patch: {
+      sourceType?: SourceType;
+      bookMetadata?: BookMetadata;
+      archived?: boolean;
+      finished?: boolean;
+      progressPct?: number;
+      currentPage?: number;
+      totalPages?: number;
+    },
+  ) => void;
   onUpdateBookTags: (bookId: string, tags: string[]) => void;
   onOpenPersonalize: () => void;
   onOpenOrganize: (onlyUnsorted?: boolean) => void;
   onOpenBook: (bookId: string, autoListen?: boolean) => void;
-  onReviewTakeaways: (book: Book) => void;
+  onOpenAssistantForBook: (bookId: string) => void;
   onStartRecall: (book: Book) => void;
   onOpenAddBook: (mode?: ImportSourceTab, targetBookId?: string) => void;
   onToggleFinishBook: (bookId: string) => void;
@@ -80,7 +105,7 @@ type BookshelfViewProps = {
 };
 
 type FormatFilter = 'all' | 'books' | 'articles' | 'papers';
-type StatusFilter = 'all' | 'reading' | 'due' | 'finished';
+type StatusFilter = 'active' | ReadingStatus;
 
 const TONE_DOT: Record<Book['coverTone'], string> = {
   forest: '#176B53',
@@ -92,31 +117,6 @@ const TONE_DOT: Record<Book['coverTone'], string> = {
 
 const TONE_CYCLE: Book['coverTone'][] = ['forest', 'amber', 'terracotta', 'indigo', 'plum'];
 
-const LANG_SHORT: Record<SupportedLanguageCode, string> = {
-  'en-IN': 'English',
-  'hi-IN': 'Hindi',
-  'kn-IN': 'Kannada',
-  'ta-IN': 'Tamil',
-  'te-IN': 'Telugu',
-  'bn-IN': 'Bengali',
-  'mr-IN': 'Marathi',
-};
-
-function getFormatBadge(book: Book): string {
-  if (book.format === 'physical_book') return 'Physical';
-  if (book.format === 'web_article' || book.sourceKind === 'web-article') return 'Web Article';
-  if (book.format === 'pdf' || book.pdfStorageKey) return 'PDF';
-  if (book.format === 'scanned_page' || book.sourceKind === 'scanned-page') return 'Scanned';
-  if (book.format === 'epub' || book.languageLabel.toLowerCase().includes('epub')) return 'EPUB';
-  if (book.format === 'kindle' || book.languageLabel.toLowerCase().includes('kindle')) return 'Kindle';
-  return 'Book';
-}
-
-function getLanguageBadge(book: Book): string {
-  const code = book.sourceLanguage || book.language;
-  return LANG_SHORT[code] || 'English';
-}
-
 function formatTimeRemaining(minutesLeft: number): string {
   if (minutesLeft <= 0) return 'Done';
   if (minutesLeft < 60) return `${minutesLeft}m left`;
@@ -125,18 +125,15 @@ function formatTimeRemaining(minutesLeft: number): string {
   return rem >= 10 ? `${hrs}h ${rem}m left` : `~${hrs}h left`;
 }
 
-function getProgressTimeLabel(book: Book): string {
-  if (book.finished) return '100% · Finished';
+function getProgressSummary(book: Book): string {
+  const status = getReadingStatus(book);
+  if (status === 'archived') return 'Archived';
+  if (status === 'finished') return 'Finished · 100%';
+  if (status === 'to_read') return `To read · ${formatTimeRemaining(book.minutesLeft)}`;
   if (book.format === 'physical_book' && book.totalPages) {
-    return `p. ${book.currentPage || 0}/${book.totalPages} · ${formatTimeRemaining(book.minutesLeft)}`;
+    return `p. ${book.currentPage || 0}/${book.totalPages} · ${book.progressPct}%`;
   }
   return `${book.progressPct}% · ${formatTimeRemaining(book.minutesLeft)}`;
-}
-
-function getModeLabel(mode?: ReadingMode): string {
-  if (mode === 'leisure') return 'Just Enjoy';
-  if (mode === 'reflect') return 'Reflect';
-  return 'Remember';
 }
 
 function normalizeUrlForDuplicate(raw: string): string {
@@ -151,21 +148,22 @@ function normalizeUrlForDuplicate(raw: string): string {
 export function BookshelfView({
   books,
   recalls,
+  assistantThreads,
   userMemories = [],
+  personalizationEnabled = true,
   collections,
   selectedCollectionId,
   goal,
-  dailyLog,
-  recallsToday,
   onSelectCollection,
   onCreateCollection,
   onMoveCollection,
-  onMoveBookToCollection,
+  onToggleBookCollection,
+  onUpdateBookMeta,
   onUpdateBookTags,
   onOpenPersonalize,
   onOpenOrganize,
   onOpenBook,
-  onReviewTakeaways,
+  onOpenAssistantForBook,
   onStartRecall,
   onOpenAddBook,
   onToggleFinishBook,
@@ -173,51 +171,49 @@ export function BookshelfView({
 }: BookshelfViewProps) {
   const [layout, setLayout] = useState<BookshelfLayout>('cards');
   const [filter, setFilter] = useState<FormatFilter>('all');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('active');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [menuTagDraft, setMenuTagDraft] = useState('');
   const [query, setQuery] = useState('');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [detailBookId, setDetailBookId] = useState<string | null>(null);
+
   const [addingSubCol, setAddingSubCol] = useState(false);
   const [subColName, setSubColName] = useState('');
   const [subColParentId, setSubColParentId] = useState<string>('');
   const [subColMode, setSubColMode] = useState<ReadingMode>(goal.defaultReadingMode || 'remember');
 
-  // Backlog Rescue ("What should I read next?")
+  // Secondary on-demand Backlog Rescue drawer ("Help me decide what to read next")
+  const [rescueOpen, setRescueOpen] = useState(false);
   const [rescueMinutes, setRescueMinutes] = useState<number>(15);
   const [rescueLoading, setRescueLoading] = useState(false);
   const [rescueResult, setRescueResult] = useState<BacklogRescueResult | null>(null);
   const [rescueError, setRescueError] = useState('');
 
   const validColIds = useMemo(() => new Set(collections.map((c) => c.id)), [collections]);
+  const activeBooks = useMemo(() => books.filter((b) => !b.archived), [books]);
+  const archivedCount = useMemo(() => books.filter((b) => Boolean(b.archived)).length, [books]);
+
   const unsortedCount = useMemo(
-    () => books.filter((b) => !b.collectionId || !validColIds.has(b.collectionId)).length,
-    [books, validColIds],
+    () =>
+      activeBooks.filter((b) => {
+        const ids = getBookCollectionIds(b).filter((cid) => validColIds.has(cid));
+        return ids.length === 0;
+      }).length,
+    [activeBooks, validColIds],
   );
+
   const collectionOptions = useMemo(
-    () => flattenCollectionOptions(collections, books),
-    [collections, books],
+    () => flattenCollectionOptions(collections, activeBooks),
+    [collections, activeBooks],
   );
-  const libraryTags = useMemo(() => collectLibraryTags(books, recalls), [books, recalls]);
+  const libraryTags = useMemo(() => collectLibraryTags(activeBooks, recalls), [activeBooks, recalls]);
 
-  // Ideas kept per book (recalls + reflection notes)
-  const ideasCountByBook = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const r of recalls) {
-      map.set(r.bookId, (map.get(r.bookId) || 0) + 1);
-    }
-    for (const b of books) {
-      const refl = b.notes.filter((n) => n.blockId === 'reflection-journal' && !n.deleted).length;
-      if (refl > 0) map.set(b.id, (map.get(b.id) || 0) + refl);
-    }
-    return map;
-  }, [books, recalls]);
-
-  // Duplicate / similar web URL detector
+  // Duplicate web link / overlapping topic detection for Backlog Rescue
   const duplicateWebGroups = useMemo(() => {
     const byUrl = new Map<string, Book[]>();
-    for (const b of books) {
+    for (const b of activeBooks) {
       if (!b.sourceUrl) continue;
       const key = normalizeUrlForDuplicate(b.sourceUrl);
       if (key.length < 6) continue;
@@ -226,7 +222,22 @@ export function BookshelfView({
       byUrl.set(key, arr);
     }
     return [...byUrl.values()].filter((group) => group.length > 1);
-  }, [books]);
+  }, [activeBooks]);
+
+  const overlappingTopicNotes = useMemo(() => {
+    const byCategory = new Map<string, Book[]>();
+    for (const b of activeBooks.filter((x) => !x.finished)) {
+      const cat = (b.category || '').trim();
+      if (!cat) continue;
+      const arr = byCategory.get(cat) || [];
+      arr.push(b);
+      byCategory.set(cat, arr);
+    }
+    return [...byCategory.entries()]
+      .filter(([, list]) => list.length >= 2)
+      .slice(0, 2)
+      .map(([cat, list]) => `${list.length} unread/in-progress items overlap in “${cat}”`);
+  }, [activeBooks]);
 
   const activeCollection = useMemo(
     () =>
@@ -241,7 +252,6 @@ export function BookshelfView({
     [collections, activeCollection],
   );
 
-  // Only show nested sub-collection chips when drilled inside a parent collection (never duplicate top-level sidebar)
   const nestedSubCollections = useMemo(() => {
     if (!activeCollection) return [];
     return collections.filter((c) => c.parentId === activeCollection.id);
@@ -249,43 +259,74 @@ export function BookshelfView({
 
   const countItemsInCollection = (colId: string) => {
     const descendants = getDescendantCollectionIds(collections, colId);
-    return books.filter((b) => b.collectionId && descendants.has(b.collectionId)).length;
+    return activeBooks.filter((b) =>
+      getBookCollectionIds(b).some((cid) => descendants.has(cid)),
+    ).length;
   };
 
   const collectionFilteredBooks = useMemo(() => {
     if (selectedCollectionId === 'all') return books;
     if (selectedCollectionId === '__unsorted__') {
-      return books.filter((b) => !b.collectionId || !validColIds.has(b.collectionId));
+      return books.filter((b) => {
+        const ids = getBookCollectionIds(b).filter((cid) => validColIds.has(cid));
+        return ids.length === 0;
+      });
     }
     const allowed = getDescendantCollectionIds(collections, selectedCollectionId);
-    return books.filter((b) => b.collectionId && allowed.has(b.collectionId));
+    return books.filter((b) => getBookCollectionIds(b).some((cid) => allowed.has(cid)));
   }, [books, collections, selectedCollectionId, validColIds]);
+
+  const semanticScores = useMemo(
+    () => (query.trim().length >= 3 ? rankBooksSemantically(query, collectionFilteredBooks, recalls, 0.16) : new Map<string, number>()),
+    [query, collectionFilteredBooks, recalls],
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return collectionFilteredBooks.filter((book) => {
-      const isWeb = book.sourceKind === 'web-article' || book.format === 'web_article';
+    const matched = collectionFilteredBooks.filter((book) => {
+      const st = inferSourceType(book);
+      const status = getReadingStatus(book);
+
+      // Type filters: All, Books, Articles, Papers & PDFs
+      const isArticle = st === 'article_essay';
       const isPaperOrPdf =
+        st === 'research_paper' ||
+        st === 'textbook_pdf' ||
         book.format === 'pdf' ||
         Boolean(book.pdfStorageKey) ||
-        book.format === 'scanned_page' ||
-        book.sourceKind === 'scanned-page';
-      if (filter === 'books' && (isWeb || isPaperOrPdf)) return false;
-      if (filter === 'articles' && !isWeb) return false;
+        book.format === 'scanned_page';
+      const isBook = !isArticle && !isPaperOrPdf;
+
+      if (filter === 'books' && !isBook) return false;
+      if (filter === 'articles' && !isArticle) return false;
       if (filter === 'papers' && !isPaperOrPdf) return false;
-      if (statusFilter === 'reading' && book.finished) return false;
-      if (statusFilter === 'due' && !isBookDueNow(book)) return false;
-      if (statusFilter === 'finished' && !book.finished) return false;
+
+      // Status filters: active (non-archived), to_read, reading, finished, archived
+      if (statusFilter === 'active' && status === 'archived') return false;
+      if (statusFilter !== 'active' && status !== statusFilter) return false;
+
       const bookRecalls = recalls.filter((r) => r.bookId === book.id);
       const allBookTags = getAllTagsForBook(book, bookRecalls);
       if (selectedTag && !allBookTags.includes(selectedTag)) return false;
+
       if (!q) return true;
-      const colPath = getCollectionPathLabel(collections, book.collectionId);
-      return `${book.title} ${book.author} ${book.category} ${book.chapterTitle} ${colPath} ${getFormatBadge(book)} ${getLanguageBadge(book)} ${allBookTags.join(' ')}`
-        .toLowerCase()
-        .includes(q);
+
+      // Hybrid search: lexical match (title, author, source, topics, tags, highlights, user notes) OR semantic vector match
+      const colPaths = getBookCollectionIds(book)
+        .map((cid) => getCollectionPathLabel(collections, cid))
+        .join(' ');
+      const notesText = book.notes
+        .filter((n) => !n.deleted)
+        .map((n) => n.text)
+        .join(' ');
+      const highlightsText = book.highlights.join(' ');
+      const takeawaysText = bookRecalls.map((r) => `${r.memoryCrystal} ${r.transcript}`).join(' ');
+      const haystack = `${book.title} ${book.author} ${book.sourceUrl || ''} ${book.category} ${book.chapterTitle} ${colPaths} ${SOURCE_TYPE_META[st].label} ${allBookTags.join(' ')} ${notesText} ${highlightsText} ${takeawaysText}`.toLowerCase();
+      return haystack.includes(q) || semanticScores.has(book.id);
     });
-  }, [collectionFilteredBooks, collections, filter, statusFilter, query, recalls, selectedTag]);
+    if (!q) return matched;
+    return [...matched].sort((a, b) => (semanticScores.get(b.id) || 0) - (semanticScores.get(a.id) || 0));
+  }, [collectionFilteredBooks, collections, filter, statusFilter, query, recalls, selectedTag, semanticScores]);
 
   const blockedParentIds = useMemo(
     () => (activeCollection ? getDescendantCollectionIds(collections, activeCollection.id) : new Set<string>()),
@@ -305,77 +346,32 @@ export function BookshelfView({
 
   const handleRunBacklogRescue = async (mins = rescueMinutes) => {
     setRescueMinutes(mins);
+    setRescueOpen(true);
     setRescueLoading(true);
     setRescueError('');
     try {
-      const pool = collectionFilteredBooks.length > 0 ? collectionFilteredBooks : books;
+      const pool = collectionFilteredBooks.filter((b) => !b.archived);
       const res = await runBacklogRescue({
-        books: pool,
+        books: pool.length > 0 ? pool : activeBooks,
         availableMinutes: mins,
         dailyGoalMinutes: goal.dailyGoalMinutes,
         targetBooks: goal.targetBooks,
-        memoryContext: buildMemoryContextSummary(userMemories),
+        memoryContext: personalizationEnabled ? buildMemoryContextSummary(userMemories) : '',
       });
       setRescueResult(res);
     } catch (err) {
-      setRescueError(err instanceof Error ? err.message : 'Could not rank your backlog right now.');
+      setRescueError(err instanceof Error ? err.message : 'Could not analyze your library right now.');
     } finally {
       setRescueLoading(false);
     }
   };
 
-  const goalPct = Math.min(100, Math.round((goal.booksFinished / Math.max(1, goal.targetBooks)) * 100));
-  const heatmap28 = buildHeatmapDays(dailyLog, goal.minutesToday, recallsToday, 28);
-  const activeDays28 = heatmap28.filter((d) => d.minutes > 0 || d.recalls > 0).length;
-  const totalMinutes28 = heatmap28.reduce((sum, d) => sum + d.minutes, 0);
-  const avgDailyMins28 = totalMinutes28 / 28;
-  const actualPaceYr = Math.round((avgDailyMins28 * 365) / 270);
-  const targetPaceYr = Math.max(1, Math.round((goal.dailyGoalMinutes * 365) / 270));
   const bookById = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
+  const detailBook = detailBookId ? bookById.get(detailBookId) || null : null;
 
   return (
     <div className="page-container">
-      {/* Reading Identity & Yearly Pace Ribbon */}
-      <div
-        className="surface-card"
-        style={{
-          padding: '0.85rem 1.1rem',
-          marginBlockEnd: '0.9rem',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '0.85rem',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap', flex: 1, minInlineSize: '220px' }}>
-          <div>
-            <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--brand-forest)' }}>
-              Reading Identity
-            </div>
-            <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.05rem', fontWeight: 600 }}>
-              {goal.booksFinished} of {goal.targetBooks} books finished ·{' '}
-              {totalMinutes28 > 0
-                ? `~${actualPaceYr}/yr actual pace (${totalMinutes28}m last 28d)`
-                : `Goal target: ~${targetPaceYr}/yr`}
-            </div>
-          </div>
-          <div style={{ flex: 1, minInlineSize: '120px', maxInlineSize: '220px' }}>
-            <div className="goal-bar-track" style={{ blockSize: '7px' }}>
-              <div
-                className="goal-bar-fill"
-                style={{
-                  width: `${Math.max(4, goalPct)}%`,
-                  background: 'linear-gradient(90deg, var(--brand-forest), var(--brand-amber))',
-                }}
-              />
-            </div>
-          </div>
-        </div>
-        <span className="pill pill-sage">{activeDays28} active days this month</span>
-      </div>
-
-      {/* Collection Breadcrumb + Backlog Rescue ("What should I read next?") */}
+      {/* Collection Breadcrumb + Secondary Actions (Backlog Rescue & Smart Organize kept secondary) */}
       <div className="surface-card collection-crumb-bar">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
           <nav aria-label="Collection breadcrumb" style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', flexWrap: 'wrap', fontSize: '0.82rem' }}>
@@ -389,14 +385,14 @@ export function BookshelfView({
               }}
               onClick={() => onSelectCollection('all')}
             >
-              All Reads ({books.length})
+              All Library ({activeBooks.length})
             </button>
 
             {selectedCollectionId === '__unsorted__' && (
               <>
                 <ChevronRight size={13} color="var(--ink-muted)" />
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
-                  <Inbox size={13} /> Unsorted ({collectionFilteredBooks.length})
+                  <Inbox size={13} /> Unsorted ({unsortedCount})
                 </span>
               </>
             )}
@@ -425,25 +421,27 @@ export function BookshelfView({
           </nav>
 
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-            {books.length > 0 && (
+            {activeBooks.length > 0 && (
               <button
                 type="button"
-                className="btn btn-sm"
-                onClick={() => onOpenOrganize(selectedCollectionId === '__unsorted__' || unsortedCount > 0)}
-                title="Automatically file unsorted items or reorganize your library with a preview"
+                className={`btn btn-sm ${rescueOpen ? 'btn-primary' : ''}`}
+                onClick={() => {
+                  if (rescueOpen) setRescueOpen(false);
+                  else void handleRunBacklogRescue(rescueMinutes);
+                }}
               >
-                <Wand2 size={13} color="var(--brand-forest)" />{' '}
-                {unsortedCount > 0 ? `Organize (${unsortedCount} unsorted)` : 'Smart Organize'}
+                <Compass size={13} /> Help me decide what to read next
               </button>
             )}
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={onOpenPersonalize}
-              title="Customize collections, formats, and reading languages"
-            >
-              <Sparkles size={13} color="var(--brand-amber)" /> Personalize
-            </button>
+            {activeBooks.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => onOpenOrganize(selectedCollectionId === '__unsorted__' || unsortedCount > 0)}
+              >
+                <Wand2 size={13} /> Smart Organize
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-ghost btn-sm"
@@ -459,94 +457,66 @@ export function BookshelfView({
                 });
               }}
             >
-              <FolderPlus size={13} /> {activeCollection ? 'New Sub-collection' : 'New Collection'}
+              <FolderPlus size={13} /> {activeCollection ? 'Sub-collection' : 'New Collection'}
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenPersonalize} title="Personalize library folders">
+              <Sparkles size={13} />
             </button>
           </div>
         </div>
 
-        {/* Compact Backlog Rescue Strip (replaces duplicate top-level collection pills) */}
-        {!activeCollection && books.length > 0 && (
+        {/* On-Demand Backlog Rescue Drawer (never automatically deletes or archives anything) */}
+        {rescueOpen && (
           <div
             style={{
-              marginBlockStart: '0.6rem',
-              paddingTop: '0.6rem',
-              borderBlockStart: '1px solid var(--border-hairline)',
+              marginBlockStart: '0.7rem',
+              padding: '0.85rem 0.95rem',
+              borderRadius: '12px',
+              background: 'var(--bg-sage-soft)',
+              border: '1px solid rgba(23, 107, 83, 0.22)',
               display: 'flex',
               flexDirection: 'column',
-              gap: '0.55rem',
+              gap: '0.6rem',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--brand-forest)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: '0.84rem', color: 'var(--brand-forest)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
                   <Compass size={14} /> Backlog Rescue
-                </span>
-                <span style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
-                  Time available:
-                </span>
+                </strong>
+                <span style={{ fontSize: '0.74rem', color: 'var(--ink-secondary)' }}>Time available:</span>
                 {[5, 15, 30].map((m) => (
                   <button
                     key={m}
                     type="button"
-                    className={`btn btn-sm ${rescueMinutes === m ? 'btn-primary' : 'btn-ghost'}`}
-                    style={{ padding: '0.16rem 0.5rem', fontSize: '0.72rem' }}
-                    onClick={() => setRescueMinutes(m)}
+                    className={`btn btn-sm ${rescueMinutes === m ? 'btn-primary' : ''}`}
+                    style={{ padding: '0.14rem 0.48rem', fontSize: '0.72rem' }}
+                    onClick={() => void handleRunBacklogRescue(m)}
                   >
                     {m === 30 ? '30m+' : `${m}m`}
                   </button>
                 ))}
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                {duplicateWebGroups.length > 0 && (
-                  <span className="pill pill-amber" style={{ fontSize: '0.7rem' }}>
-                    <AlertTriangle size={11} /> {duplicateWebGroups.length} duplicate link{duplicateWebGroups.length === 1 ? '' : 's'}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  style={{ borderColor: 'var(--brand-forest)', color: 'var(--brand-forest)' }}
-                  onClick={() => handleRunBacklogRescue(rescueMinutes)}
-                  disabled={rescueLoading}
-                >
-                  {rescueLoading ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />}
-                  {rescueLoading ? 'Ranking unread items…' : 'What should I read next?'}
-                </button>
-              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRescueOpen(false)} aria-label="Close Backlog Rescue">
+                <X size={14} />
+              </button>
             </div>
 
-            {rescueError && (
-              <div style={{ fontSize: '0.78rem', color: '#992d1f' }}>{rescueError}</div>
+            {rescueLoading && (
+              <div style={{ fontSize: '0.8rem', color: 'var(--brand-forest)', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                <Loader2 size={14} className="spin" /> Analyzing relevance, reading time, duplicates, and overlap…
+              </div>
             )}
 
-            {rescueResult && (
-              <div
-                style={{
-                  padding: '0.7rem 0.85rem',
-                  borderRadius: '10px',
-                  background: 'var(--bg-sage-soft)',
-                  border: '1px solid rgba(23, 107, 83, 0.2)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.5rem',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                  <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--brand-forest)' }}>
-                    {rescueResult.summary}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    style={{ padding: '0.12rem 0.35rem' }}
-                    onClick={() => setRescueResult(null)}
-                    aria-label="Close recommendations"
-                  >
-                    <X size={13} />
-                  </button>
+            {rescueError && <div style={{ fontSize: '0.78rem', color: '#992d1f' }}>{rescueError}</div>}
+
+            {!rescueLoading && rescueResult && (
+              <>
+                <div style={{ fontSize: '0.82rem', color: 'var(--ink-primary)', fontWeight: 500 }}>
+                  {rescueResult.summary}
                 </div>
                 {rescueResult.picks.length > 0 && (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.5rem' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.55rem' }}>
                     {rescueResult.picks.map((pick) => {
                       const item = bookById.get(pick.bookId);
                       if (!item) return null;
@@ -554,8 +524,8 @@ export function BookshelfView({
                         <div
                           key={pick.bookId}
                           style={{
-                            padding: '0.62rem 0.78rem',
-                            borderRadius: '9px',
+                            padding: '0.65rem 0.8rem',
+                            borderRadius: '10px',
                             background: 'var(--bg-card)',
                             border: '1px solid var(--border-hairline)',
                             display: 'flex',
@@ -567,10 +537,12 @@ export function BookshelfView({
                             <span className="pill pill-sage" style={{ fontSize: '0.66rem', padding: '0.08rem 0.42rem' }}>
                               {pick.fitTag}
                             </span>
-                            <span style={{ fontSize: '0.68rem', color: 'var(--ink-muted)' }}>{getFormatBadge(item)}</span>
+                            <span style={{ fontSize: '0.68rem', color: 'var(--ink-muted)' }}>
+                              {SOURCE_TYPE_META[inferSourceType(item)].shortLabel}
+                            </span>
                           </div>
-                          <strong style={{ fontFamily: 'var(--font-serif)', fontSize: '0.92rem' }}>{item.title}</strong>
-                          <span style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>{pick.reason}</span>
+                          <strong style={{ fontFamily: 'var(--font-serif)', fontSize: '0.94rem' }}>{item.title}</strong>
+                          <span style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', lineHeight: 1.42 }}>{pick.reason}</span>
                           <button
                             type="button"
                             className="btn btn-primary btn-sm"
@@ -584,34 +556,26 @@ export function BookshelfView({
                     })}
                   </div>
                 )}
-              </div>
+              </>
             )}
 
-            {duplicateWebGroups.length > 0 && (
-              <div
-                style={{
-                  padding: '0.55rem 0.78rem',
-                  borderRadius: '9px',
-                  background: 'var(--bg-amber-soft)',
-                  fontSize: '0.77rem',
-                  color: '#6f3e12',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.35rem',
-                }}
-              >
+            {(duplicateWebGroups.length > 0 || overlappingTopicNotes.length > 0) && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', paddingTop: '0.45rem', borderBlockStart: '1px solid rgba(23, 107, 83, 0.16)', fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
+                {overlappingTopicNotes.map((note, idx) => (
+                  <div key={idx}>• Topic overlap: {note}</div>
+                ))}
                 {duplicateWebGroups.map((group) => (
                   <div key={group[0].id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem' }}>
-                    <span>
-                      Duplicate saved link: <strong>{group[0].title}</strong> ({group.length} copies)
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', color: '#7a4412' }}>
+                      <AlertTriangle size={12} /> Duplicate link saved: <strong>{group[0].title}</strong> ({group.length} copies) — review before removing
                     </span>
                     <button
                       type="button"
                       className="btn btn-sm"
-                      style={{ fontSize: '0.7rem', padding: '0.16rem 0.5rem' }}
-                      onClick={() => onDeleteBook(group[group.length - 1].id)}
+                      style={{ fontSize: '0.7rem', padding: '0.16rem 0.48rem' }}
+                      onClick={() => setDetailBookId(group[group.length - 1].id)}
                     >
-                      <Trash2 size={11} /> Remove Extra Copy
+                      Inspect Copy
                     </button>
                   </div>
                 ))}
@@ -683,7 +647,7 @@ export function BookshelfView({
                 <input
                   type="text"
                   autoFocus
-                  placeholder="Collection or sub-collection name…"
+                  placeholder="Collection name…"
                   value={subColName}
                   onChange={(e) => setSubColName(e.target.value)}
                   onKeyDown={(e) => {
@@ -710,7 +674,7 @@ export function BookshelfView({
                     background: 'var(--bg-card)',
                     color: 'var(--ink-primary)',
                     fontSize: '0.78rem',
-                    maxInlineSize: '230px',
+                    maxInlineSize: '220px',
                   }}
                 >
                   <option value="">Top-level collection</option>
@@ -719,23 +683,6 @@ export function BookshelfView({
                       Inside: {opt.label}
                     </option>
                   ))}
-                </select>
-                <select
-                  aria-label="Default reading style for this collection"
-                  value={subColMode}
-                  onChange={(e) => setSubColMode(e.target.value as ReadingMode)}
-                  style={{
-                    padding: '0.36rem 0.5rem',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border-hairline)',
-                    background: 'var(--bg-card)',
-                    color: 'var(--ink-secondary)',
-                    fontSize: '0.76rem',
-                  }}
-                >
-                  <option value="remember">Remember Ideas</option>
-                  <option value="reflect">Light Reflection</option>
-                  <option value="leisure">Just Enjoy</option>
                 </select>
                 <button type="button" className="btn btn-primary btn-sm" onClick={handleCreateNestedCol}>
                   Create
@@ -749,12 +696,12 @@ export function BookshelfView({
         )}
       </div>
 
-      {/* Expanded Filter + Search + Layout Strip */}
+      {/* Default Library Controls: Simple Type Filters, Simple Status Filters, Search across title/author/source/topics/notes */}
       <div
         className="surface-card"
         style={{
-          padding: '0.65rem 0.85rem',
-          marginBlockEnd: '1.25rem',
+          padding: '0.7rem 0.9rem',
+          marginBlockEnd: '1.1rem',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -767,7 +714,7 @@ export function BookshelfView({
             [
               ['all', 'All'],
               ['books', 'Books'],
-              ['articles', 'Web Articles'],
+              ['articles', 'Articles'],
               ['papers', 'Papers & PDFs'],
             ] as const
           ).map(([id, label]) => (
@@ -790,18 +737,20 @@ export function BookshelfView({
             style={{
               padding: '0.34rem 0.6rem',
               borderRadius: '9px',
-              border: statusFilter !== 'all' ? '1px solid var(--brand-forest)' : '1px solid var(--border-hairline)',
-              background: statusFilter !== 'all' ? 'var(--bg-sage-soft)' : 'var(--bg-paper)',
-              color: statusFilter !== 'all' ? 'var(--brand-forest)' : 'var(--ink-secondary)',
+              border: statusFilter !== 'active' ? '1px solid var(--brand-forest)' : '1px solid var(--border-hairline)',
+              background: statusFilter !== 'active' ? 'var(--bg-sage-soft)' : 'var(--bg-paper)',
+              color: statusFilter !== 'active' ? 'var(--brand-forest)' : 'var(--ink-secondary)',
               fontSize: '0.78rem',
-              fontWeight: statusFilter !== 'all' ? 600 : 500,
+              fontWeight: statusFilter !== 'active' ? 600 : 500,
             }}
           >
-            <option value="all">Status: All</option>
-            <option value="reading">Status: Reading</option>
-            <option value="due">Status: Due for Recall</option>
-            <option value="finished">Status: Finished</option>
+            <option value="active">Status: All active</option>
+            <option value="to_read">To read</option>
+            <option value="reading">Reading</option>
+            <option value="finished">Finished</option>
+            <option value="archived">Archived{archivedCount > 0 ? ` (${archivedCount})` : ''}</option>
           </select>
+
           <label
             style={{
               display: 'inline-flex',
@@ -816,10 +765,10 @@ export function BookshelfView({
             <Search size={13} color="#727c76" />
             <input
               type="search"
-              placeholder="Search books, articles…"
+              placeholder="Search titles, authors, notes…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              style={{ border: 'none', background: 'transparent', outline: 'none', fontSize: '0.8rem', inlineSize: '165px' }}
+              style={{ border: 'none', background: 'transparent', outline: 'none', fontSize: '0.8rem', inlineSize: '185px' }}
             />
           </label>
 
@@ -832,7 +781,7 @@ export function BookshelfView({
               gap: '0.12rem',
             }}
             role="group"
-            aria-label="Bookshelf layout"
+            aria-label="Library layout"
           >
             <button type="button" className={`btn btn-sm ${layout === 'cards' ? '' : 'btn-ghost'}`} onClick={() => setLayout('cards')} aria-label="Grid view">
               <LayoutGrid size={13} />
@@ -844,7 +793,7 @@ export function BookshelfView({
         </div>
       </div>
 
-      {/* Tag Filter Bar (matches both book/article-level and page/section-level tags) */}
+      {/* Lightweight Tag Filter Bar */}
       {libraryTags.length > 0 && (
         <div
           style={{
@@ -852,13 +801,13 @@ export function BookshelfView({
             alignItems: 'center',
             gap: '0.35rem',
             flexWrap: 'wrap',
-            marginBlock: '-0.7rem 1rem',
+            marginBlock: '-0.55rem 1rem',
             paddingInline: '0.15rem',
             fontSize: '0.74rem',
           }}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
-            <Tag size={12} /> Tags:
+            <Tag size={12} /> Topics:
           </span>
           {selectedTag && (
             <button
@@ -867,10 +816,10 @@ export function BookshelfView({
               style={{ padding: '0.14rem 0.45rem', fontSize: '0.71rem', borderRadius: '999px' }}
               onClick={() => setSelectedTag(null)}
             >
-              All tags <X size={11} />
+              Clear <X size={11} />
             </button>
           )}
-          {libraryTags.slice(0, 12).map(({ tag, count }) => {
+          {libraryTags.slice(0, 10).map(({ tag, count }) => {
             const active = selectedTag === tag;
             return (
               <button
@@ -892,21 +841,25 @@ export function BookshelfView({
         </div>
       )}
 
+      {/* Library Grid / List */}
       {filtered.length === 0 ? (
         <div className="surface-card" style={{ padding: '2.2rem', textAlign: 'center', color: 'var(--ink-muted)' }}>
           <p style={{ margin: '0 0 0.9rem' }}>
-            {activeCollection
-              ? `No reads in “${activeCollection.name}” yet.`
-              : selectedCollectionId === '__unsorted__'
-                ? 'Everything is neatly organized into collections!'
-                : 'No books or articles match your current filter.'}
+            {statusFilter === 'archived'
+              ? 'No archived items.'
+              : activeCollection
+                ? `No items in “${activeCollection.name}” match these filters.`
+                : 'No items match your current filter.'}
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-primary" onClick={() => onOpenAddBook('physical')}>
-              <Plus size={15} /> Add Physical Book
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenAddBook('physical')}>
+              <Plus size={14} /> Add a Book
             </button>
-            <button type="button" className="btn" onClick={() => onOpenAddBook('url')}>
-              <Globe size={14} /> Save Web Article
+            <button type="button" className="btn btn-sm" onClick={() => onOpenAddBook('url')}>
+              <Globe size={13} /> Paste a Link
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => onOpenAddBook('pdf')}>
+              <FileText size={13} /> Upload a File
             </button>
           </div>
         </div>
@@ -914,10 +867,11 @@ export function BookshelfView({
         <div className="book-grid-cards">
           {filtered.map((book) => {
             const menuOpen = openMenuId === book.id;
-            const colPath = getCollectionPathLabel(collections, book.collectionId);
-            const fmtBadge = getFormatBadge(book);
-            const langBadge = getLanguageBadge(book);
-            const ideasKept = ideasCountByBook.get(book.id) || 0;
+            const st = inferSourceType(book);
+            const status = getReadingStatus(book);
+            const colIds = getBookCollectionIds(book).filter((cid) => validColIds.has(cid));
+            const primaryColPath = colIds[0] ? getCollectionPathLabel(collections, colIds[0]) : '';
+
             return (
               <article key={book.id} className="surface-card book-card" style={{ overflow: 'visible' }}>
                 <button
@@ -941,19 +895,15 @@ export function BookshelfView({
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem', inlineSize: '100%', flexWrap: 'wrap' }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem', fontSize: '0.66rem', textTransform: 'uppercase', letterSpacing: '0.07em', fontWeight: 700, opacity: 0.94 }}>
-                      {fmtBadge === 'Web Article' && <Globe size={11} />}
-                      {fmtBadge === 'Physical' && <BookMarked size={11} />}
-                      {(fmtBadge === 'PDF' || fmtBadge === 'Scanned') && <FileText size={11} />}
-                      {fmtBadge}
-                      <span style={{ opacity: 0.65 }}>·</span>
-                      {langBadge}
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem', fontSize: '0.67rem', textTransform: 'uppercase', letterSpacing: '0.07em', fontWeight: 700, opacity: 0.94 }}>
+                      {st === 'article_essay' && <Globe size={11} />}
+                      {st === 'physical_book' && <BookMarked size={11} />}
+                      {(st === 'research_paper' || st === 'textbook_pdf') && <FileText size={11} />}
+                      {SOURCE_TYPE_META[st].shortLabel}
                     </span>
-                    {isBookDueNow(book) && (
-                      <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.48rem', borderRadius: '999px', background: '#f6d27d', color: '#2b1e08', fontWeight: 700 }}>
-                        Check-in due
-                      </span>
-                    )}
+                    <span style={{ fontSize: '0.65rem', padding: '0.12rem 0.48rem', borderRadius: '999px', background: 'rgba(255,255,255,0.2)', color: '#fff', fontWeight: 600 }}>
+                      {getReadingStatusLabel(status)}
+                    </span>
                   </div>
                   {!book.coverImage && <div className="book-cover-quote">“{book.coverQuote}”</div>}
                 </button>
@@ -963,96 +913,49 @@ export function BookshelfView({
                     <h2 className="book-card-title">{book.title}</h2>
                     <div className="book-card-meta">{book.author}</div>
 
-                    {/* Standardized Card Metadata Strip */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', marginBlockStart: '0.4rem', fontSize: '0.71rem', color: 'var(--ink-secondary)' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.22rem' }}>
-                        <Clock size={11} color="var(--ink-muted)" /> {getProgressTimeLabel(book)}
-                      </span>
-                      <span style={{ color: 'var(--border-strong)' }}>·</span>
-                      <span style={{ fontWeight: 600, color: book.readingMode === 'leisure' ? 'var(--ink-muted)' : 'var(--brand-forest)' }}>
-                        {getModeLabel(book.readingMode)}
-                        {ideasKept > 0 ? ` · ${ideasKept} ${ideasKept === 1 ? 'idea' : 'ideas'} kept` : ''}
-                      </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', marginBlockStart: '0.38rem', fontSize: '0.73rem', color: 'var(--ink-secondary)' }}>
+                      <Clock size={11} color="var(--ink-muted)" />
+                      <span>{getProgressSummary(book)}</span>
                     </div>
 
-                    <button
-                      type="button"
-                      className="book-col-tag"
-                      onClick={() =>
-                        onSelectCollection(
-                          book.collectionId && validColIds.has(book.collectionId)
-                            ? book.collectionId
-                            : '__unsorted__',
-                        )
-                      }
-                      title="View collection"
-                    >
-                      <Folder size={10} />
-                      <span>{colPath || 'Unsorted'}</span>
-                    </button>
-
-                    {/* Book & Page Tags Preview */}
-                    {(() => {
-                      const tagsForCard = getAllTagsForBook(
-                        book,
-                        recalls.filter((r) => r.bookId === book.id),
-                      );
-                      if (tagsForCard.length === 0) return null;
-                      return (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexWrap: 'wrap', marginBlockStart: '0.35rem' }}>
-                          {tagsForCard.slice(0, 3).map((t) => (
-                            <button
-                              key={t}
-                              type="button"
-                              onClick={() => setSelectedTag(selectedTag === t ? null : t)}
-                              style={{
-                                padding: '0.06rem 0.4rem',
-                                borderRadius: '999px',
-                                border: '1px solid var(--border-hairline)',
-                                background: selectedTag === t ? 'var(--bg-sage-soft)' : 'var(--bg-paper)',
-                                color: selectedTag === t ? 'var(--brand-forest)' : 'var(--ink-secondary)',
-                                fontSize: '0.66rem',
-                                fontWeight: 500,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              #{t}
-                            </button>
-                          ))}
-                          {tagsForCard.length > 3 && (
-                            <span style={{ fontSize: '0.65rem', color: 'var(--ink-muted)' }}>
-                              +{tagsForCard.length - 3}
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })()}
+                    {primaryColPath && (
+                      <button
+                        type="button"
+                        className="book-col-tag"
+                        onClick={() => onSelectCollection(colIds[0])}
+                        title="View collection"
+                      >
+                        <Folder size={10} />
+                        <span>
+                          {primaryColPath}
+                          {colIds.length > 1 ? ` +${colIds.length - 1}` : ''}
+                        </span>
+                      </button>
+                    )}
                   </div>
 
                   <div className="goal-bar-track">
-                    <div className="goal-bar-fill" style={{ width: `${book.finished ? 100 : book.progressPct}%` }} />
+                    <div className="goal-bar-fill" style={{ width: `${status === 'finished' ? 100 : book.progressPct}%` }} />
                   </div>
 
                   <div className="book-card-actions" style={{ position: 'relative' }}>
-                    {book.finished ? (
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        style={{ flex: 1 }}
-                        onClick={() => onReviewTakeaways(book)}
-                      >
-                        <Brain size={13} /> Review Takeaways
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        style={{ flex: 1 }}
-                        onClick={() => onOpenBook(book.id)}
-                      >
-                        <BookOpen size={13} /> {book.progressPct > 0 ? 'Continue' : 'Read'}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      style={{ flex: 1 }}
+                      onClick={() => onOpenBook(book.id)}
+                    >
+                      <BookOpen size={13} /> {status === 'reading' ? 'Continue' : status === 'finished' ? 'Revisit' : 'Read'}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      aria-label={`Details and notes for ${book.title}`}
+                      onClick={() => setDetailBookId(book.id)}
+                    >
+                      <Info size={13} /> Details
+                    </button>
 
                     <button
                       type="button"
@@ -1067,38 +970,33 @@ export function BookshelfView({
                     </button>
 
                     {menuOpen && (
-                      <div className="reader-popover reader-popover-right" role="menu" style={{ minInlineSize: '215px' }}>
-                        <label style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem', padding: '0.15rem 0.25rem' }}>
-                          <span style={{ fontSize: '0.66rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)' }}>
-                            Collection
-                          </span>
-                          <select
-                            aria-label={`Move ${book.title} to collection`}
-                            value={book.collectionId && validColIds.has(book.collectionId) ? book.collectionId : ''}
-                            onChange={(e) => {
-                              onMoveBookToCollection(book.id, e.target.value || null);
-                              setOpenMenuId(null);
-                            }}
-                            style={{
-                              padding: '0.32rem 0.45rem',
-                              borderRadius: '7px',
-                              border: '1px solid var(--border-strong)',
-                              background: 'var(--bg-paper)',
-                              color: 'var(--ink-primary)',
-                              fontSize: '0.76rem',
-                            }}
-                          >
-                            <option value="">Unsorted</option>
-                            {collectionOptions.map((opt) => (
-                              <option key={opt.id} value={opt.id}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
+                      <div className="reader-popover reader-popover-right" role="menu" style={{ minInlineSize: '230px' }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', padding: '0.15rem 0.25rem' }}>
                           <span style={{ fontSize: '0.66rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)' }}>
-                            Book Tags
+                            Collections (multi-select)
+                          </span>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.18rem', maxBlockSize: '125px', overflowY: 'auto' }}>
+                            {collectionOptions.map((opt) => {
+                              const active = colIds.includes(opt.id);
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  className={`btn btn-sm ${active ? 'btn-primary' : 'btn-ghost'}`}
+                                  style={{ justifyContent: 'flex-start', fontSize: '0.73rem', padding: '0.2rem 0.45rem' }}
+                                  onClick={() => onToggleBookCollection(book.id, opt.id)}
+                                >
+                                  {active ? '✓ ' : '+ '}
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', padding: '0.15rem 0.25rem' }}>
+                          <span style={{ fontSize: '0.66rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)' }}>
+                            Tags
                           </span>
                           {(book.tags || []).length > 0 && (
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.22rem' }}>
@@ -1109,7 +1007,7 @@ export function BookshelfView({
                                     type="button"
                                     aria-label={`Remove tag ${t}`}
                                     onClick={() => onUpdateBookTags(book.id, removeTagFromList(book.tags, t))}
-                                    style={{ background: 'transparent', border: 'none', padding: 0, color: 'inherit', cursor: 'pointer', display: 'inline-flex' }}
+                                    style={{ background: 'transparent', border: 'none', padding: 0, color: 'inherit', display: 'inline-flex' }}
                                   >
                                     <X size={9} />
                                   </button>
@@ -1130,15 +1028,7 @@ export function BookshelfView({
                                   setMenuTagDraft('');
                                 }
                               }}
-                              style={{
-                                flex: 1,
-                                minInlineSize: 0,
-                                padding: '0.25rem 0.42rem',
-                                borderRadius: '6px',
-                                border: '1px solid var(--border-hairline)',
-                                background: 'var(--bg-paper)',
-                                fontSize: '0.73rem',
-                              }}
+                              style={{ flex: 1, minInlineSize: 0, padding: '0.24rem 0.42rem', borderRadius: '6px', border: '1px solid var(--border-hairline)', background: 'var(--bg-paper)', fontSize: '0.73rem' }}
                             />
                             <button
                               type="button"
@@ -1154,20 +1044,20 @@ export function BookshelfView({
                             </button>
                           </div>
                         </div>
+
                         <div style={{ borderBlockStart: '1px solid var(--border-hairline)', marginBlock: '0.15rem' }} />
-                        {book.finished && (
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            style={{ justifyContent: 'flex-start' }}
-                            onClick={() => {
-                              setOpenMenuId(null);
-                              onOpenBook(book.id);
-                            }}
-                          >
-                            <BookOpen size={13} /> Open in Reader
-                          </button>
-                        )}
+
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{ justifyContent: 'flex-start' }}
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            onOpenAssistantForBook(book.id);
+                          }}
+                        >
+                          <MessageSquareText size={13} /> Discuss in Assistant
+                        </button>
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
@@ -1189,8 +1079,7 @@ export function BookshelfView({
                               onStartRecall(book);
                             }}
                           >
-                            {book.readingMode === 'reflect' ? <Sparkles size={13} /> : <Mic size={13} />}
-                            {book.readingMode === 'reflect' ? 'Reflect' : 'Quick Recall'}
+                            <Mic size={13} /> Quick Recall
                           </button>
                         )}
                         <button
@@ -1210,12 +1099,26 @@ export function BookshelfView({
                           style={{ justifyContent: 'flex-start' }}
                           onClick={() => {
                             setOpenMenuId(null);
+                            onUpdateBookMeta(book.id, { archived: !book.archived });
+                          }}
+                        >
+                          {book.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+                          {book.archived ? 'Unarchive' : 'Archive'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{ justifyContent: 'flex-start' }}
+                          onClick={() => {
+                            setOpenMenuId(null);
                             onOpenAddBook('pdf', book.id);
                           }}
                         >
                           <Plus size={13} /> {book.format === 'physical_book' ? 'Scan Page Into Book' : 'Add Chapter'}
                         </button>
+
                         <div style={{ borderBlockStart: '1px solid var(--border-hairline)', marginBlock: '0.15rem' }} />
+
                         {confirmDeleteId === book.id ? (
                           <button
                             type="button"
@@ -1250,84 +1153,56 @@ export function BookshelfView({
       ) : (
         <div className="surface-card queue-list">
           {filtered.map((book) => {
-            const fmtBadge = getFormatBadge(book);
-            const langBadge = getLanguageBadge(book);
-            const ideasKept = ideasCountByBook.get(book.id) || 0;
+            const st = inferSourceType(book);
+            const status = getReadingStatus(book);
             return (
               <div key={book.id} className="queue-row">
                 <div style={{ minInlineSize: 0, flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                    {fmtBadge === 'Web Article' && <Globe size={13} color="var(--brand-amber)" />}
-                    {fmtBadge === 'Physical' && <BookMarked size={13} color="var(--brand-forest)" />}
                     <strong style={{ fontFamily: 'var(--font-serif)', fontSize: '1.02rem' }}>{book.title}</strong>
                     <span className="pill" style={{ fontSize: '0.67rem', padding: '0.06rem 0.42rem' }}>
-                      {fmtBadge} · {langBadge}
+                      {SOURCE_TYPE_META[st].shortLabel}
+                    </span>
+                    <span className="pill pill-sage" style={{ fontSize: '0.67rem', padding: '0.06rem 0.42rem' }}>
+                      {getReadingStatusLabel(status)}
                     </span>
                   </div>
                   <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', marginBlockStart: '0.15rem' }}>
-                    {book.author} · {getProgressTimeLabel(book)} · {getModeLabel(book.readingMode)}
-                    {ideasKept > 0 ? ` · ${ideasKept} ${ideasKept === 1 ? 'idea' : 'ideas'} kept` : ''}
+                    {book.author} · {getProgressSummary(book)}
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: '0.45rem', flexShrink: 0, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <select
-                    aria-label={`Collection for ${book.title}`}
-                    value={book.collectionId && validColIds.has(book.collectionId) ? book.collectionId : ''}
-                    onChange={(e) => onMoveBookToCollection(book.id, e.target.value || null)}
-                    style={{
-                      padding: '0.28rem 0.5rem',
-                      borderRadius: '8px',
-                      border: '1px solid var(--border-hairline)',
-                      background: 'var(--bg-paper)',
-                      color: 'var(--ink-secondary)',
-                      fontSize: '0.74rem',
-                      maxInlineSize: '175px',
-                    }}
-                  >
-                    <option value="">Unsorted</option>
-                    {collectionOptions.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  {book.finished ? (
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => onReviewTakeaways(book)}>
-                      <Brain size={12} /> Review Takeaways
-                    </button>
-                  ) : (
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenBook(book.id)}>
-                      {book.progressPct > 0 ? 'Continue' : 'Read'}
-                    </button>
-                  )}
-                  {confirmDeleteId === book.id ? (
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      style={{ background: '#b93829', color: '#fff', borderColor: '#b93829' }}
-                      onClick={() => {
-                        onDeleteBook(book.id);
-                        setConfirmDeleteId(null);
-                      }}
-                    >
-                      Remove
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      aria-label={`Remove ${book.title}`}
-                      onClick={() => setConfirmDeleteId(book.id)}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  )}
+                <div style={{ display: 'flex', gap: '0.4rem', flexShrink: 0, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-sm" onClick={() => setDetailBookId(book.id)}>
+                    Details
+                  </button>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenBook(book.id)}>
+                    {status === 'reading' ? 'Continue' : 'Open'}
+                  </button>
                 </div>
               </div>
             );
           })}
         </div>
       )}
+
+      {/* Item Detail Drawer (notes, highlights, AI conversations & source-aware metadata) */}
+      <ItemDetailDrawer
+        book={detailBook}
+        collections={collections}
+        bookRecalls={detailBook ? recalls.filter((r) => r.bookId === detailBook.id) : []}
+        relatedThreads={
+          detailBook
+            ? assistantThreads.filter((t) => t.sourceBookIds.includes(detailBook.id))
+            : []
+        }
+        onClose={() => setDetailBookId(null)}
+        onOpenReader={(id) => onOpenBook(id, false)}
+        onOpenAssistant={(id) => onOpenAssistantForBook(id)}
+        onUpdateBookMeta={onUpdateBookMeta}
+        onToggleBookCollection={onToggleBookCollection}
+        onUpdateBookTags={onUpdateBookTags}
+        onDeleteBook={onDeleteBook}
+      />
     </div>
   );
 }
