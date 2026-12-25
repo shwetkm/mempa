@@ -57,7 +57,7 @@ import {
   todayKey,
 } from './lib/gamification';
 import { isBookDueNow, RECALL_PASS_THRESHOLD } from './lib/srs';
-import { TopNavHeader } from './components/TopNavHeader';
+import { EditorialLeftNav } from './components/EditorialLeftNav';
 import { TodayView } from './components/TodayView';
 import { BookshelfView } from './components/BookshelfView';
 import { ReaderView } from './components/ReaderView';
@@ -1905,19 +1905,24 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell-editorial">
+    <div className={`app-shell-rail ${activeTab === 'reader' ? 'reader-focus' : ''}`}>
       {activeTab !== 'reader' && (
-        <TopNavHeader
+        <EditorialLeftNav
           activeTab={activeTab}
+          selectedCollectionId={selectedCollectionId}
+          collections={collections}
           books={state.books}
           activeBook={activeBook}
           languagePreferences={state.languagePreferences}
           dueCount={dueCount}
           appTheme={appTheme}
           onSelectTab={(tab) => {
-            if (tab === 'library') setSelectedCollectionId('all');
             setActiveTab(tab);
           }}
+          onSelectCollection={setSelectedCollectionId}
+          onCreateCollection={handleCreateCollection}
+          onDeleteCollection={handleDeleteCollection}
+          onOpenPersonalize={() => setOnboardingModal({ open: true, mode: 'personalize' })}
           onOpenAddBook={(mode) => setAddBookState({ open: true, mode, targetBookId: 'new' })}
           onToggleAppTheme={handleToggleAppTheme}
           onOpenSettings={() => setSettingsOpen(true)}
