@@ -1,0 +1,435 @@
+export type NavTab = 'today' | 'bookshelf' | 'reader' | 'memory';
+export type BookshelfLayout = 'cards' | 'moodboard' | 'list';
+export type ReaderTheme = 'paper' | 'sepia' | 'night';
+export type AppTheme = 'daylight' | 'candlelight';
+export type FontSizeKey = 'S' | 'M' | 'L' | 'XL';
+export type ReadingMode = 'remember' | 'reflect' | 'leisure';
+export type HighlightColor = 'amber' | 'sage' | 'rose' | 'sky';
+export type UserMemoryCategory = 'goal' | 'taste' | 'style' | 'fact' | 'tension';
+
+export type UserMemory = {
+  id: string;
+  category: UserMemoryCategory;
+  content: string;
+  evidence: string;
+  sourceBookId?: string;
+  tags?: string[];
+  pinned?: boolean;
+  autoLearned?: boolean;
+  confidence?: number;
+  createdAt: string;
+  updatedAt: string;
+};
+export type ReaderType = 'deep-learner' | 'essay-collector' | 'researcher' | 'leisure' | 'bilingual';
+export type SupportedLanguageCode = 'en-IN' | 'hi-IN' | 'kn-IN' | 'ta-IN' | 'te-IN' | 'bn-IN' | 'mr-IN';
+export type ExplanationStyle = 'code-mixed' | 'modern-colloquial' | 'formal';
+
+export type BookFormat =
+  | 'physical_book'
+  | 'digital_book'
+  | 'pdf'
+  | 'epub'
+  | 'kindle'
+  | 'scanned_page'
+  | 'web_article';
+
+export type BookMetadata = {
+  isbn?: string;
+  publisher?: string;
+  edition?: string;
+  shelfLocation?: string;
+};
+
+export type LanguagePreferences = {
+  preferredExplanationLanguage: SupportedLanguageCode;
+  preferredExplanationStyle: ExplanationStyle;
+  preferredAudioLanguage: SupportedLanguageCode;
+  preferredTtsSpeaker: string;
+};
+
+export type ReviewSurface =
+  | 'chapter_recall'
+  | 'daily_ritual'
+  | 'blitz_60s'
+  | 'scheduled_checkin';
+
+export type ReviewEvent = {
+  id: string;
+  bookId: string;
+  takeawayId?: string | null;
+  reviewSurface: ReviewSurface;
+  chapterOrSection?: string;
+  pageNumber?: number;
+  tags?: string[];
+  promptQuestion?: string;
+  userResponse: string;
+  detectedLanguage?: string;
+  inputModality: 'voice' | 'text';
+  coreIdeaProb?: number;
+  masteryScore?: number;
+  memoryGap?: string;
+  understood?: string;
+  missedNuance?: string;
+  retentionPct: number;
+  passed: boolean;
+  intervalBeforeDays?: number;
+  intervalAfterDays?: number;
+  modelLatencyMs?: number;
+  reviewedAt: string;
+};
+
+export type ReviewSchedule = {
+  id: string;
+  bookId: string;
+  takeawayId?: string | null;
+  lastReviewEventId?: string | null;
+  status: 'active' | 'paused' | 'mastered';
+  intervalDays: number;
+  stability: number;
+  reviewCount: number;
+  lapseCount: number;
+  lastRetentionPct: number | null;
+  lastReviewedAt?: string;
+  dueAt: string;
+  updatedAt: string;
+};
+
+export type ReaderProfile = {
+  readerTypes: ReaderType[];
+  /** Legacy single-select field preserved for backwards compatibility */
+  readerType?: ReaderType;
+  topics: string[];
+  customTopics?: string;
+  formats: string[];
+  importSources?: string[];
+  readingLanguages?: SupportedLanguageCode[];
+  preferredExplainAudioLanguage?: SupportedLanguageCode;
+  onboardingCompleted: boolean;
+  updatedAt: string;
+};
+
+export type GraphNodeKind = 'book' | 'idea' | 'theme';
+
+export type Collection = {
+  id: string;
+  name: string;
+  parentId?: string | null;
+  tone: Book['coverTone'];
+  defaultReadingMode?: ReadingMode;
+};
+export type OntologyRelation =
+  | 'reinforces'
+  | 'contradicts'
+  | 'extends'
+  | 'applies_to'
+  | 'example_of';
+
+export type KnowledgeNode = {
+  id: string;
+  kind: GraphNodeKind;
+  label: string;
+  summary: string;
+  bookId?: string;
+  tone?: Book['coverTone'];
+  x?: number; // normalized 0..720 canvas coords when user drags
+  y?: number; // normalized 0..300 canvas coords when user drags
+  custom?: boolean;
+  createdAt: string;
+};
+
+export type KnowledgeEdge = {
+  id: string;
+  sourceId: string;
+  targetId: string;
+  relation: OntologyRelation;
+  strength: number; // 0..1 calibrated strength
+  confidence?: number; // 0..1 from decision model
+  note: string;
+  custom?: boolean;
+  createdAt: string;
+};
+
+export type KnowledgeGraphState = {
+  customNodes: KnowledgeNode[];
+  edges: KnowledgeEdge[];
+  nodePositions: Record<string, { x: number; y: number }>;
+};
+
+export type IntelligentQuestion = {
+  id: string;
+  angle: 'why' | 'apply' | 'challenge';
+  angleLabel: string;
+  question: string;
+};
+
+export type ReaderBlock = {
+  id: string;
+  type: 'heading' | 'paragraph' | 'quote' | 'list-item' | 'code' | 'image' | 'chart' | 'math' | 'table';
+  level?: number;
+  text: string;
+  latex?: string;
+  imageUrl?: string;
+  alt?: string;
+  caption?: string;
+  aspectRatio?: number;
+  embedUrl?: string;
+  tableHeaders?: string[];
+  tableRows?: string[][];
+};
+
+export type BookChapter = {
+  id: string;
+  title: string;
+  minutes: number;
+  completed: boolean;
+  mastered?: boolean;
+  tags?: string[];
+  blocks: ReaderBlock[];
+  heroImage?: string;
+  scannedImageUrl?: string;
+};
+
+export type PdfHighlightRect = {
+  left: number; // 0..1 normalized relative to page width
+  top: number; // 0..1 normalized relative to page height
+  width: number; // 0..1
+  height: number; // 0..1
+};
+
+export type PdfHighlight = {
+  id: string;
+  pageNumber: number;
+  text: string;
+  rects: PdfHighlightRect[];
+  color?: 'amber' | 'sage';
+  createdAt: string;
+};
+
+export type InlineNote = {
+  id: string;
+  blockId: string;
+  author: string;
+  text: string;
+  createdAt: string;
+  source?: 'reader' | 'handwritten-margin' | 'physical_photo';
+  chapterOrSection?: string;
+  pageNumber?: number;
+  tags?: string[];
+  userApplicationExample?: string;
+  deleted?: boolean;
+};
+
+export type PrismRecallAnswers = {
+  core_idea_grasped?: {
+    type: 'noul';
+    noul: number;
+  };
+  mastery_level?: {
+    type: 'score';
+    score: number;
+    confidence: number;
+    probabilities: Record<string, number>;
+  };
+  memory_gap?: {
+    type: 'choice';
+    choice: string;
+    confidence: number;
+    probabilities: Record<string, number>;
+  };
+};
+
+export type RecallSession = {
+  id: string;
+  bookId: string;
+  bookTitle: string;
+  chapterTitle: string;
+  chapterOrSection?: string;
+  pageNumber?: number;
+  tags?: string[];
+  promptQuestion?: string;
+  userApplicationExample?: string;
+  transcript: string;
+  detectedLanguage?: string;
+  inputModality?: 'voice' | 'text';
+  prismLatencyMs: number;
+  prismAnswers: PrismRecallAnswers;
+  retentionPct: number;
+  nextReviewDays: number;
+  nextReviewLabel: string;
+  understood?: string;
+  missedNuance?: string;
+  companionReply: string;
+  followUpQuestion: string;
+  memoryCrystal: string;
+  xpEarned?: number;
+  createdAt: string;
+  mode: 'live' | 'preview';
+};
+
+export type Book = {
+  id: string;
+  title: string;
+  author: string;
+  chapterTitle: string;
+  category: string;
+  language: SupportedLanguageCode;
+  languageLabel: string;
+  /** Explicit per-book language preferences (override global defaults when set) */
+  sourceLanguage?: SupportedLanguageCode;
+  preferredExplanationLanguage?: SupportedLanguageCode;
+  preferredAudioLanguage?: SupportedLanguageCode;
+  coverTone: 'forest' | 'amber' | 'terracotta' | 'indigo' | 'plum';
+  coverImage?: string;
+  coverQuote: string;
+  sourceKind: 'book' | 'scanned-page' | 'bilingual-classic' | 'web-article';
+  /** Granular format including physical books */
+  format?: BookFormat;
+  totalPages?: number;
+  currentPage?: number;
+  bookMetadata?: BookMetadata;
+  sourceUrl?: string;
+  collectionId?: string | null;
+  /** Book/article-level tags (e.g. ["mental-models", "decision-making"]) */
+  tags?: string[];
+  /** Page/section-level tags keyed by "page:<N>" or "section:<chapterId>" */
+  pageTags?: Record<string, string[]>;
+  progressPct: number;
+  minutesLeft: number;
+  /** null means the book has never been recall-tested yet */
+  retentionPct: number | null;
+  nextReviewDays: number;
+  dueForRecall: boolean;
+  lastReviewedAt?: string;
+  dueAt?: string;
+  lastOpenedAt?: string;
+  lastPdfPage?: number;
+  finished?: boolean;
+  finishedRewarded?: boolean;
+  rewardedHighlights?: string[];
+  /** Per-book user preference: remember (spaced recall), reflect (light journal), leisure (pure reading) */
+  readingMode?: ReadingMode;
+  recallQuestions?: string[];
+  intelligentQuestions?: IntelligentQuestion[];
+  curiosityHook: string;
+  reminderTime: string;
+  keyterms: string[];
+  pronunciationDictId?: string | null;
+  pronunciationMap?: Record<string, Record<string, string>>;
+  activeChapterId?: string;
+  chapters: BookChapter[];
+  blocks: ReaderBlock[];
+  highlights: string[];
+  highlightColors?: Record<string, HighlightColor>;
+  pdfStorageKey?: string;
+  pdfPageCount?: number;
+  pdfHighlights?: PdfHighlight[];
+  notes: InlineNote[];
+  scannedImageUrl?: string;
+};
+
+export type CrossBookSpark = {
+  id: string;
+  type: 'tension' | 'echo';
+  books: string[];
+  headline: string;
+  insight: string;
+  appliedPrompt: string;
+};
+
+export type SarvamTelemetryEvent = {
+  id: string;
+  timestamp: string;
+  apiName: string;
+  model: string;
+  endpoint: string;
+  latencyMs: number;
+  mode: 'live' | 'preview';
+  outputTokens?: number;
+  summary: string;
+  payloadPreview?: unknown;
+};
+
+export type SarvamStatus = {
+  configured: boolean;
+  mode: 'live' | 'preview';
+  keySource: 'session-header' | 'server-env' | 'none';
+  region: string;
+  models: Record<string, string>;
+};
+
+export type ReadingGoal = {
+  targetBooks: number;
+  booksFinished: number;
+  streakDays: number;
+  streakFreezes: number;
+  minutesToday: number;
+  dailyGoalMinutes: number;
+  ritualTime?: string; // e.g. '21:00'
+  ritualLabel?: string; // e.g. 'Before bed'
+  defaultReadingMode?: ReadingMode;
+  lastActiveDate: string;
+  /** Local YYYY-MM-DD when the user last met the daily streak requirement (>=5 min or 1 recall) */
+  lastQualifiedDate?: string;
+};
+
+export type DailyLogEntry = {
+  minutes: number;
+  recalls: number;
+  captures?: number;
+  ritualDone?: boolean;
+  freezeUsed?: boolean;
+};
+
+export type DailyQuestState = {
+  date: string;
+  minutesLogged: number;
+  recallsPassed: number;
+  capturesLogged: number;
+  audioSessionsToday?: number;
+  readingXpToday?: number;
+  captureXpCountToday?: number;
+  chestClaimed: boolean;
+};
+
+export type GamificationState = {
+  xp: number;
+  bestBlitzCombo: number;
+  totalRecalls: number;
+  totalTranslations: number;
+  totalScans: number;
+  totalAudioSessions: number;
+  unlockedBadges: string[];
+  dailyQuests: DailyQuestState;
+};
+
+export type XpToast = {
+  id: string;
+  xp: number;
+  label: string;
+  badgeTitle?: string;
+};
+
+export type ReaderPreferences = {
+  theme: ReaderTheme;
+  fontSize: FontSizeKey;
+  appTheme?: AppTheme;
+};
+
+export type MempaReadState = {
+  goal: ReadingGoal;
+  gamification: GamificationState;
+  preferences?: ReaderPreferences;
+  languagePreferences?: LanguagePreferences;
+  dailyLog?: Record<string, DailyLogEntry>;
+  knowledgeGraph?: KnowledgeGraphState;
+  collections?: Collection[];
+  readerProfile?: ReaderProfile;
+  userMemories?: UserMemory[];
+  autoLearnMemory?: boolean;
+  reviewEvents?: ReviewEvent[];
+  reviewSchedules?: ReviewSchedule[];
+  isSampleShelf?: boolean;
+  books: Book[];
+  recalls: RecallSession[];
+  sparks: CrossBookSpark[];
+};

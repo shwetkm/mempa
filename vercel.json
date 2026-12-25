@@ -1,0 +1,10 @@
+{
+  "regions": ["bom1"],
+  "framework": "vite",
+  "rewrites": [
+    {
+      "source": "/((?!api/|assets/|demo/|favicon\\.svg).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

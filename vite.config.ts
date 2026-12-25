@@ -1,0 +1,108 @@
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+import react from '@vitejs/plugin-react';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+function sarvamLocalApiPlugin(mode: string): Plugin {
+  return {
+    name: 'sarvam-local-api',
+    configureServer(server) {
+      const env = loadEnv(mode, process.cwd(), '');
+      for (const [k, v] of Object.entries(env)) {
+        if (!process.env[k] && v) process.env[k] = v;
+      }
+
+      server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next) => {
+        const urlObj = new URL(req.url || '/', 'http://localhost');
+        if (!urlObj.pathname.startsWith('/api/')) {
+          return next();
+        }
+
+        const relRoute = urlObj.pathname.replace(/^\/api\//, '').replace(/\/+$/, '');
+        if (!/^[a-z0-9/-]+$/i.test(relRoute) || relRoute.includes('..') || relRoute.startsWith('_')) {
+          res.statusCode = 404;
+          res.end(JSON.stringify({ error: 'Unknown API route.' }));
+          return;
+        }
+
+        try {
+          const filePath = path.resolve(process.cwd(), 'api', `${relRoute}.js`);
+          const mod = await import(`${pathToFileURL(filePath).href}?t=${Date.now()}`);
+          const handler = mod.default;
+          if (typeof handler !== 'function') {
+            res.statusCode = 404;
+            res.end(JSON.stringify({ error: 'Handler not found.' }));
+            return;
+          }
+
+          // Collect body buffer & JSON if applicable
+          const chunks: Buffer[] = [];
+          await new Promise<void>((resolve, reject) => {
+            req.on('data', (c: Buffer) => chunks.push(c));
+            req.on('end', () => resolve());
+            req.on('error', reject);
+          });
+          const rawBody = Buffer.concat(chunks);
+          const contentType = String(req.headers['content-type'] || '');
+          let parsedBody: unknown = undefined;
+          if (rawBody.length > 0 && contentType.includes('application/json')) {
+            try {
+              parsedBody = JSON.parse(rawBody.toString('utf8'));
+            } catch {
+              parsedBody = {};
+            }
+          } else if (rawBody.length > 0) {
+            parsedBody = rawBody;
+          }
+
+          const vercelReq = Object.assign(req, {
+            query: Object.fromEntries(urlObj.searchParams.entries()),
+            body: parsedBody,
+            rawBody,
+          });
+
+          const vercelRes = Object.assign(res, {
+            status(code: number) {
+              res.statusCode = code;
+              return vercelRes;
+            },
+            json(payload: unknown) {
+              if (!res.headersSent) {
+                res.setHeader('Content-Type', 'application/json; charset=utf-8');
+              }
+              res.end(JSON.stringify(payload));
+              return vercelRes;
+            },
+            send(payload: string | Buffer) {
+              res.end(payload);
+              return vercelRes;
+            },
+          });
+
+          await handler(vercelReq, vercelRes);
+        } catch (err) {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(
+            JSON.stringify({
+              error: err instanceof Error ? err.message : 'Local API execution error',
+            }),
+          );
+        }
+      });
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => ({
+  base: process.env.VITE_BASE_PATH || '/',
+  plugins: [react(), sarvamLocalApiPlugin(mode)],
+  server: {
+    port: 5175,
+    strictPort: false,
+  },
+  build: {
+    target: 'esnext',
+  },
+}));
