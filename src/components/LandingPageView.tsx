@@ -4,12 +4,14 @@ import {
   ArrowRight,
   Play,
   Square,
+  Volume2,
 } from 'lucide-react';
 import {
   loadGoogleIdentityScript,
   verifyGoogleCredential,
   type AuthUser,
 } from '../lib/googleAuth';
+import { synthesizeBulbulSpeech } from '../lib/sarvamApi';
 import {
   MempaBookmarkLogo,
   MempaPresenceRibbon,
@@ -106,33 +108,40 @@ const SITE_LANG_CHIPS: Array<{ key: SiteLangKey; label: string }> = [
   { key: 'ml', label: 'മലയാളം' },
 ];
 
-const SITE_LANG_QUOTES: Record<SiteLangKey, { badge: string; text: string }> = {
+const SITE_LANG_QUOTES: Record<SiteLangKey, { badge: string; bcp47: string; text: string }> = {
   en: {
     badge: 'ENGLISH',
+    bcp47: 'en-IN',
     text: '“You left a quick note on Urban Commons last night—shall we connect it to Chapter 4 before you start reading?”',
   },
   hi: {
     badge: 'ENGLISH · हिन्दी',
+    bcp47: 'hi-IN',
     text: '“Kal raat aapne Urban Commons par ek note chhoda tha — shall we connect it to Chapter 4 before you start reading?”',
   },
   kn: {
     badge: 'ಕನ್ನಡ · ENGLISH',
+    bcp47: 'kn-IN',
     text: '“ನಿನ್ನೆ ರಾತ್ರಿ Urban Commons ಬಗ್ಗೆ ಒಂದು note ಬರೆದಿದ್ರಿ — Chapter 4 ಓದುವ ಮೊದಲು ಅದನ್ನು ನೋಡೋಣವಾ?”',
   },
   ta: {
     badge: 'தமிழ் · ENGLISH',
+    bcp47: 'ta-IN',
     text: '“நேற்று இரவு Urban Commons பற்றி ஒரு குறிப்பு எடுத்தீங்க — Chapter 4 தொடங்கும் முன் அதைப் பார்க்கலாமா?”',
   },
   te: {
     badge: 'తెలుగు · ENGLISH',
+    bcp47: 'te-IN',
     text: '“నిన్న రాత్రి Urban Commons గురించి ఒక note రాశారు — Chapter 4 మొదలుపెట్టే ముందు దాన్ని చూద్దామా?”',
   },
   bn: {
     badge: 'বাংলা · ENGLISH',
+    bcp47: 'bn-IN',
     text: '“গত রাতে Urban Commons নিয়ে একটা নোট রেখেছিলেন — Chapter 4 শুরু করার আগে সেটা একবার দেখবেন?”',
   },
   ml: {
     badge: 'മലയാളം · ENGLISH',
+    bcp47: 'ml-IN',
     text: '“ഇന്നലെ രാത്രി Urban Commons-നെ കുറിച്ച് ഒരു note എഴുതിയിരുന്നു — Chapter 4 തുടങ്ങുന്നതിന് മുൻപ് അത് നോക്കാമോ?”',
   },
 };
@@ -186,7 +195,11 @@ export function LandingPageView({
   );
   const [heroMins, setHeroMins] = useState(18);
   const [simRunning, setSimRunning] = useState(false);
+  const [langAudioPlaying, setLangAudioPlaying] = useState(false);
   const simTimersRef = useRef<number[]>([]);
+  const activeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsCacheRef = useRef<Map<string, { audioBase64: string; mimeType: string }>>(new Map());
+  const simRunIdRef = useRef(0);
 
   // 2. Story 01 — Interactive Backlog Reset Deck
   const [triageIdx, setTriageIdx] = useState(0);
@@ -280,10 +293,105 @@ export function LandingPageView({
     };
   }, [configured, googleClientId, onSignedIn]);
 
-  // Clean up simulation timers on unmount
+  const stopAllDemoAudio = () => {
+    simRunIdRef.current += 1;
+    if (activeAudioRef.current) {
+      activeAudioRef.current.pause();
+      activeAudioRef.current.currentTime = 0;
+      activeAudioRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setLangAudioPlaying(false);
+  };
+
+  const playDemoSpeech = async (
+    text: string,
+    languageCode: string,
+    runId: number,
+    onDone?: () => void,
+  ) => {
+    const cleanText = text.replace(/[“”]/g, '').trim();
+    const cacheKey = `${languageCode}:${cleanText}`;
+
+    const playBase64 = (audioBase64: string, mimeType: string) => {
+      if (simRunIdRef.current !== runId) return;
+      const audio = new Audio(`data:${mimeType};base64,${audioBase64}`);
+      activeAudioRef.current = audio;
+      audio.onended = () => {
+        if (activeAudioRef.current === audio) activeAudioRef.current = null;
+        if (simRunIdRef.current === runId) onDone?.();
+      };
+      audio.onerror = () => {
+        if (activeAudioRef.current === audio) activeAudioRef.current = null;
+        if (simRunIdRef.current === runId) onDone?.();
+      };
+      void audio.play().catch(() => {
+        // Autoplay or audio decode fallback -> Web Speech
+        if (simRunIdRef.current === runId) {
+          speakWithBrowserFallback(cleanText, languageCode, runId, onDone);
+        }
+      });
+    };
+
+    const cached = ttsCacheRef.current.get(cacheKey);
+    if (cached) {
+      playBase64(cached.audioBase64, cached.mimeType);
+      return;
+    }
+
+    try {
+      const res = await synthesizeBulbulSpeech({
+        text: cleanText,
+        languageCode,
+        speaker: languageCode === 'hi-IN' ? 'kavya_hi_conversational' : 'simran_en_customer',
+        pace: 1.0,
+      });
+      if (simRunIdRef.current !== runId) return;
+      if (res.audioBase64) {
+        const mimeType = res.mimeType || 'audio/wav';
+        ttsCacheRef.current.set(cacheKey, { audioBase64: res.audioBase64, mimeType });
+        playBase64(res.audioBase64, mimeType);
+        return;
+      }
+    } catch {
+      // Fall through cleanly to browser speech synthesis
+    }
+
+    if (simRunIdRef.current === runId) {
+      speakWithBrowserFallback(cleanText, languageCode, runId, onDone);
+    }
+  };
+
+  const speakWithBrowserFallback = (
+    text: string,
+    languageCode: string,
+    runId: number,
+    onDone?: () => void,
+  ) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      onDone?.();
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = languageCode;
+    utter.rate = 0.98;
+    utter.onend = () => {
+      if (simRunIdRef.current === runId) onDone?.();
+    };
+    utter.onerror = () => {
+      if (simRunIdRef.current === runId) onDone?.();
+    };
+    window.speechSynthesis.speak(utter);
+  };
+
+  // Clean up simulation timers and audio on unmount
   useEffect(() => {
     return () => {
       simTimersRef.current.forEach((id) => window.clearTimeout(id));
+      stopAllDemoAudio();
     };
   }, []);
 
@@ -295,6 +403,7 @@ export function LandingPageView({
   const handleToggleHeroSim = () => {
     if (simRunning) {
       clearSimTimers();
+      stopAllDemoAudio();
       setSimRunning(false);
       setHeroState('listening');
       setHeroTag('MEMPA · RECALLING LAST TUESDAY');
@@ -303,6 +412,35 @@ export function LandingPageView({
       );
       setHeroMins(18);
       return;
+    }
+
+    clearSimTimers();
+    stopAllDemoAudio();
+    const runId = simRunIdRef.current;
+
+    const replyText =
+      'Yes! You noted that shared spaces rely on informal trust. I connected both sources in My Memory and marked 22 minutes today.';
+
+    // Warm up Bulbul TTS audio immediately on user click so playback is instant at Speaking stage
+    const warmKey = `en-IN:${replyText}`;
+    if (!ttsCacheRef.current.has(warmKey)) {
+      void synthesizeBulbulSpeech({
+        text: replyText,
+        languageCode: 'en-IN',
+        speaker: 'simran_en_customer',
+        pace: 1.0,
+      })
+        .then((res) => {
+          if (res.audioBase64) {
+            ttsCacheRef.current.set(warmKey, {
+              audioBase64: res.audioBase64,
+              mimeType: res.mimeType || 'audio/wav',
+            });
+          }
+        })
+        .catch(() => {
+          // Fallback handled at speaking step
+        });
     }
 
     setSimRunning(true);
@@ -314,26 +452,48 @@ export function LandingPageView({
     setHeroMins(19);
 
     const t1 = window.setTimeout(() => {
+      if (simRunIdRef.current !== runId) return;
       setHeroState('thinking');
       setHeroTag('MEMPA · LINKING NOTES');
       setHeroQuote('“Finding your Urban Commons note from 3 days ago…”');
       setHeroMins(20);
-    }, 1800);
+    }, 1500);
 
     const t2 = window.setTimeout(() => {
+      if (simRunIdRef.current !== runId) return;
       setHeroState('speaking');
       setHeroTag('MEMPA · MEMORY LINKED');
-      setHeroQuote(
-        '“Yes! You noted that shared spaces rely on informal trust. I connected both sources in My Memory and marked 22 minutes today.”',
-      );
+      setHeroQuote(`“${replyText}”`);
       setHeroMins(22);
-    }, 3200);
+      void playDemoSpeech(replyText, 'en-IN', runId, () => {
+        setSimRunning(false);
+      });
+    }, 2800);
 
+    // Safety fallback timer in case audio never fires onended
     const t3 = window.setTimeout(() => {
-      setSimRunning(false);
-    }, 6800);
+      if (simRunIdRef.current === runId) {
+        setSimRunning(false);
+      }
+    }, 15000);
 
     simTimersRef.current = [t1, t2, t3];
+  };
+
+  const handlePlayLangSample = () => {
+    if (langAudioPlaying) {
+      stopAllDemoAudio();
+      return;
+    }
+    clearSimTimers();
+    stopAllDemoAudio();
+    setSimRunning(false);
+    const runId = simRunIdRef.current;
+    const sample = SITE_LANG_QUOTES[siteLang];
+    setLangAudioPlaying(true);
+    void playDemoSpeech(sample.text, sample.bcp47, runId, () => {
+      setLangAudioPlaying(false);
+    });
   };
 
   const handleTriageChoice = (choice: string) => {
@@ -354,6 +514,7 @@ export function LandingPageView({
 
   const applyHeroPreset = (st: CompanionVoiceState) => {
     clearSimTimers();
+    stopAllDemoAudio();
     setSimRunning(false);
     setHeroState(st);
     if (st === 'listening') {
@@ -974,7 +1135,10 @@ export function LandingPageView({
                     key={c.key}
                     type="button"
                     className={`stitch-lang-chip ${siteLang === c.key ? 'active' : ''}`}
-                    onClick={() => setSiteLang(c.key)}
+                    onClick={() => {
+                      stopAllDemoAudio();
+                      setSiteLang(c.key);
+                    }}
                   >
                     {c.label}
                   </button>
@@ -983,9 +1147,20 @@ export function LandingPageView({
             </div>
 
             <div className="stitch-lang-transcript-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <span className="font-mono-sm" style={{ color: '#fd6f49' }}>MEMPA · LIVE TRANSCRIPT</span>
-                <span className="font-mono-sm" style={{ color: '#d5fae2' }}>{activeLangQuote.badge}</span>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem' }}>
+                  <span className="font-mono-sm" style={{ color: '#d5fae2' }}>{activeLangQuote.badge}</span>
+                  <button
+                    type="button"
+                    className="stitch-sim-btn"
+                    style={{ padding: '0.24rem 0.65rem', fontSize: '0.74rem' }}
+                    onClick={handlePlayLangSample}
+                  >
+                    {langAudioPlaying ? <Square size={11} /> : <Volume2 size={12} />}
+                    <span>{langAudioPlaying ? 'Stop' : 'Listen'}</span>
+                  </button>
+                </div>
               </div>
               <p style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.16rem', lineHeight: 1.5, color: '#fcf9f4' }}>
                 {activeLangQuote.text}
