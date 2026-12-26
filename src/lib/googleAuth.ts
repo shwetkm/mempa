@@ -14,6 +14,8 @@ export type AuthSessionState = {
 };
 
 const PREVIEW_USER_KEY = 'mempa_preview_auth_user_v1';
+const DEFAULT_MEMPA_GOOGLE_CLIENT_ID =
+  '599889274149-qnpnvgrbqosih9m5sefbke8eh6ms45tp.apps.googleusercontent.com';
 
 function apiBase(): string {
   const configured = (import.meta.env?.VITE_API_BASE as string | undefined)?.trim();
@@ -22,7 +24,9 @@ function apiBase(): string {
 }
 
 export async function fetchAuthSession(): Promise<AuthSessionState> {
-  const clientEnvId = (import.meta.env?.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() || null;
+  const clientEnvId =
+    (import.meta.env?.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ||
+    DEFAULT_MEMPA_GOOGLE_CLIENT_ID;
   try {
     const res = await fetch(`${apiBase()}/api/auth/google`, {
       method: 'GET',

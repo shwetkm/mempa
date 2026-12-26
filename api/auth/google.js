@@ -6,8 +6,15 @@ import {
   setSessionCookie,
 } from '../_lib/authSession.js';
 
+const DEFAULT_MEMPA_GOOGLE_CLIENT_ID =
+  '599889274149-qnpnvgrbqosih9m5sefbke8eh6ms45tp.apps.googleusercontent.com';
+
 function getGoogleClientId() {
-  return (process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+  return (
+    process.env.GOOGLE_CLIENT_ID ||
+    process.env.VITE_GOOGLE_CLIENT_ID ||
+    DEFAULT_MEMPA_GOOGLE_CLIENT_ID
+  ).trim();
 }
 
 export default async function handler(req, res) {
