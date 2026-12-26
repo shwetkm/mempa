@@ -104,7 +104,12 @@ const MyMemoryView = lazy(() =>
   import('./components/MyMemoryView').then((m) => ({ default: m.MyMemoryView })),
 );
 import { useMempaVoiceCompanion } from './hooks/useMempaVoiceCompanion';
-import { getActiveCommitmentForBook, localDateIso, splitBookIntoSections } from './lib/commitments';
+import {
+  buildBookCheckpoints,
+  getActiveCommitmentForBook,
+  localDateIso,
+  splitBookIntoSections,
+} from './lib/commitments';
 import { resolveBookPrimaryTheme, resolveInsightTheme } from './lib/memoryThemes';
 import {
   buildPersonalizationProfile,
@@ -2756,6 +2761,71 @@ export default function App() {
     enqueueNotice(`Removed theme “${themeName}”`, 'Your books and raw notes remain untouched');
   };
 
+  const handleCreateBookCheckpoints = (
+    bookId: string,
+    numCheckpoints: number,
+    minutesPerCheckpoint?: number,
+  ): number => {
+    const target = state.books.find((b) => b.id === bookId);
+    if (!target) return 0;
+    const nextCheckpoints = buildBookCheckpoints(target, numCheckpoints, minutesPerCheckpoint);
+    setState((prev) => ({
+      ...prev,
+      books: prev.books.map((b) =>
+        b.id === bookId
+          ? {
+              ...b,
+              checkpoints: nextCheckpoints,
+              planned: b.progressPct === 0 ? true : b.planned,
+            }
+          : b,
+      ),
+    }));
+    enqueueNotice(
+      `Created ${nextCheckpoints.length} checkpoints for “${target.title}”`,
+      'Your original chapters stay intact — reach one milestone at a time',
+    );
+    return nextCheckpoints.length;
+  };
+
+  const handleToggleCheckpoint = (bookId: string, checkpointId: string) => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      books: prev.books.map((b) => {
+        if (b.id !== bookId || !b.checkpoints) return b;
+        const nextCheckpoints = b.checkpoints.map((cp) =>
+          cp.id === checkpointId
+            ? { ...cp, completed: !cp.completed, completedAt: !cp.completed ? now : undefined }
+            : cp,
+        );
+        const doneCount = nextCheckpoints.filter((cp) => cp.completed).length;
+        const computedPct = Math.min(
+          99,
+          Math.round((doneCount / Math.max(1, nextCheckpoints.length)) * 100),
+        );
+        const remainingMins = nextCheckpoints
+          .filter((cp) => !cp.completed)
+          .reduce((s, cp) => s + (cp.minutes || 6), 0);
+        return {
+          ...b,
+          checkpoints: nextCheckpoints,
+          progressPct: b.finished ? 100 : Math.max(doneCount === 0 ? 0 : computedPct, b.progressPct < 100 ? computedPct : b.progressPct),
+          minutesLeft: b.finished ? 0 : remainingMins,
+          lastOpenedAt: now,
+        };
+      }),
+    }));
+  };
+
+  const handleClearCheckpoints = (bookId: string) => {
+    setState((prev) => ({
+      ...prev,
+      books: prev.books.map((b) => (b.id === bookId ? { ...b, checkpoints: [] } : b)),
+    }));
+    enqueueNotice('Checkpoints cleared', 'Your chapters and reading notes remain intact.');
+  };
+
   const handleSplitBookIntoParts = (
     bookId: string,
     numParts: number,
@@ -3299,13 +3369,19 @@ export default function App() {
           setActiveTab(tab);
         },
         onControlVoiceAgent: (action) => {
-          if (action === 'minimize') {
+          if (action === 'new_session') {
+            handleStartNewVoiceSession();
+            setVoiceDockOpen(true);
+            enqueueNotice('Started a fresh chat session', 'Mempa still remembers your past sessions');
+          } else if (action === 'minimize') {
             setVoiceDockOpen(false);
           } else {
             setVoiceDockOpen(false);
             enqueueNotice('Mempa is asleep', 'Tap the mic anytime to wake.');
           }
         },
+        onCreateBookCheckpoints: (bookId, numCheckpoints, minutesPerCheckpoint) =>
+          handleCreateBookCheckpoints(bookId, numCheckpoints, minutesPerCheckpoint),
         onSplitBookIntoSections: (bookId, numParts, minutesPerPart, mode) =>
           handleSplitBookIntoParts(bookId, numParts, minutesPerPart, mode),
         onSaveCommitment: (bookId, draft) => {
@@ -3785,6 +3861,8 @@ export default function App() {
                 setVoiceDockOpen(true);
                 void voiceCompanion.startListening({ surface: 'reader', focusBook: activeBook });
               }}
+              onToggleCheckpoint={handleToggleCheckpoint}
+              onClearCheckpoints={handleClearCheckpoints}
             />
           )}
 

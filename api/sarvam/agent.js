@@ -89,7 +89,14 @@ function buildDeterministicFallback(body) {
   const toolCalls = [];
   const citations = [];
 
-  // 0a. Sleep / mute / minimize voice commands (multilingual fallback)
+  // 0a. Sleep / mute / minimize / new_session voice commands (multilingual fallback)
+  if (/\b(new chat|new session|fresh chat|fresh session|clear chat|reset chat|start over)\b|(नया\s*(?:chat|चैट)?\s*(?:session|सेशन)|नया\s*चैट|नई\s*बातचीत|चैट\s*(?:साफ|clear|reset))/i.test(message)) {
+    return {
+      reply: 'Started a fresh chat session — I still remember your library and preferences. What would you like to read?',
+      toolCalls: [{ tool: 'control_voice_agent', args: { action: 'new_session' } }],
+      citations: [],
+    };
+  }
   if (/(stop listening|go to sleep|sleep mode|mute yourself|be quiet|shut up|minimize|चुप|सो जाओ|म्यूट|बंद करो|मत सुन|जासूस|मिनिमाइज|chup|so jao|band karo|mat sun)/i.test(message)) {
     const action = /minimize|मिनिमाइज/i.test(message) ? 'minimize' : 'sleep';
     return {
@@ -299,7 +306,19 @@ function buildDeterministicFallback(body) {
   }
 
   // 4. Archive / Finish / Split / Checkpoints / Move collection / Commitment
-  if (/(checkpoint|milestone|split|parts|chunks|हिस्सों|बांट|टुकड़ों|सेक्शन)/i.test(message) && targetBook) {
+  const fbIsClarifyingQuestion =
+    /[?？]\s*$|\b(what is|what are|how does|how do|why|explain|mean)\b|(है क्या|क्या है|क्या हैं|कैसे|मतलब क्या|समझाओ)/i.test(
+      message,
+    );
+  const fbExplicitCreate =
+    /\b(create|make|do it|go ahead|split it|break it|add checkpoints|set checkpoints)\b|(बना दो|कर दो|बाँट दो|बांट दो|बनाइए|करिए)/i.test(
+      message,
+    );
+  if (
+    /(checkpoint|milestone|split|parts|chunks|हिस्सों|बांट|टुकड़ों|सेक्शन)/i.test(message) &&
+    targetBook &&
+    (!fbIsClarifyingQuestion || fbExplicitCreate)
+  ) {
     const isCheckpoint = /(checkpoint|milestone)/i.test(message);
     const partsMatch = message.match(/\b([2-9]|10)\s*(?:checkpoints?|milestones?|parts?|sections?|pages?|sessions?|chunks?|हिस्सों|भाग)/i);
     const minsMatch = message.match(/\b(5|10|15|20|25|30)\s*(?:min|mins|minute|minutes|मिनट)/i);
@@ -650,7 +669,10 @@ export default async function handler(req, res) {
     ? [
         `CURRENTLY OPEN / FOCUSED ITEM: id="${activeBook.id}" | "${activeBook.title}" by ${activeBook.author || 'Unknown'} | progress=${activeBook.progressPct || 0}% | finished=${Boolean(activeBook.finished)}${activeBook.reachedEndPendingConfirmation ? ' [REACHED LAST PAGE / 100% — NOT YET MARKED AS READ]' : ''}${activeBook.chapterTitle ? ` | activeSection="${activeBook.chapterTitle}"` : ''}${activeBook.currentPage ? ` | page ${activeBook.currentPage}/${activeBook.totalPages || '?'}` : ''}`,
         Array.isArray(activeBook.chapters) && activeBook.chapters.length > 1
-          ? `Sections/Parts: ${activeBook.chapters.map((c, idx) => `[${idx + 1}] ${c.title} (${c.minutes || 5}m${c.isActive ? ', OPEN NOW' : ''}${c.completed ? ', done' : ''})`).join(' | ')}`
+          ? `Original Chapters (NEVER overwritten by checkpoints): ${activeBook.chapters.map((c, idx) => `[${idx + 1}] ${c.title} (${c.minutes || 5}m${c.isActive ? ', OPEN NOW' : ''}${c.completed ? ', done' : ''})`).join(' | ')}`
+          : '',
+        Array.isArray(activeBook.checkpoints) && activeBook.checkpoints.length > 0
+          ? `Active Non-Destructive Checkpoints: ${activeBook.checkpoints.map((cp) => `${cp.title} (${cp.rangeLabel}, ~${cp.minutes}m${cp.completed ? ', DONE' : ''})`).join(' | ')}`
           : '',
         activeBook.sourceText ? `Active Section Verbatim Text (copy exact sentences from here when highlighting inline!):\n${String(activeBook.sourceText).slice(0, 9500)}` : '',
         siblingChaptersBlock,
@@ -683,6 +705,10 @@ SPEAKING STYLE & HONESTY RULES:
 ${explicitRequestedLang ? `- EXPLICIT LANGUAGE OVERRIDE (HIGHEST PRIORITY): The user EXPLICITLY asked you to reply in ${langLabel}! You MUST write your entire "reply" strictly in ${langLabel} (even if they used another language to ask for it)!` : `- LANGUAGE MATCHING (CRITICAL): ALWAYS reply in the exact same language and script the user just used in their latest message (if English, reply strictly in natural English; if Hindi/Hinglish/Kannada/Tamil/etc., reply in that language).`}${effectiveLangCode === 'hi-IN' ? '\n- NATURAL HINGLISH PERSONA: When speaking Hindi/Hinglish, use natural warm female everyday Hinglish grammar consistently ("मैं खोल रही हूँ", "मैंने 3 हिस्सों में बाँट दिया है", "मैं यहीं हूँ") — avoid stiff textbook Hindi.' : ''}
 - NAME RECOGNITION: Users say YOUR name "Mempa", which STT often transcribes as "Mampa", "Ampa", "Ampa", "मैं Ampa", "मेंपा", "मैंपा", "MMPA", "Memba", "Member", or "Mamba". "Hi, मैं Ampa" is the user greeting YOU ("Hi Mempa") — NEVER greet or call the user "Ampa"! Simply respond warmly as Mempa, and NEVER invent a book titled "MMPA"!
 - HONEST SLEEP MESSAGE: When calling control_voice_agent with "sleep" or "mute", the microphone turns OFF completely. ALWAYS tell the user to TAP the mic button to wake you ("Tap my mic whenever you need me" / "जब भी ज़रूरत हो, बस mic button दबा दीजिएगा") — NEVER say "just speak"!
+- SCREEN & ACTION HONESTY (CRITICAL):
+  - In USER LIBRARY, "status=reading" ONLY means "in progress on the user's shelf" — it does NOT mean the book is currently open on screen! A book is ONLY open on screen when CURRENT SCREEN is "reader" AND it is marked [CURRENTLY OPEN IN READER]. Never tell the user a book is "open" when CURRENT SCREEN is "today", "library", or "memory"!
+  - NEVER claim you opened a book, started a new chat session, created checkpoints, or minimized the chat unless you ACTUALLY include that exact tool call in "toolCalls" in this same response!
+  - NEVER repeat the same canned closing question (like "शुरू करें?" or "Want to start?") twice in a row when the user is asking a clarifying question or pushing back — listen and answer what they actually said!
 - PROVENANCE & ACTION HONESTY: Always check "[Completed actions: ...]" in prior turns, VERIFIED MEMORIES, and STORED DERIVED INSIGHTS. NEVER claim you haven't saved something that was ALREADY saved, and NEVER falsely attribute a Mempa-created note to the user.
 - ACTIVE BOOK PRONOUN RULE: When CURRENTLY OPEN / FOCUSED ITEM is set, pronouns like "इसका", "इसको", "ये", "this", "this book", or "this article" ALWAYS refer to CURRENTLY OPEN / FOCUSED ITEM — NEVER to an unrelated older book from earlier in the chat!
 - USER PERSONALIZATION MEMORY (CORE ROLE): Memory is how you know THIS user — their Current Priorities & Goals, When They Finish vs. Drop Off, and Their Ways of Working & Preferences. ALWAYS use USER PERSONALIZATION PROFILE below to:
@@ -696,9 +722,9 @@ ${explicitRequestedLang ? `- EXPLICIT LANGUAGE OVERRIDE (HIGHEST PRIORITY): The 
   - When escalationTier is "firm" (2 moves on the same read or 2–3 recent moves): drop the soft reassurance and be calmly direct. State plainly how many times the target has moved, ask if this read genuinely still matters, and push for one small immediate checkpoint today instead of blindly extending the date.
   - When escalationTier is "strict" (3+ moves on the same read or 4+ recent moves): ACT STRICT LIKE A NO-EXCUSES COACH (firm, direct, respectful — never insulting, never soft/enabling!). Call out the exact number of times they pushed the target date and their actual progress %. REFUSE to blindly call adjust_commitment to push the date out again! Give them a crisp two-option ultimatum: (1) let you split it into small reachable checkpoints and start Checkpoint 1 for 5 minutes right now, OR (2) drop/archive it honestly instead of dragging a fake commitment. Only move the date if they explicitly insist AFTER you have challenged them in an earlier turn.
 - HIDDEN COACHING CAPABILITY 2 — PROACTIVE CHECKPOINTS (MILESTONES) FOR LONG DOCUMENTS:
-  Check LONG-DOCUMENT CHECKPOINT CANDIDATES in HIDDEN AGENT TELEMETRY below. Whenever the user opens, discusses, commits to, feels overwhelmed by, stalls on, or tries to postpone ANY long document listed there:
-  - Proactively OFFER to split it into small, reachable checkpoints/milestones (naming the suggested checkpoint count and minutes or pages per checkpoint, e.g. "This is a 45-minute read — want me to break it into 5 checkpoints of ~9 minutes each so we only aim for Checkpoint 1 today?"). When you are OFFERING (before the user agrees), return "toolCalls": [] — do NOT run split_into_sections until they say yes!
-  - Once the user agrees ("yes", "sure", "do it") OR directly asks to split/create checkpoints/milestones, IMMEDIATELY call split_into_sections with "mode": "checkpoints" so numbered milestones ("Checkpoint 1 of N", ...) are created directly inside their Reader and Today plan!
+  Check LONG-DOCUMENT CHECKPOINT CANDIDATES in HIDDEN AGENT TELEMETRY below. ONLY offer checkpoints for long books/PDFs/articles literally listed there (NEVER offer checkpoints on short 5–15 min reads that already have 1–2 short chapters!). Whenever the user opens, discusses, commits to, feels overwhelmed by, stalls on, or tries to postpone a long document listed there:
+  - Proactively OFFER to add small, reachable checkpoints/milestones ON TOP OF their original chapters/pages (your chapters stay 100% intact — checkpoints appear as a visual milestone bar in the Reader). When you are OFFERING, OR when the user asks a clarifying question like "हाँ, पर checkpoint 1 and 2 है क्या?" / "what are checkpoints?", explain clearly first and return "toolCalls": [] — NEVER run split_into_sections on a question!
+  - Once the user clearly confirms ("yes, create them", "हाँ बना दो", "sure, go ahead") OR directly asks to create checkpoints/milestones, call split_into_sections with "mode": "checkpoints"!
 - LAST PAGE / 100% COMPLETION CONFIRMATION RULE:
   Whenever CURRENTLY OPEN / FOCUSED ITEM shows "[REACHED LAST PAGE / 100% — NOT YET MARKED AS READ]" OR the previous assistant turn just asked whether to mark the book as read:
   - Do NOT assume the user actually finished the entire book just because they reached the last page!
@@ -726,8 +752,8 @@ AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested 
 10. log_reading_progress: {"bookId": "<exact id>", "minutesRead": number?, "currentPage": number?, "progressPct": number?} — Log offline/physical reading progress ONLY when user says they already read.
 11. update_preferences: {"dailyGoalMinutes": number?, "languageCode": "en-IN"|"hi-IN"|"kn-IN"|"ta-IN"|"te-IN"|"bn-IN"|"mr-IN"?, "appTheme": "daylight"|"night"?, "skipToday": boolean?, "reminderFrequency": "daily"|"weekdays"|"weekly"|"off"?} — Change user preferences.
 12. triage_backlog: {"decisions": [{"bookId": "<exact id>", "action": "read_now"|"plan_later"|"waiting"|"archive"}]} — Bulk-tidy multiple unread items.
-13. control_voice_agent: {"action": "sleep"|"mute"|"minimize"} — Put Mempa to sleep / mute the microphone / minimize the voice panel when the user says stop, sleep, mute, be quiet, minimize, chup, so jao, or asks for privacy.
-14. split_into_sections: {"bookId": "<exact id>", "numParts": number (2-10), "minutesPerPart": number?, "mode": "parts"|"checkpoints"?, "createCommitment": boolean?, "preferredTimeWindow": string?} — ACTUALLY splits a long book, PDF, or article into N bite-sized Parts OR numbered Checkpoints/Milestones (use "mode": "checkpoints" when creating milestone checkpoints like "Checkpoint 1 of 5 (~7m)"!) right inside the Reader and sets a matching reading plan visible on Today! Use this whenever the user asks to split, divide, or create checkpoints/milestones for a long read!
+13. control_voice_agent: {"action": "sleep"|"mute"|"minimize"|"new_session"} — Control the Mempa voice drawer/session: "sleep"/"mute" turns the mic off; "minimize" hides the chat panel; "new_session" archives the current conversation into Past Sessions and starts a completely fresh empty chat session on screen (use whenever the user asks for a new chat / नया chat session शुरू करो / clear chat!).
+14. split_into_sections: {"bookId": "<exact id>", "numParts": number (2-10), "minutesPerPart": number?, "mode": "parts"|"checkpoints"?, "createCommitment": boolean?, "preferredTimeWindow": string?} — Creates non-destructive visual Checkpoints/Milestones layered ON TOP OF a book's original chapters/pages (when mode="checkpoints" or the book already has chapters — original Chapter numbers are NEVER deleted!), OR splits a long single-chapter web article into Parts. Sets a matching reading plan visible on Today. NEVER call this on a clarifying question ("checkpoint 1 and 2 है क्या?") — only after explicit request or clear confirmation!
 15. save_derived_insight: {"kind": "connection"|"playbook"|"pattern"|"question", "theme": string (2-4 word Living Theme, e.g. "Decision & Mind", "AI Systems"), "title": string (4-9 words), "insight": string (2-3 sharp sentences), "actionableStep": string?, "sourceBookIds": ["<exact bookId>", ...]} — Derives and PERMANENTLY STORES a non-obvious synthesized insight under a durable Living Theme in Memory, linked back to the user's real source books! Use this whenever the user asks you to derive deeper insights from their reading/highlights, connect ideas across books, or store a derived takeaway!
 16. manage_memory_theme: {"action": "rename"|"merge"|"review"|"delete", "theme": string, "targetTheme": string?, "note": string?} — Keeps Living Themes clean and bounded: rename a Living Theme to targetTheme, merge a duplicate Living Theme into targetTheme, mark a Theme as reviewed (optionally recording a reflection/shift in "note"), or delete a stale Theme without touching any books!
 
@@ -882,15 +908,19 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
     const looksLikeRawJson = (s) => /^\s*[\[{]/.test(s) || /"toolCalls"\s*:/.test(s);
 
     const userWantsToOpenOrSwitchBook =
-      /\b(open|start reading|continue reading|resume|switch to|jump to|go to|part\s*\d+|chapter\s*\d+|section\s*\d+)\b|(खोलो|खोलिए|खोल दे|खोल दो|पढ़ते|पढ़ना|पढ़ें|पार्ट\s*\d+|चैप्टर\s*\d+|ले चल)/i.test(
+      /\b(open|start reading|continue reading|resume|switch to|jump to|go to|part\s*\d+|chapter\s*\d+|section\s*\d+)\b|(खोलो|खोलिए|खोल दे|खोल दो|open\s*कर|पढ़ते|पढ़ना|पढ़ें|पार्ट\s*\d+|चैप्टर\s*\d+|ले चल)/i.test(
         message,
       );
     const userExplicitlyAskedToSleep =
       /\b(sleep|mute|quiet|shut up|stop listening|pause listening|bye|goodbye|goodnight|stand by|hush)\b|(चुप|सो जा|म्यूट|बंद कर|मत सुन|जासूस|chup|so ja|band kar)/i.test(
         message,
       );
+    const userWantsNewSession =
+      /\b(new chat|new session|fresh chat|fresh session|clear chat|reset chat|start over)\b|(नया\s*(?:chat|चैट)?\s*(?:session|सेशन)|नया\s*चैट|नई\s*बातचीत|चैट\s*(?:साफ|clear|reset))/i.test(
+        message,
+      );
     const userExplicitlyAskedToMinimize =
-      /\b(minimize|hide|close|collapse|dismiss|dialog|box|panel|cover)\b|(मिनिमाइज|छोटा|हटा|नीचे|बंद|कवर)/i.test(
+      /\b(minimize|hide|close|collapse|dismiss|dialog|box|panel|cover)\b|(मिनिमाइज|छोटा|हटा|नीचे|बंद|कवर|history दिख रही|स्क्रीन साफ)/i.test(
         message,
       );
     const userMentionedScheduleOrPlan =
@@ -943,6 +973,14 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
       /\b(split|divide|break|chunk|part|parts|checkpoint|checkpoints|milestone|milestones|sections?)\b|हिस्सों|बांट|टुकड़ों|चेकपॉइंट/i.test(
         message,
       );
+    const isClarifyingQuestion =
+      /[?？]\s*$|\b(what is|what are|how does|how do|why|explain|which chapters|mean)\b|(है क्या|क्या है|क्या हैं|कैसे|मतलब क्या|समझाओ)/i.test(
+        message,
+      );
+    const explicitSplitImperative =
+      /\b(create|make|do it|go ahead|split it|break it|add checkpoints|set checkpoints)\b|(बना दो|कर दो|बाँट दो|बांट दो|बनाइए|करिए)/i.test(
+        message,
+      );
     const priorOfferedSplitOrCheckpoints = priorTurns
       .slice(-2)
       .some(
@@ -951,6 +989,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
           /\b(split|checkpoint|milestone|bite-sized|parts?)\b|हिस्सों/i.test(t.content),
       );
     const userAgreedToOffer =
+      !isClarifyingQuestion &&
       /^(yes|yeah|yep|sure|ok|okay|please|do it|go ahead|sounds good|let'?s do it|haan|हाँ|हां|ठीक है|कर दो|बना दो)\b/i.test(
         message.trim(),
       );
@@ -967,18 +1006,19 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
         }
         if (tc.tool === 'control_voice_agent') {
           const act = String(tc.args?.action || 'sleep').toLowerCase();
+          if (act === 'new_session' || act === 'new_chat') return userWantsNewSession;
           if (act === 'minimize') return userExplicitlyAskedToMinimize;
           return userExplicitlyAskedToSleep;
         }
         if (tc.tool === 'set_reading_commitment' && !userMentionedScheduleOrPlan) {
           return false;
         }
-        if (
-          tc.tool === 'split_into_sections' &&
-          !userWantsSplitOrCheckpoints &&
-          !(priorOfferedSplitOrCheckpoints && userAgreedToOffer)
-        ) {
-          return false;
+        if (tc.tool === 'split_into_sections') {
+          // Never execute a split/checkpoint mutation when the user is asking a clarifying question ("हाँ, पर checkpoint 1 and 2 है क्या?")
+          if (isClarifyingQuestion && !explicitSplitImperative) return false;
+          if (!userWantsSplitOrCheckpoints && !(priorOfferedSplitOrCheckpoints && userAgreedToOffer)) {
+            return false;
+          }
         }
         // Hidden strict procrastination guard: refuse to silently rubber-stamp a 3rd+ target push
         // until the agent has first challenged the user directly in conversation!
@@ -1014,6 +1054,81 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
           args: nextArgs,
         };
       });
+
+    // Server-side honesty rescues: NEVER promise an action in speech without actually executing its tool!
+    if (
+      userWantsNewSession &&
+      !sanitizedTools.some(
+        (tc) =>
+          tc.tool === 'control_voice_agent' &&
+          ['new_session', 'new_chat'].includes(String(tc.args?.action || '').toLowerCase()),
+      )
+    ) {
+      sanitizedTools.push({ tool: 'control_voice_agent', args: { action: 'new_session' } });
+    }
+
+    if (
+      userExplicitlyAskedToMinimize &&
+      !sanitizedTools.some((tc) => tc.tool === 'control_voice_agent') &&
+      /(minimize|मिनिमाइज|छोटा कर|हटा देती|साफ रहे)/i.test(cleanedReply)
+    ) {
+      sanitizedTools.push({ tool: 'control_voice_agent', args: { action: 'minimize' } });
+    }
+
+    if (
+      surface !== 'reader' &&
+      !userIsInterruptingNo &&
+      !sanitizedTools.some((tc) => tc.tool === 'open_book' || tc.tool === 'navigate_to') &&
+      (userWantsToOpenOrSwitchBook ||
+        /(open कर दिया|खोल दिया|open कर रही|खोल रही|\bopening\s+["“]?[A-Z])/i.test(cleanedReply))
+    ) {
+      const recentContextText = [
+        message,
+        cleanedReply,
+        ...priorTurns.slice(-2).map((t) => t.content),
+      ].join(' ');
+      const rescuedBook = findMatchingBook(recentContextText, books, activeBook);
+      if (rescuedBook) {
+        sanitizedTools.push({ tool: 'open_book', args: { bookId: rescuedBook.id } });
+      }
+    }
+
+    if (
+      !isClarifyingQuestion &&
+      !userIsInterruptingNo &&
+      userWantsSplitOrCheckpoints &&
+      (explicitSplitImperative ||
+        userAgreedToOffer ||
+        /(checkpoints? बना|parts? में बाँट|बना देता|बना देती|बना रही|creating \d+ checkpoints|created \d+ checkpoints)/i.test(
+          cleanedReply,
+        )) &&
+      !sanitizedTools.some((tc) => tc.tool === 'split_into_sections')
+    ) {
+      const cpTarget =
+        surface === 'reader' && activeBook?.id && !mentionedOtherBook
+          ? activeBook
+          : findMatchingBook(
+              [message, cleanedReply, ...priorTurns.slice(-2).map((t) => t.content)].join(' '),
+              books,
+              activeBook,
+            );
+      if (cpTarget?.id) {
+        const countMatch =
+          message.match(/\b([2-9]|10)\s*(?:checkpoints?|milestones?|parts?|sections?|हिस्सों|चेकपॉइंट)/i) ||
+          cleanedReply.match(/\b([2-9]|10)\s*(?:checkpoints?|milestones?|parts?|sections?|हिस्सों|चेकपॉइंट)/i);
+        const numParts = countMatch ? Number(countMatch[1]) : 3;
+        const isCheckpointMode = /(checkpoint|milestone|चेकपॉइंट)/i.test(`${message} ${cleanedReply}`);
+        sanitizedTools.push({
+          tool: 'split_into_sections',
+          args: {
+            bookId: cpTarget.id,
+            numParts,
+            mode: isCheckpointMode ? 'checkpoints' : 'parts',
+            createCommitment: true,
+          },
+        });
+      }
+    }
 
     const finalCleanedReply =
       focusReboundFromTitle && activeBook?.title

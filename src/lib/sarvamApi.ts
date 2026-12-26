@@ -1696,6 +1696,13 @@ export async function runVoiceAgentTurn(params: {
               completed: Boolean(c.completed),
               isActive: c.id === activeCh?.id,
             })),
+            checkpoints: (params.activeBook.checkpoints || []).slice(0, 10).map((cp) => ({
+              index: cp.index,
+              title: cp.title,
+              rangeLabel: cp.rangeLabel,
+              minutes: cp.minutes,
+              completed: Boolean(cp.completed),
+            })),
             currentPage: params.activeBook.currentPage || params.activeBook.lastPdfPage,
             totalPages: params.activeBook.totalPages || params.activeBook.pdfPageCount,
             sourceText: sourceBlocks

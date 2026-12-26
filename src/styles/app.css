@@ -7914,6 +7914,92 @@ html[data-theme='dark'] .commitment-chip.selected {
   }
 }
 
+/* Non-Destructive Reading Checkpoints Overlay Strip inside Reader */
+.reader-checkpoints-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.68rem 0.85rem;
+  margin-block-end: 1.05rem;
+  border-radius: 12px;
+  background: var(--bg-surface, #f7f4ec);
+  border: 1px solid var(--border-hairline);
+}
+
+.reader-checkpoints-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.reader-checkpoint-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.28rem 0.62rem 0.28rem 0.34rem;
+  border-radius: 9999px;
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-strong);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.reader-checkpoint-pill.active {
+  border-color: rgba(171, 53, 19, 0.45);
+  background: rgba(171, 53, 19, 0.05);
+}
+
+.reader-checkpoint-pill.done {
+  border-color: rgba(11, 59, 46, 0.32);
+  background: rgba(11, 59, 46, 0.07);
+}
+
+.reader-checkpoint-check {
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: 9999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface-low, #f4f1ea);
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.reader-checkpoint-pill.active .reader-checkpoint-check {
+  border-color: var(--brand-coral);
+  color: var(--brand-coral);
+  background: rgba(171, 53, 19, 0.1);
+}
+
+.reader-checkpoint-pill.done .reader-checkpoint-check {
+  border-color: var(--brand-forest);
+  background: var(--brand-forest);
+  color: #ffffff;
+}
+
+.reader-checkpoint-jump {
+  border: none;
+  background: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  cursor: pointer;
+  color: var(--ink-primary);
+  font-size: 0.78rem;
+}
+
+.reader-checkpoint-meta {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: var(--ink-secondary);
+}
+
 @media (max-width: 900px) {
   .library-v2-layout {
     grid-template-columns: 1fr;

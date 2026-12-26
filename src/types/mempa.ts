@@ -644,6 +644,20 @@ export type RecallSession = {
   mode: 'live' | 'preview';
 };
 
+export type ReadingCheckpoint = {
+  id: string;
+  index: number;
+  title: string;
+  rangeLabel: string;
+  chapterIds?: string[];
+  startPage?: number;
+  endPage?: number;
+  targetPct: number;
+  minutes: number;
+  completed: boolean;
+  completedAt?: string;
+};
+
 export type Book = {
   id: string;
   title: string;
@@ -706,6 +720,8 @@ export type Book = {
   pronunciationMap?: Record<string, Record<string, string>>;
   activeChapterId?: string;
   chapters: BookChapter[];
+  /** Non-destructive reading checkpoints/milestones layered over original chapters & pages */
+  checkpoints?: ReadingCheckpoint[];
   blocks: ReaderBlock[];
   highlights: string[];
   highlightColors?: Record<string, HighlightColor>;

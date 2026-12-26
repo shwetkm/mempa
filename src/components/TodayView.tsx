@@ -389,8 +389,39 @@ export function TodayView({
               </div>
             )}
 
-            {/* Show split Parts / Chapters cleanly if the item has multiple parts */}
-            {activeReadingItem.chapters && activeReadingItem.chapters.length > 1 && (
+            {/* Show non-destructive Checkpoints first if set, otherwise split Parts/Chapters */}
+            {activeReadingItem.checkpoints && activeReadingItem.checkpoints.length > 0 ? (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                {activeReadingItem.checkpoints.slice(0, 6).map((cp) => {
+                  const isNext =
+                    !cp.completed &&
+                    activeReadingItem.checkpoints!.find((x) => !x.completed)?.id === cp.id;
+                  return (
+                    <span
+                      key={cp.id}
+                      className="font-mono-sm"
+                      style={{
+                        padding: '0.18rem 0.55rem',
+                        borderRadius: '9999px',
+                        background: cp.completed
+                          ? 'rgba(11, 59, 46, 0.1)'
+                          : isNext
+                            ? 'rgba(171, 53, 19, 0.1)'
+                            : 'var(--bg-surface-low)',
+                        color: cp.completed
+                          ? 'var(--brand-forest)'
+                          : isNext
+                            ? 'var(--brand-coral)'
+                            : 'var(--ink-secondary)',
+                        fontSize: '0.72rem',
+                      }}
+                    >
+                      {cp.completed ? '✓ ' : ''}{cp.title} · {cp.rangeLabel} · {cp.minutes}m
+                    </span>
+                  );
+                })}
+              </div>
+            ) : activeReadingItem.chapters && activeReadingItem.chapters.length > 1 ? (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
                 {activeReadingItem.chapters.slice(0, 5).map((ch) => (
                   <span
@@ -416,7 +447,7 @@ export function TodayView({
                   </span>
                 ))}
               </div>
-            )}
+            ) : null}
 
             {/* Single obvious reading CTA — Mempa lives cleanly in the unified bottom bar */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', paddingBlockStart: '0.25rem' }}>
@@ -496,6 +527,8 @@ export function TodayView({
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
             {allActiveCommitments.map(({ commitment, book }) => {
+              const cpCount = (book.checkpoints || []).length;
+              const doneCps = (book.checkpoints || []).filter((c) => c.completed).length;
               const partCount = (book.chapters || []).length;
               const doneParts = (book.chapters || []).filter((c) => c.completed).length;
               return (
@@ -511,7 +544,11 @@ export function TodayView({
                     </div>
                     <span style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
                       {commitment.targetMinutesPerSession}m/session · {commitment.preferredTimeWindow}
-                      {partCount > 1 ? ` · ${doneParts}/${partCount} parts done` : ''}
+                      {cpCount > 0
+                        ? ` · ${doneCps}/${cpCount} checkpoints done`
+                        : partCount > 1
+                          ? ` · ${doneParts}/${partCount} parts done`
+                          : ''}
                       {commitment.targetDate ? ` · by ${formatCommitmentDate(commitment.targetDate)}` : ''}
                     </span>
                   </div>

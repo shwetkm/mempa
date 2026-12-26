@@ -4,6 +4,7 @@ import type {
   CommitmentCadence,
   CommitmentScopeType,
   ReaderBlock,
+  ReadingCheckpoint,
   ReadingCommitment,
 } from '../types/mempa';
 
@@ -294,6 +295,100 @@ export function splitBookIntoSections(
       minutes: estMins,
       blocks,
       completed: false,
+    };
+  });
+}
+
+/**
+ * Builds non-destructive reading Checkpoints (milestones) layered ON TOP OF a book's
+ * original chapters/pages — NEVER alters, renames, or deletes `book.chapters`!
+ */
+export function buildBookCheckpoints(
+  book: Book,
+  rawCount: number,
+  minutesPerCheckpoint?: number,
+): ReadingCheckpoint[] {
+  const chapters = book.chapters || [];
+  const totalPages = book.pdfPageCount || book.totalPages || 0;
+  const totalRemainingMins = Math.max(
+    10,
+    book.minutesLeft || chapters.reduce((s, c) => s + (c.minutes || 8), 0) || 30,
+  );
+  const nowId = Date.now();
+
+  // Case A: Multi-chapter book (>= 2 chapters) -> group real chapters into N checkpoints cleanly
+  if (chapters.length >= 2) {
+    const count = Math.max(2, Math.min(chapters.length, Math.min(8, Math.round(rawCount || 3))));
+    const perGroup = Math.ceil(chapters.length / count);
+    const out: ReadingCheckpoint[] = [];
+    let cursor = 0;
+    let idx = 0;
+    while (cursor < chapters.length) {
+      const slice = chapters.slice(cursor, Math.min(chapters.length, cursor + perGroup));
+      const startNum = cursor + 1;
+      const endNum = cursor + slice.length;
+      const rangeLabel =
+        slice.length === 1
+          ? `Ch. ${startNum} · ${slice[0].title.replace(/^Chapter\s+\d+\s*[·:-]?\s*/i, '').slice(0, 26)}`
+          : `Ch. ${startNum}–${endNum}`;
+      const mins =
+        minutesPerCheckpoint ||
+        Math.max(4, slice.reduce((s, c) => s + (c.minutes || 6), 0));
+      const allDone = slice.every((c) => c.completed);
+      const targetPct = Math.round((endNum / chapters.length) * 100);
+      out.push({
+        id: `cp-${nowId}-${idx + 1}`,
+        index: idx + 1,
+        title: `Checkpoint ${idx + 1}`,
+        rangeLabel,
+        chapterIds: slice.map((c) => c.id),
+        targetPct,
+        minutes: mins,
+        completed: allDone,
+      });
+      cursor += slice.length;
+      idx += 1;
+    }
+    return out;
+  }
+
+  // Case B: Page-tracked book or PDF with known page count -> clean page milestones
+  const count = Math.max(2, Math.min(8, Math.round(rawCount || 4)));
+  if (totalPages >= count * 2) {
+    const pagesPerCp = Math.ceil(totalPages / count);
+    const currentPage = book.lastPdfPage || book.currentPage || 0;
+    return Array.from({ length: count }, (_, idx) => {
+      const startPage = idx * pagesPerCp + 1;
+      const endPage = idx === count - 1 ? totalPages : Math.min(totalPages, (idx + 1) * pagesPerCp);
+      const targetPct = Math.round((endPage / totalPages) * 100);
+      const mins = minutesPerCheckpoint || Math.max(5, Math.round(totalRemainingMins / count));
+      return {
+        id: `cp-${nowId}-${idx + 1}`,
+        index: idx + 1,
+        title: `Checkpoint ${idx + 1}`,
+        rangeLabel: `pp. ${startPage}–${endPage}`,
+        startPage,
+        endPage,
+        targetPct,
+        minutes: mins,
+        completed: currentPage >= endPage,
+      };
+    });
+  }
+
+  // Case C: Single-chapter long web article -> clean percentage milestones
+  return Array.from({ length: count }, (_, idx) => {
+    const startPct = Math.round((idx / count) * 100);
+    const targetPct = Math.round(((idx + 1) / count) * 100);
+    const mins = minutesPerCheckpoint || Math.max(5, Math.round(totalRemainingMins / count));
+    return {
+      id: `cp-${nowId}-${idx + 1}`,
+      index: idx + 1,
+      title: `Checkpoint ${idx + 1}`,
+      rangeLabel: `${startPct}%–${targetPct}%`,
+      targetPct,
+      minutes: mins,
+      completed: (book.progressPct || 0) >= targetPct,
     };
   });
 }

@@ -30,7 +30,8 @@ export type VoiceAgentToolHandlers = {
   onOpenBook: (bookId: string, autoListen?: boolean) => void;
   onSelectChapter?: (bookId: string, chapterId: string) => void;
   onNavigateTab: (tab: NavTab) => void;
-  onControlVoiceAgent?: (action: 'sleep' | 'mute' | 'minimize') => void;
+  onControlVoiceAgent?: (action: 'sleep' | 'mute' | 'minimize' | 'new_session') => void;
+  onCreateBookCheckpoints?: (bookId: string, numCheckpoints: number, minutesPerCheckpoint?: number) => number;
   onSplitBookIntoSections?: (
     bookId: string,
     numParts: number,
@@ -331,42 +332,78 @@ export function executeVoiceAgentTools(
 
       case 'control_voice_agent': {
         const rawAction = String(args.action || 'sleep').toLowerCase();
-        const action: 'sleep' | 'mute' | 'minimize' =
-          rawAction === 'minimize' ? 'minimize' : rawAction === 'mute' ? 'mute' : 'sleep';
+        const action: 'sleep' | 'mute' | 'minimize' | 'new_session' =
+          rawAction === 'new_session' || rawAction === 'new_chat'
+            ? 'new_session'
+            : rawAction === 'minimize'
+              ? 'minimize'
+              : rawAction === 'mute'
+                ? 'mute'
+                : 'sleep';
         h.onControlVoiceAgent?.(action);
         receipts.push({
           id: receiptId,
           tool: 'control_voice_agent',
           label:
-            action === 'minimize'
-              ? 'Minimized Mempa'
-              : action === 'mute'
-                ? 'Microphone muted'
-                : 'Mempa is asleep',
+            action === 'new_session'
+              ? 'Started new chat session'
+              : action === 'minimize'
+                ? 'Minimized Mempa'
+                : action === 'mute'
+                  ? 'Microphone muted'
+                  : 'Mempa is asleep',
         });
         break;
       }
 
       case 'split_into_sections': {
         const book = resolveBook(h.books, h.focusBook, args.bookId, args.title);
-        if (!book || !h.onSplitBookIntoSections) break;
+        if (!book) break;
         const numParts = Math.max(2, Math.min(10, Math.round(Number(args.numParts) || 3)));
         const minutesPerPart =
           typeof args.minutesPerPart === 'number' && args.minutesPerPart >= 3
             ? Math.min(60, Math.round(args.minutesPerPart))
             : undefined;
-        const mode: 'parts' | 'checkpoints' =
-          String(args.mode || args.style || '').toLowerCase() === 'checkpoints'
-            ? 'checkpoints'
-            : 'parts';
-        // Skip redundant re-split if the book is already split into the requested mode & count
-        const expectedPrefix = mode === 'checkpoints' ? 'Checkpoint 1' : 'Part 1';
+        const requestedCheckpoints =
+          String(args.mode || args.style || '').toLowerCase() === 'checkpoints';
+        const hasExistingChapters = (book.chapters || []).length >= 2;
+
+        // ALWAYS use non-destructive checkpoints when mode="checkpoints" OR when the book already has real chapters!
+        // Never overwrite or erase existing Chapter 1 / Chapter 2 structure!
+        if ((requestedCheckpoints || hasExistingChapters) && h.onCreateBookCheckpoints) {
+          const createdCount = h.onCreateBookCheckpoints(book.id, numParts, minutesPerPart);
+          if (args.createCommitment !== false && !hasExplicitCommitmentCall) {
+            h.onSaveCommitment(book.id, {
+              targetMinutesPerSession:
+                minutesPerPart || Math.max(5, Math.round((book.minutesLeft || 15) / Math.max(1, createdCount))),
+              cadence: 'daily',
+              targetDate: null,
+              preferredTimeWindow:
+                typeof args.preferredTimeWindow === 'string' && args.preferredTimeWindow.trim()
+                  ? args.preferredTimeWindow.trim()
+                  : 'Evening (8:30 PM)',
+            });
+          }
+          if (args.openInReader !== false && !(h.currentSurface === 'reader' && h.focusBook?.id === book.id)) {
+            h.onOpenBook(book.id, false);
+          }
+          receipts.push({
+            id: receiptId,
+            tool: 'split_into_sections',
+            label: `Created ${createdCount} checkpoints${minutesPerPart ? ` (~${minutesPerPart}m each)` : ''}`,
+            detail: `${book.title} (chapters kept intact)`,
+            bookId: book.id,
+          });
+          break;
+        }
+
+        if (!h.onSplitBookIntoSections) break;
         const alreadySplit =
           book.chapters.length === numParts &&
-          book.chapters[0]?.title.startsWith(expectedPrefix);
+          book.chapters[0]?.title.startsWith('Part 1');
         const createdCount = alreadySplit
           ? book.chapters.length
-          : h.onSplitBookIntoSections(book.id, numParts, minutesPerPart, mode);
+          : h.onSplitBookIntoSections(book.id, numParts, minutesPerPart, 'parts');
         if (args.createCommitment !== false && !hasExplicitCommitmentCall) {
           h.onSaveCommitment(book.id, {
             targetMinutesPerSession:
@@ -379,17 +416,13 @@ export function executeVoiceAgentTools(
                 : 'Evening (8:30 PM)',
           });
         }
-        // Automatically open the newly split article in Reader so the user immediately sees Part 1 / Checkpoint 1!
         if (args.openInReader !== false && !(h.currentSurface === 'reader' && h.focusBook?.id === book.id)) {
           h.onOpenBook(book.id, false);
         }
         receipts.push({
           id: receiptId,
           tool: 'split_into_sections',
-          label:
-            mode === 'checkpoints'
-              ? `Created ${createdCount} checkpoints${minutesPerPart ? ` (~${minutesPerPart}m each)` : ''}`
-              : `Split into ${createdCount} parts${minutesPerPart ? ` (~${minutesPerPart}m each)` : ''}`,
+          label: `Split into ${createdCount} parts${minutesPerPart ? ` (~${minutesPerPart}m each)` : ''}`,
           detail: book.title,
           bookId: book.id,
         });

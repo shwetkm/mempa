@@ -171,6 +171,8 @@ type ReaderViewProps = {
   onSetActualProgress?: (bookId: string, payload: { progressPct: number; pageNumber?: number }) => void;
   onSpeakEndOfBookPrompt?: (book: Book) => void;
   onStartVoiceAnswer?: () => void;
+  onToggleCheckpoint?: (bookId: string, checkpointId: string) => void;
+  onClearCheckpoints?: (bookId: string) => void;
 };
 
 const SPEAKERS = [
@@ -282,6 +284,8 @@ export function ReaderView({
   onSetActualProgress,
   onSpeakEndOfBookPrompt,
   onStartVoiceAnswer,
+  onToggleCheckpoint,
+  onClearCheckpoints,
 }: ReaderViewProps) {
   const collectionOptions = useMemo(
     () => flattenCollectionOptions(collections, [book]),
@@ -1427,12 +1431,77 @@ export function ReaderView({
       </header>
 
       {/* Margin-Tick Reading Progress Ruler (Primary Stitch Reading.html) */}
-      <div style={{ marginBlockEnd: '1.15rem' }}>
+      <div style={{ marginBlockEnd: book.checkpoints && book.checkpoints.length > 0 ? '0.65rem' : '1.15rem' }}>
         <MarginTickRuler
           pct={book.progressPct}
           label={`${book.progressPct}%${book.minutesLeft > 0 ? ` · ~${book.minutesLeft} min left` : ' · Complete'}`}
         />
       </div>
+
+      {/* Non-Destructive Reading Checkpoints (Milestones layered over original chapters/pages) */}
+      {book.checkpoints && book.checkpoints.length > 0 && (
+        <section className="reader-checkpoints-strip" aria-label="Reading checkpoints">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <span className="font-mono-sm" style={{ color: 'var(--brand-forest)', letterSpacing: '0.06em' }}>
+              CHECKPOINTS · {book.checkpoints.filter((c) => c.completed).length}/{book.checkpoints.length} REACHED
+            </span>
+            {onClearCheckpoints && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ fontSize: '0.7rem', padding: '0.1rem 0.4rem', color: 'var(--ink-muted)' }}
+                onClick={() => onClearCheckpoints(book.id)}
+                title="Remove checkpoints (your chapters and notes stay untouched)"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <div className="reader-checkpoints-row">
+            {book.checkpoints.map((cp) => {
+              const isNext =
+                !cp.completed &&
+                book.checkpoints!.find((x) => !x.completed)?.id === cp.id;
+              return (
+                <div
+                  key={cp.id}
+                  className={`reader-checkpoint-pill ${cp.completed ? 'done' : isNext ? 'active' : ''}`}
+                >
+                  <button
+                    type="button"
+                    className="reader-checkpoint-check"
+                    aria-label={cp.completed ? `Unmark ${cp.title}` : `Mark ${cp.title} reached`}
+                    aria-pressed={cp.completed}
+                    onClick={() => onToggleCheckpoint?.(book.id, cp.id)}
+                  >
+                    {cp.completed ? '✓' : cp.index}
+                  </button>
+                  <button
+                    type="button"
+                    className="reader-checkpoint-jump"
+                    onClick={() => {
+                      if (cp.chapterIds && cp.chapterIds[0]) {
+                        onSelectChapter(book.id, cp.chapterIds[0]);
+                      } else if (cp.startPage && book.pdfStorageKey) {
+                        onUpdatePdfPage(book.id, cp.startPage, book.pdfPageCount || cp.endPage || cp.startPage);
+                      } else if (typeof window !== 'undefined') {
+                        const prevTargetPct = cp.index > 1 ? book.checkpoints![cp.index - 2]?.targetPct || 0 : 0;
+                        const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                        window.scrollTo({ top: Math.round((prevTargetPct / 100) * maxY), behavior: 'smooth' });
+                      }
+                    }}
+                  >
+                    <strong>{cp.title}</strong>
+                    <span className="reader-checkpoint-meta">
+                      {cp.rangeLabel} · ~{cp.minutes}m
+                    </span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Phase 3: Quiet Reading-Time Cross-Book Memory Whisper (only when high-confidence link exists) */}
       {memorySparks[0] && sparkDismissedKey !== `${book.id}:${activeChapter.id}` && (

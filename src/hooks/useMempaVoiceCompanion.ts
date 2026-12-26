@@ -241,8 +241,15 @@ export function useMempaVoiceCompanion({
     }
   }, []);
 
+  const wsConnectedRef = useRef(false);
+  const wsEverHeardSpeechRef = useRef(false);
+  const wsOpeningRunIdRef = useRef<number | null>(null);
+
   const closeWsSession = useCallback(() => {
     clearWsSpeechEndTimer();
+    wsConnectedRef.current = false;
+    wsEverHeardSpeechRef.current = false;
+    wsOpeningRunIdRef.current = null;
     if (wsSessionRef.current) {
       wsSessionRef.current.close();
       wsSessionRef.current = null;
@@ -251,7 +258,10 @@ export function useMempaVoiceCompanion({
 
   const openWsForNextUtterance = useCallback(
     async (myRunId: number) => {
+      // Prevent duplicate concurrent WS opens for the same active run
+      if (wsOpeningRunIdRef.current === myRunId && wsSessionRef.current) return;
       closeWsSession();
+      wsOpeningRunIdRef.current = myRunId;
       latestPartialRef.current = '';
       try {
         const session = new SarvamStreamingSttSession();
@@ -260,6 +270,7 @@ export function useMempaVoiceCompanion({
         await session.connect(activeLanguage, {
           onSpeechStart: () => {
             if (runIdRef.current !== myRunId) return;
+            wsEverHeardSpeechRef.current = true;
             clearWsSpeechEndTimer();
             setVadSpeechActive(true);
           },
@@ -289,11 +300,13 @@ export function useMempaVoiceCompanion({
           },
           onPartialTranscript: (partial) => {
             if (runIdRef.current !== myRunId) return;
+            if (partial.trim()) wsEverHeardSpeechRef.current = true;
             latestPartialRef.current = partial;
             setLivePartialTranscript(partial);
           },
           onFinalTranscript: (finalText) => {
             if (runIdRef.current !== myRunId) return;
+            if (finalText.trim()) wsEverHeardSpeechRef.current = true;
             latestPartialRef.current = finalText;
             setLivePartialTranscript(finalText);
           },
@@ -303,16 +316,22 @@ export function useMempaVoiceCompanion({
           if (wsSessionRef.current === session) wsSessionRef.current = null;
           return;
         }
+        wsConnectedRef.current = true;
         setSttTransport('sarvam-ws');
       } catch {
+        wsConnectedRef.current = false;
         if (wsSessionRef.current) {
           wsSessionRef.current.close();
           wsSessionRef.current = null;
         }
         setSttTransport('adaptive-vad-rest');
+      } finally {
+        if (wsOpeningRunIdRef.current === myRunId) {
+          wsOpeningRunIdRef.current = null;
+        }
       }
     },
-    [activeLanguage, closeWsSession],
+    [activeLanguage, closeWsSession, clearWsSpeechEndTimer],
   );
 
   const resumeAlwaysOnListening = useCallback(
@@ -616,12 +635,22 @@ export function useMempaVoiceCompanion({
 
       try {
         let transcript = '';
+        const cachedWsTranscript = latestPartialRef.current.trim();
+        const wasWsConnected = wsConnectedRef.current;
+        const hadWsSpeech = wsEverHeardSpeechRef.current;
         if (wsSessionRef.current) {
           const ws = wsSessionRef.current;
           wsSessionRef.current = null;
-          transcript = (await ws.flushAndFinalize(1400)).trim();
+          wsConnectedRef.current = false;
+          wsEverHeardSpeechRef.current = false;
+          // If WS already delivered a final/non-empty transcript during the pause window, avoid waiting/re-transcribing!
+          const finalized = (await ws.flushAndFinalize(cachedWsTranscript ? 250 : 1200)).trim();
+          transcript = finalized || cachedWsTranscript;
+        } else if (cachedWsTranscript) {
+          transcript = cachedWsTranscript;
         }
-        if (!transcript && recorded.durationSec >= 0.45) {
+        // Only fall back to REST STT if WS wasn't connected, OR WS heard speech without emitting text, OR audio is substantial (>= 1.1s)
+        if (!transcript && (!wasWsConnected || hadWsSpeech || recorded.durationSec >= 1.1) && recorded.durationSec >= 0.45) {
           const stt = await transcribeRecallWithSaaras({
             audioBase64: recorded.base64,
             mimeType: recorded.mimeType,

@@ -979,39 +979,44 @@ export function computeHiddenAgentSignals(params: {
 
   for (const b of books) {
     if (b.archived || b.finished) continue;
+    // Already has non-destructive checkpoints -> skip
+    if (Array.isArray(b.checkpoints) && b.checkpoints.length >= 2) continue;
+
     const chapters = b.chapters || [];
     const incompleteChapters = chapters.filter((c) => !c.completed);
     const totalRemainingMins = Math.max(
       b.minutesLeft || 0,
       incompleteChapters.reduce((s, c) => s + (c.minutes || 6), 0),
     );
-    const hasAlreadyCheckpoints =
+    const hasAlreadySplitParts =
       chapters.length >= 3 &&
       chapters.some((c) => /^(checkpoint|part)\s+\d+/i.test(c.title || ''));
-    if (hasAlreadyCheckpoints) continue;
+    if (hasAlreadySplitParts) continue;
 
     const avgSectionMins =
       incompleteChapters.length > 0 ? totalRemainingMins / incompleteChapters.length : totalRemainingMins;
-    const isLongDoc =
-      totalRemainingMins >= 18 ||
-      (b.totalPages || 0) >= 28 ||
-      Boolean(b.pdfStorageKey) ||
-      ((b.blocks?.length || 0) >= 10 && totalRemainingMins >= 15);
-    const lacksSmallMilestones = chapters.length <= 1 || avgSectionMins >= 20;
+    const totalPages = b.pdfPageCount || b.totalPages || 0;
+    // Only suggest checkpoints for GENUINELY long reads (never for a short 10-min 2-chapter item!)
+    const isGenuinelyLong =
+      totalRemainingMins >= 20 ||
+      totalPages >= 30 ||
+      incompleteChapters.length >= 4 ||
+      Boolean(b.pdfStorageKey && totalRemainingMins >= 15);
+    const benefitsFromMilestones = chapters.length <= 1 || avgSectionMins >= 18 || incompleteChapters.length >= 4;
 
-    if (!isLongDoc || !lacksSmallMilestones) continue;
+    if (!isGenuinelyLong || !benefitsFromMilestones) continue;
 
     const suggestedCheckpoints = Math.min(
       6,
-      Math.max(3, Math.round(Math.max(18, totalRemainingMins) / idealChunkMins)),
+      Math.max(3, Math.round(Math.max(20, totalRemainingMins) / idealChunkMins)),
     );
     const minutesPerCheckpoint = Math.max(
       5,
       Math.min(12, Math.round(Math.max(15, totalRemainingMins) / suggestedCheckpoints)),
     );
     const remainingPages =
-      b.totalPages && b.totalPages > 0
-        ? Math.max(0, b.totalPages - (b.currentPage || 0))
+      totalPages > 0
+        ? Math.max(0, totalPages - (b.lastPdfPage || b.currentPage || 0))
         : 0;
     const pagesPerCheckpoint =
       remainingPages >= suggestedCheckpoints * 2
@@ -1022,7 +1027,7 @@ export function computeHiddenAgentSignals(params: {
       bookId: b.id,
       bookTitle: b.title,
       estimatedMinutes: Math.round(totalRemainingMins),
-      totalPages: b.totalPages,
+      totalPages: totalPages || undefined,
       currentSections: chapters.length,
       suggestedCheckpoints,
       minutesPerCheckpoint,
