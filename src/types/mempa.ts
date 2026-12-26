@@ -54,8 +54,42 @@ export type ReadingCommitment = {
   status: CommitmentStatus;
   pausedUntil?: string | null;
   rescheduleCount: number;
+  /** Hidden internal log of target-date pushes used only by the voice agent (never displayed in UI) */
+  rescheduleHistory?: Array<{
+    movedAt: string;
+    fromDate: string | null;
+    toDate: string | null;
+    source: 'modal' | 'checkin' | 'voice';
+  }>;
   createdAt: string;
   updatedAt: string;
+};
+
+/** Hidden behavioral signals computed strictly for the Mempa agent — never rendered in UI */
+export type HiddenAgentSignals = {
+  procrastination: {
+    totalTargetMoves: number;
+    recentMoves14d: number;
+    escalationTier: 'gentle' | 'firm' | 'strict';
+    perBook: Array<{
+      bookId: string;
+      bookTitle: string;
+      moveCount: number;
+      progressPct: number;
+      lastMovedAt?: string;
+      targetDate?: string | null;
+    }>;
+  };
+  checkpointCandidates: Array<{
+    bookId: string;
+    bookTitle: string;
+    estimatedMinutes: number;
+    totalPages?: number;
+    currentSections: number;
+    suggestedCheckpoints: number;
+    minutesPerCheckpoint: number;
+    pagesPerCheckpoint?: number;
+  }>;
 };
 
 export type VoiceCompanionSurface = 'today' | 'library' | 'reader' | 'talk' | 'memory' | 'commitment_onboarding';

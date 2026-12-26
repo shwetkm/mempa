@@ -9,6 +9,7 @@ import type {
   DerivedInsight,
   DerivedInsightKind,
   GraphNodeKind,
+  HiddenAgentSignals,
   InlineNote,
   IntelligentQuestion,
   KnowledgeBrief,
@@ -1612,6 +1613,7 @@ export async function runVoiceAgentTurn(params: {
     patterns: string[];
     workingStyles: string[];
   };
+  hiddenSignals?: HiddenAgentSignals;
   derivedInsights?: DerivedInsight[];
   livingThemeSyntheses?: Record<string, LivingThemeSynthesis>;
   recalls?: RecallSession[];
@@ -1745,6 +1747,7 @@ export async function runVoiceAgentTurn(params: {
       targetDate: c.targetDate || null,
       preferredTimeWindow: c.preferredTimeWindow,
       obstacle: c.obstacle,
+      rescheduleCount: c.rescheduleCount || 0,
     })),
     memories: params.memories.slice(0, 100).map((m) => ({
       id: m.id,
@@ -1756,6 +1759,7 @@ export async function runVoiceAgentTurn(params: {
       sourceBookTitle: m.sourceBookTitle,
     })),
     personalizationProfile: params.personalizationProfile || undefined,
+    hiddenSignals: params.hiddenSignals || undefined,
     derivedInsights: (params.derivedInsights || []).slice(0, 40).map((d) => ({
       id: d.id,
       kind: d.kind,

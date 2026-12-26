@@ -5,6 +5,7 @@ import type {
   CommitmentCadence,
   CommitmentScopeType,
   DailyLogEntry,
+  HiddenAgentSignals,
   LanguagePreferences,
   PersonalMemoryFacet,
   ReadingCommitment,
@@ -866,4 +867,176 @@ export function suggestBacklogTriage(params: {
   }
 
   return out;
+}
+
+/**
+ * Computes HIDDEN agent-only behavioral telemetry (NEVER rendered in UI):
+ * 1. Procrastination detector: tracks how many times the user has moved target dates
+ *    per commitment and overall, escalating coaching tone from gentle -> firm -> strict.
+ * 2. Long-document checkpoint candidates: identifies lengthy books/PDFs/articles that
+ *    lack bite-sized milestones so Mempa can proactively offer checkpoints.
+ */
+export function computeHiddenAgentSignals(params: {
+  books: Book[];
+  commitments?: ReadingCommitment[];
+  checkIns?: AccountabilityCheckInRecord[];
+  dailyGoalMinutes?: number;
+}): HiddenAgentSignals {
+  const { books, commitments = [], checkIns = [], dailyGoalMinutes = 15 } = params;
+  const bookMap = new Map(books.map((b) => [b.id, b]));
+  const fourteenDaysAgoMs = Date.now() - 14 * 24 * 60 * 60 * 1000;
+
+  let totalTargetMoves = 0;
+  let recentMoves14d = 0;
+  let maxSingleActiveBookMoves = 0;
+  const perBookMap = new Map<
+    string,
+    {
+      bookId: string;
+      bookTitle: string;
+      moveCount: number;
+      progressPct: number;
+      lastMovedAt?: string;
+      targetDate?: string | null;
+      isActive: boolean;
+    }
+  >();
+
+  // 1. Aggregate target-date moves from every commitment (rescheduleCount + rescheduleHistory)
+  for (const c of commitments) {
+    const book = bookMap.get(c.bookId);
+    const history = Array.isArray(c.rescheduleHistory) ? c.rescheduleHistory : [];
+    const count = Math.max(Number(c.rescheduleCount || 0), history.length);
+    if (count <= 0) continue;
+
+    totalTargetMoves += count;
+    if (history.length > 0) {
+      for (const h of history) {
+        const ts = Date.parse(h.movedAt || '');
+        if (!Number.isNaN(ts) && ts >= fourteenDaysAgoMs) recentMoves14d += 1;
+      }
+    } else {
+      const updatedMs = Date.parse(c.updatedAt || '');
+      if (!Number.isNaN(updatedMs) && updatedMs >= fourteenDaysAgoMs) {
+        recentMoves14d += count;
+      }
+    }
+
+    const isActive = (c.status === 'active' || c.status === 'paused') && Boolean(book && !book.finished && !book.archived);
+    const existing = perBookMap.get(c.bookId);
+    const mergedCount = (existing?.moveCount || 0) + count;
+    const latestTs = history[history.length - 1]?.movedAt || c.updatedAt;
+    perBookMap.set(c.bookId, {
+      bookId: c.bookId,
+      bookTitle: book?.title || 'Untitled read',
+      moveCount: mergedCount,
+      progressPct: book?.progressPct || 0,
+      lastMovedAt: latestTs,
+      targetDate: c.targetDate ?? null,
+      isActive: Boolean(existing?.isActive || isActive),
+    });
+  }
+
+  // Also include rescheduled check-ins if any commitment was later cancelled/replaced
+  for (const ci of checkIns) {
+    if (ci.resolution !== 'rescheduled') continue;
+    if (perBookMap.has(ci.bookId)) continue;
+    const book = bookMap.get(ci.bookId);
+    totalTargetMoves += 1;
+    const ts = Date.parse(ci.createdAt || '');
+    if (!Number.isNaN(ts) && ts >= fourteenDaysAgoMs) recentMoves14d += 1;
+    perBookMap.set(ci.bookId, {
+      bookId: ci.bookId,
+      bookTitle: book?.title || 'Untitled read',
+      moveCount: 1,
+      progressPct: book?.progressPct || 0,
+      lastMovedAt: ci.createdAt,
+      targetDate: ci.newTargetDate ?? null,
+      isActive: Boolean(book && !book.finished && !book.archived),
+    });
+  }
+
+  const perBook = Array.from(perBookMap.values())
+    .sort((a, b) => b.moveCount - a.moveCount)
+    .map(({ isActive, ...rest }) => {
+      if (isActive && rest.moveCount > maxSingleActiveBookMoves) {
+        maxSingleActiveBookMoves = rest.moveCount;
+      }
+      return rest;
+    })
+    .slice(0, 8);
+
+  const escalationTier: HiddenAgentSignals['procrastination']['escalationTier'] =
+    maxSingleActiveBookMoves >= 3 || recentMoves14d >= 4
+      ? 'strict'
+      : maxSingleActiveBookMoves >= 2 || recentMoves14d >= 2
+        ? 'firm'
+        : 'gentle';
+
+  // 2. Identify long documents that lack bite-sized checkpoints/milestones
+  const idealChunkMins = Math.max(5, Math.min(12, Math.round((dailyGoalMinutes || 15) * 0.6)));
+  const checkpointCandidates: HiddenAgentSignals['checkpointCandidates'] = [];
+
+  for (const b of books) {
+    if (b.archived || b.finished) continue;
+    const chapters = b.chapters || [];
+    const incompleteChapters = chapters.filter((c) => !c.completed);
+    const totalRemainingMins = Math.max(
+      b.minutesLeft || 0,
+      incompleteChapters.reduce((s, c) => s + (c.minutes || 6), 0),
+    );
+    const hasAlreadyCheckpoints =
+      chapters.length >= 3 &&
+      chapters.some((c) => /^(checkpoint|part)\s+\d+/i.test(c.title || ''));
+    if (hasAlreadyCheckpoints) continue;
+
+    const avgSectionMins =
+      incompleteChapters.length > 0 ? totalRemainingMins / incompleteChapters.length : totalRemainingMins;
+    const isLongDoc =
+      totalRemainingMins >= 18 ||
+      (b.totalPages || 0) >= 28 ||
+      Boolean(b.pdfStorageKey) ||
+      ((b.blocks?.length || 0) >= 10 && totalRemainingMins >= 15);
+    const lacksSmallMilestones = chapters.length <= 1 || avgSectionMins >= 20;
+
+    if (!isLongDoc || !lacksSmallMilestones) continue;
+
+    const suggestedCheckpoints = Math.min(
+      6,
+      Math.max(3, Math.round(Math.max(18, totalRemainingMins) / idealChunkMins)),
+    );
+    const minutesPerCheckpoint = Math.max(
+      5,
+      Math.min(12, Math.round(Math.max(15, totalRemainingMins) / suggestedCheckpoints)),
+    );
+    const remainingPages =
+      b.totalPages && b.totalPages > 0
+        ? Math.max(0, b.totalPages - (b.currentPage || 0))
+        : 0;
+    const pagesPerCheckpoint =
+      remainingPages >= suggestedCheckpoints * 2
+        ? Math.max(2, Math.round(remainingPages / suggestedCheckpoints))
+        : undefined;
+
+    checkpointCandidates.push({
+      bookId: b.id,
+      bookTitle: b.title,
+      estimatedMinutes: Math.round(totalRemainingMins),
+      totalPages: b.totalPages,
+      currentSections: chapters.length,
+      suggestedCheckpoints,
+      minutesPerCheckpoint,
+      pagesPerCheckpoint,
+    });
+  }
+
+  return {
+    procrastination: {
+      totalTargetMoves,
+      recentMoves14d,
+      escalationTier,
+      perBook,
+    },
+    checkpointCandidates: checkpointCandidates.slice(0, 10),
+  };
 }

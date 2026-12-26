@@ -31,7 +31,12 @@ export type VoiceAgentToolHandlers = {
   onSelectChapter?: (bookId: string, chapterId: string) => void;
   onNavigateTab: (tab: NavTab) => void;
   onControlVoiceAgent?: (action: 'sleep' | 'mute' | 'minimize') => void;
-  onSplitBookIntoSections?: (bookId: string, numParts: number, minutesPerPart?: number) => number;
+  onSplitBookIntoSections?: (
+    bookId: string,
+    numParts: number,
+    minutesPerPart?: number,
+    mode?: 'parts' | 'checkpoints',
+  ) => number;
   onSaveCommitment: (
     bookId: string,
     draft: {
@@ -350,13 +355,18 @@ export function executeVoiceAgentTools(
           typeof args.minutesPerPart === 'number' && args.minutesPerPart >= 3
             ? Math.min(60, Math.round(args.minutesPerPart))
             : undefined;
-        // Skip redundant re-split if the book is already split into the requested number of Parts
+        const mode: 'parts' | 'checkpoints' =
+          String(args.mode || args.style || '').toLowerCase() === 'checkpoints'
+            ? 'checkpoints'
+            : 'parts';
+        // Skip redundant re-split if the book is already split into the requested mode & count
+        const expectedPrefix = mode === 'checkpoints' ? 'Checkpoint 1' : 'Part 1';
         const alreadySplit =
           book.chapters.length === numParts &&
-          book.chapters[0]?.title.startsWith('Part 1');
+          book.chapters[0]?.title.startsWith(expectedPrefix);
         const createdCount = alreadySplit
           ? book.chapters.length
-          : h.onSplitBookIntoSections(book.id, numParts, minutesPerPart);
+          : h.onSplitBookIntoSections(book.id, numParts, minutesPerPart, mode);
         if (args.createCommitment !== false && !hasExplicitCommitmentCall) {
           h.onSaveCommitment(book.id, {
             targetMinutesPerSession:
@@ -369,14 +379,17 @@ export function executeVoiceAgentTools(
                 : 'Evening (8:30 PM)',
           });
         }
-        // Automatically open the newly split article in Reader so the user immediately sees Part 1 / Part 2 / Part 3!
+        // Automatically open the newly split article in Reader so the user immediately sees Part 1 / Checkpoint 1!
         if (args.openInReader !== false && !(h.currentSurface === 'reader' && h.focusBook?.id === book.id)) {
           h.onOpenBook(book.id, false);
         }
         receipts.push({
           id: receiptId,
           tool: 'split_into_sections',
-          label: `Split into ${createdCount} parts${minutesPerPart ? ` (~${minutesPerPart}m each)` : ''}`,
+          label:
+            mode === 'checkpoints'
+              ? `Created ${createdCount} checkpoints${minutesPerPart ? ` (~${minutesPerPart}m each)` : ''}`
+              : `Split into ${createdCount} parts${minutesPerPart ? ` (~${minutesPerPart}m each)` : ''}`,
           detail: book.title,
           bookId: book.id,
         });

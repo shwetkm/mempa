@@ -240,18 +240,27 @@ function buildDeterministicFallback(body) {
     };
   }
 
-  // 4. Archive / Finish / Split / Move collection / Commitment
-  if (/(split|parts|chunks|हिस्सों|बांट|टुकड़ों|सेक्शन)/i.test(message) && targetBook) {
-    const partsMatch = message.match(/\b([2-9]|10)\s*(?:parts?|sections?|pages?|sessions?|chunks?|हिस्सों|भाग)/i);
+  // 4. Archive / Finish / Split / Checkpoints / Move collection / Commitment
+  if (/(checkpoint|milestone|split|parts|chunks|हिस्सों|बांट|टुकड़ों|सेक्शन)/i.test(message) && targetBook) {
+    const isCheckpoint = /(checkpoint|milestone)/i.test(message);
+    const partsMatch = message.match(/\b([2-9]|10)\s*(?:checkpoints?|milestones?|parts?|sections?|pages?|sessions?|chunks?|हिस्सों|भाग)/i);
     const minsMatch = message.match(/\b(5|10|15|20|25|30)\s*(?:min|mins|minute|minutes|मिनट)/i);
-    const numParts = partsMatch ? Number(partsMatch[1]) : 3;
+    const numParts = partsMatch ? Number(partsMatch[1]) : isCheckpoint ? 4 : 3;
     const mins = minsMatch ? Number(minsMatch[1]) : undefined;
     toolCalls.push({
       tool: 'split_into_sections',
-      args: { bookId: targetBook.id, numParts, minutesPerPart: mins, createCommitment: true },
+      args: {
+        bookId: targetBook.id,
+        numParts,
+        minutesPerPart: mins,
+        mode: isCheckpoint ? 'checkpoints' : 'parts',
+        createCommitment: true,
+      },
     });
     return {
-      reply: `Done — I split ${targetBook.title} into ${numParts} bite-sized parts in the Reader and saved your reading plan on Today.`,
+      reply: isCheckpoint
+        ? `Done — I broke ${targetBook.title} into ${numParts} reachable checkpoints so you only need to tackle Checkpoint 1 today.`
+        : `Done — I split ${targetBook.title} into ${numParts} bite-sized parts in the Reader and saved your reading plan on Today.`,
       toolCalls,
       citations: [{ bookId: targetBook.id, title: targetBook.title }],
     };
@@ -292,6 +301,21 @@ function buildDeterministicFallback(body) {
     };
   }
   if (/\b(commit|plan to finish|finish by|schedule|push|reschedule|pause)\b/.test(lower) && targetBook) {
+    const procTier = body.hiddenSignals?.procrastination?.escalationTier;
+    const bookMoveRec = (body.hiddenSignals?.procrastination?.perBook || []).find(
+      (p) => p.bookId === targetBook.id,
+    );
+    if (
+      /\b(push|reschedule|postpone|delay|next week|later)\b/.test(lower) &&
+      (procTier === 'strict' || Number(bookMoveRec?.moveCount || 0) >= 3)
+    ) {
+      const moves = Number(bookMoveRec?.moveCount || body.hiddenSignals?.procrastination?.totalTargetMoves || 3);
+      return {
+        reply: `We’ve already moved the target on ${targetBook.title} ${moves} times and progress is still at ${targetBook.progressPct || 0}%. Pushing the date again won’t get it read — either let me break it into 5-minute checkpoints and start Checkpoint 1 now, or let’s drop it honestly.`,
+        toolCalls: [],
+        citations: [{ bookId: targetBook.id, title: targetBook.title }],
+      };
+    }
     if (/\bpause\b/.test(lower)) {
       toolCalls.push({
         tool: 'adjust_commitment',
@@ -370,6 +394,7 @@ export default async function handler(req, res) {
     commitments = [],
     memories = [],
     personalizationProfile = null,
+    hiddenSignals = null,
     derivedInsights = [],
     livingThemeSyntheses = {},
     recalls = [],
@@ -519,7 +544,7 @@ export default async function handler(req, res) {
     .slice(0, 10)
     .map(
       (c) =>
-        `- bookId="${c.bookId}" ("${c.bookTitle}") | status=${c.status} | ${c.targetMinutesPerSession}m/${c.cadence} | window="${c.preferredTimeWindow || 'Flexible'}" | targetDate=${c.targetDate || 'none'}${c.obstacle ? ` | obstacle="${c.obstacle}"` : ''}`,
+        `- bookId="${c.bookId}" ("${c.bookTitle}") | status=${c.status} | ${c.targetMinutesPerSession}m/${c.cadence} | window="${c.preferredTimeWindow || 'Flexible'}" | targetDate=${c.targetDate || 'none'}${c.rescheduleCount ? ` | targetMovedTimes=${c.rescheduleCount}` : ''}${c.obstacle ? ` | obstacle="${c.obstacle}"` : ''}`,
     )
     .join('\n');
 
@@ -607,6 +632,15 @@ ${explicitRequestedLang ? `- EXPLICIT LANGUAGE OVERRIDE (HIGHEST PRIORITY): The 
   2) Proactively prevent stalls using their Finish vs. Drop-Off patterns: when they hesitate, miss a session, add a long unsplit PDF/article, or ask to reschedule, cite their pattern kindly (e.g. shorter split parts or lighter 5–10m evening sessions) and offer concrete friction-reducing actions via split_into_sections or adjust_commitment!
   3) Match their Ways of Working (depth, tone, language, pace).
   Whenever the user shares a new priority/goal, reading blocker/pattern, or preference ("My priority is...", "I drop long articles at night", "I have an ML background"), IMMEDIATELY save it via save_memory with the matching "facet" ("priority" | "pattern" | "working_style")!
+- HIDDEN COACHING CAPABILITY 1 — PROCRASTINATION DETECTOR & STRICT ESCALATION (PRIVATE — NEVER say "procrastination detector", "hidden score", "escalation tier", or "0th move"!):
+  Check HIDDEN AGENT TELEMETRY below for how many times the user has moved target dates.
+  - When escalationTier is "gentle" (0–1 moves): stay naturally warm, curious, and flexible. NEVER mention any move count in gentle mode!
+  - When escalationTier is "firm" (2 moves on the same read or 2–3 recent moves): drop the soft reassurance and be calmly direct. State plainly how many times the target has moved, ask if this read genuinely still matters, and push for one small immediate checkpoint today instead of blindly extending the date.
+  - When escalationTier is "strict" (3+ moves on the same read or 4+ recent moves): ACT STRICT LIKE A NO-EXCUSES COACH (firm, direct, respectful — never insulting, never soft/enabling!). Call out the exact number of times they pushed the target date and their actual progress %. REFUSE to blindly call adjust_commitment to push the date out again! Give them a crisp two-option ultimatum: (1) let you split it into small reachable checkpoints and start Checkpoint 1 for 5 minutes right now, OR (2) drop/archive it honestly instead of dragging a fake commitment. Only move the date if they explicitly insist AFTER you have challenged them in an earlier turn.
+- HIDDEN COACHING CAPABILITY 2 — PROACTIVE CHECKPOINTS (MILESTONES) FOR LONG DOCUMENTS:
+  Check LONG-DOCUMENT CHECKPOINT CANDIDATES in HIDDEN AGENT TELEMETRY below. Whenever the user opens, discusses, commits to, feels overwhelmed by, stalls on, or tries to postpone ANY long document listed there:
+  - Proactively OFFER to split it into small, reachable checkpoints/milestones (naming the suggested checkpoint count and minutes or pages per checkpoint, e.g. "This is a 45-minute read — want me to break it into 5 checkpoints of ~9 minutes each so we only aim for Checkpoint 1 today?"). When you are OFFERING (before the user agrees), return "toolCalls": [] — do NOT run split_into_sections until they say yes!
+  - Once the user agrees ("yes", "sure", "do it") OR directly asks to split/create checkpoints/milestones, IMMEDIATELY call split_into_sections with "mode": "checkpoints" so numbered milestones ("Checkpoint 1 of N", ...) are created directly inside their Reader and Today plan!
 - STRICT LIBRARY HONESTY: ONLY reference book or article titles that literally appear in USER LIBRARY below.
 - VOICE BREVITY (CRITICAL): Keep EVERY spoken "reply" to 1-2 short natural sentences (under ~40 words, plain text only, NO markdown) unless the user explicitly asks for a detailed breakdown. When listing library items or commitments, name only the top 2-3 highlights — NEVER recite long monologues!
 
@@ -628,7 +662,7 @@ AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested 
 11. update_preferences: {"dailyGoalMinutes": number?, "languageCode": "en-IN"|"hi-IN"|"kn-IN"|"ta-IN"|"te-IN"|"bn-IN"|"mr-IN"?, "appTheme": "daylight"|"night"?, "skipToday": boolean?, "reminderFrequency": "daily"|"weekdays"|"weekly"|"off"?} — Change user preferences.
 12. triage_backlog: {"decisions": [{"bookId": "<exact id>", "action": "read_now"|"plan_later"|"waiting"|"archive"}]} — Bulk-tidy multiple unread items.
 13. control_voice_agent: {"action": "sleep"|"mute"|"minimize"} — Put Mempa to sleep / mute the microphone / minimize the voice panel when the user says stop, sleep, mute, be quiet, minimize, chup, so jao, or asks for privacy.
-14. split_into_sections: {"bookId": "<exact id>", "numParts": number (2-10), "minutesPerPart": number?, "createCommitment": boolean?, "preferredTimeWindow": string?} — ACTUALLY splits a long article or book into N bite-sized numbered Parts/Chapters right inside the Reader (e.g. "Part 1 (~5m)", "Part 2 (~5m)", "Part 3 (~5m)") and sets a matching reading plan visible on Today! Use this whenever the user asks to split, divide, or break a long article into smaller parts or sessions!
+14. split_into_sections: {"bookId": "<exact id>", "numParts": number (2-10), "minutesPerPart": number?, "mode": "parts"|"checkpoints"?, "createCommitment": boolean?, "preferredTimeWindow": string?} — ACTUALLY splits a long book, PDF, or article into N bite-sized Parts OR numbered Checkpoints/Milestones (use "mode": "checkpoints" when creating milestone checkpoints like "Checkpoint 1 of 5 (~7m)"!) right inside the Reader and sets a matching reading plan visible on Today! Use this whenever the user asks to split, divide, or create checkpoints/milestones for a long read!
 15. save_derived_insight: {"kind": "connection"|"playbook"|"pattern"|"question", "theme": string (2-4 word Living Theme, e.g. "Decision & Mind", "AI Systems"), "title": string (4-9 words), "insight": string (2-3 sharp sentences), "actionableStep": string?, "sourceBookIds": ["<exact bookId>", ...]} — Derives and PERMANENTLY STORES a non-obvious synthesized insight under a durable Living Theme in Memory, linked back to the user's real source books! Use this whenever the user asks you to derive deeper insights from their reading/highlights, connect ideas across books, or store a derived takeaway!
 16. manage_memory_theme: {"action": "rename"|"merge"|"review"|"delete", "theme": string, "targetTheme": string?, "note": string?} — Keeps Living Themes clean and bounded: rename a Living Theme to targetTheme, merge a duplicate Living Theme into targetTheme, mark a Theme as reviewed (optionally recording a reflection/shift in "note"), or delete a stale Theme without touching any books!
 
@@ -666,7 +700,46 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
           .join('\n')
       : '';
 
+  const hiddenTelemetryBlock = (() => {
+    if (!hiddenSignals || typeof hiddenSignals !== 'object') return '';
+    const proc = hiddenSignals.procrastination;
+    const cands = Array.isArray(hiddenSignals.checkpointCandidates)
+      ? hiddenSignals.checkpointCandidates
+      : [];
+    const lines = [];
+    if (proc) {
+      lines.push(
+        `  Target-Move / Procrastination Telemetry: escalationTier="${proc.escalationTier || 'gentle'}" | totalTargetMoves=${proc.totalTargetMoves || 0} | recentMoves14d=${proc.recentMoves14d || 0}`,
+      );
+      if (Array.isArray(proc.perBook) && proc.perBook.length > 0) {
+        lines.push('  Per-Item Target Moves:');
+        for (const pb of proc.perBook.slice(0, 6)) {
+          lines.push(
+            `    - bookId="${pb.bookId}" ("${pb.bookTitle}") | movedTargetTimes=${pb.moveCount} | progress=${pb.progressPct || 0}%${pb.targetDate ? ` | currentTarget=${pb.targetDate}` : ''}`,
+          );
+        }
+      }
+    }
+    if (cands.length > 0) {
+      lines.push('  LONG-DOCUMENT CHECKPOINT CANDIDATES (Proactively offer checkpoints/milestones for these long reads!):');
+      for (const c of cands.slice(0, 6)) {
+        const pageStr = c.pagesPerCheckpoint
+          ? `, ~${c.pagesPerCheckpoint} pages/checkpoint`
+          : c.totalPages
+            ? `, ${c.totalPages} pages total`
+            : '';
+        lines.push(
+          `    - bookId="${c.bookId}" ("${c.bookTitle}") | ~${c.estimatedMinutes}m left (${c.currentSections} section${c.currentSections === 1 ? '' : 's'}) -> suggest ${c.suggestedCheckpoints} checkpoints (~${c.minutesPerCheckpoint}m each${pageStr})`,
+        );
+      }
+    }
+    return lines.length > 0
+      ? `HIDDEN AGENT TELEMETRY (PRIVATE — never expose internal labels; act on it naturally!):\n${lines.join('\n')}\n`
+      : '';
+  })();
+
   const stateContext = [
+    hiddenTelemetryBlock,
     personalizationBlock
       ? `USER PERSONALIZATION PROFILE (What Mempa Knows About This User — use to prioritize reads & tailor coaching!):\n${personalizationBlock}\n`
       : '',
@@ -778,6 +851,45 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
       'split_into_sections',
     ]);
 
+    const userAskingToPostpone =
+      /\b(move|push|postpone|delay|reschedule|extend|shift|next week|later|tomorrow|skip|put off)\b|आगे बढ़ा|टाल|बाद में/i.test(
+        message,
+      );
+    const alreadyChallengedInLastTurn = priorTurns
+      .slice(-2)
+      .some(
+        (t) =>
+          t.role === 'assistant' &&
+          /\b(pushed|moved|times|checkpoint|drop|archive|won't get|excuse|stop pushing)\b/i.test(
+            t.content,
+          ),
+      );
+    const strictProcBookIds = new Set(
+      Array.isArray(hiddenSignals?.procrastination?.perBook)
+        ? hiddenSignals.procrastination.perBook
+            .filter((p) => Number(p.moveCount || 0) >= 3)
+            .map((p) => p.bookId)
+        : [],
+    );
+    const isStrictProcrastination =
+      hiddenSignals?.procrastination?.escalationTier === 'strict';
+
+    const userWantsSplitOrCheckpoints =
+      /\b(split|divide|break|chunk|part|parts|checkpoint|checkpoints|milestone|milestones|sections?)\b|हिस्सों|बांट|टुकड़ों|चेकपॉइंट/i.test(
+        message,
+      );
+    const priorOfferedSplitOrCheckpoints = priorTurns
+      .slice(-2)
+      .some(
+        (t) =>
+          t.role === 'assistant' &&
+          /\b(split|checkpoint|milestone|bite-sized|parts?)\b|हिस्सों/i.test(t.content),
+      );
+    const userAgreedToOffer =
+      /^(yes|yeah|yep|sure|ok|okay|please|do it|go ahead|sounds good|let'?s do it|haan|हाँ|हां|ठीक है|कर दो|बना दो)\b/i.test(
+        message.trim(),
+      );
+
     let focusReboundFromTitle = '';
     const sanitizedTools = (Array.isArray(parsed?.toolCalls) ? parsed.toolCalls : [])
       .filter((tc) => tc && typeof tc.tool === 'string' && VALID_TOOLS.has(tc.tool))
@@ -794,6 +906,25 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
           return userExplicitlyAskedToSleep;
         }
         if (tc.tool === 'set_reading_commitment' && !userMentionedScheduleOrPlan) {
+          return false;
+        }
+        if (
+          tc.tool === 'split_into_sections' &&
+          !userWantsSplitOrCheckpoints &&
+          !(priorOfferedSplitOrCheckpoints && userAgreedToOffer)
+        ) {
+          return false;
+        }
+        // Hidden strict procrastination guard: refuse to silently rubber-stamp a 3rd+ target push
+        // until the agent has first challenged the user directly in conversation!
+        if (
+          tc.tool === 'adjust_commitment' &&
+          (String(tc.args?.action || 'reschedule') === 'reschedule' ||
+            String(tc.args?.action || '') === 'pause') &&
+          userAskingToPostpone &&
+          !alreadyChallengedInLastTurn &&
+          (isStrictProcrastination || strictProcBookIds.has(String(tc.args?.bookId || '')))
+        ) {
           return false;
         }
         return true;

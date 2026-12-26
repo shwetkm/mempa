@@ -6,6 +6,7 @@ import type {
   Collection,
   CommitmentCadence,
   DerivedInsight,
+  HiddenAgentSignals,
   LanguagePreferences,
   LivingThemeSynthesis,
   ReadingCommitment,
@@ -103,6 +104,8 @@ type UseMempaVoiceCompanionArgs = {
     patterns: string[];
     workingStyles: string[];
   };
+  /** Hidden internal behavioral telemetry (never rendered in UI) */
+  hiddenSignals?: HiddenAgentSignals;
   derivedInsights?: DerivedInsight[];
   livingThemeSyntheses?: Record<string, LivingThemeSynthesis>;
   userMemories: UserMemory[];
@@ -151,6 +154,7 @@ export function useMempaVoiceCompanion({
   commitments,
   structuredMemories = [],
   personalizationProfile,
+  hiddenSignals,
   derivedInsights = [],
   livingThemeSyntheses = {},
   languagePreferences,
@@ -500,6 +504,7 @@ export function useMempaVoiceCompanion({
           commitments,
           memories: structuredMemories,
           personalizationProfile,
+          hiddenSignals,
           derivedInsights,
           livingThemeSyntheses,
           recalls,
@@ -571,6 +576,7 @@ export function useMempaVoiceCompanion({
       collections,
       commitments,
       derivedInsights,
+      hiddenSignals,
       livingThemeSyntheses,
       onAppendTurns,
       onExecuteToolCalls,

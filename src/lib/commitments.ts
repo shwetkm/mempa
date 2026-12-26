@@ -204,15 +204,17 @@ export function getPrimaryTodayCommitment(
 }
 
 /**
- * Splits a long article or book cleanly into N bite-sized BookChapter parts
+ * Splits a long article or book cleanly into N bite-sized BookChapter parts or named checkpoints/milestones
  * balanced by word count while preferring heading boundaries so no thought is cut awkwardly.
  */
 export function splitBookIntoSections(
   book: Book,
   rawParts: number,
   minutesPerPart?: number,
+  mode: 'parts' | 'checkpoints' = 'parts',
 ): BookChapter[] {
   const numParts = Math.max(2, Math.min(10, Math.round(rawParts || 3)));
+  const labelPrefix = mode === 'checkpoints' ? 'Checkpoint' : 'Part';
   const existingChapters = book.chapters || [];
   const allBlocks: ReaderBlock[] =
     existingChapters.length > 0
@@ -220,13 +222,23 @@ export function splitBookIntoSections(
       : [...(book.blocks || [])];
 
   if (allBlocks.length === 0) {
-    return Array.from({ length: numParts }, (_, idx) => ({
-      id: `part-${Date.now()}-${idx + 1}`,
-      title: `Part ${idx + 1} of ${numParts}`,
-      minutes: minutesPerPart || Math.max(5, Math.round((book.minutesLeft || 15) / numParts)),
-      blocks: [],
-      completed: false,
-    }));
+    const pagesEach =
+      mode === 'checkpoints' && book.totalPages && book.totalPages >= numParts * 2
+        ? Math.max(2, Math.round(book.totalPages / numParts))
+        : null;
+    return Array.from({ length: numParts }, (_, idx) => {
+      const pageRange =
+        pagesEach && book.totalPages
+          ? ` (pp. ${idx * pagesEach + 1}–${idx === numParts - 1 ? book.totalPages : Math.min(book.totalPages, (idx + 1) * pagesEach)})`
+          : '';
+      return {
+        id: `${mode === 'checkpoints' ? 'checkpoint' : 'part'}-${Date.now()}-${idx + 1}`,
+        title: `${labelPrefix} ${idx + 1} of ${numParts}${pageRange}`,
+        minutes: minutesPerPart || Math.max(5, Math.round((book.minutesLeft || 15) / numParts)),
+        blocks: [],
+        completed: false,
+      };
+    });
   }
 
   const countWords = (text: string) =>
@@ -275,8 +287,10 @@ export function splitBookIntoSections(
     const partWords = blocks.reduce((sum, b) => sum + countWords(b.text || ''), 0);
     const estMins = minutesPerPart || Math.max(3, Math.round(partWords / 190));
     return {
-      id: `part-${Date.now()}-${idx + 1}`,
-      title: cleanHeading ? `Part ${idx + 1} · ${cleanHeading}` : `Part ${idx + 1} of ${grouped.length}`,
+      id: `${mode === 'checkpoints' ? 'checkpoint' : 'part'}-${Date.now()}-${idx + 1}`,
+      title: cleanHeading
+        ? `${labelPrefix} ${idx + 1} · ${cleanHeading}`
+        : `${labelPrefix} ${idx + 1} of ${grouped.length}`,
       minutes: estMins,
       blocks,
       completed: false,

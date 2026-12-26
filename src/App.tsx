@@ -108,6 +108,7 @@ import { getActiveCommitmentForBook, localDateIso, splitBookIntoSections } from 
 import { resolveBookPrimaryTheme, resolveInsightTheme } from './lib/memoryThemes';
 import {
   buildPersonalizationProfile,
+  computeHiddenAgentSignals,
   computeSmartCommitmentDefaults,
 } from './lib/personalizationMemory';
 import {
@@ -2113,6 +2114,36 @@ export default function App() {
     setState((prev) => ({ ...prev, isSampleShelf: false }));
   };
 
+  // Hidden internal helper: logs target-date pushes for the agent's procrastination detector (never shown in UI)
+  const withLoggedTargetMove = (
+    c: ReadingCommitment,
+    nextTargetDate: string | null,
+    source: 'modal' | 'checkin' | 'voice',
+    now: string,
+    forceLog = false,
+  ): Pick<ReadingCommitment, 'rescheduleCount' | 'rescheduleHistory'> => {
+    const prevDate = c.targetDate ?? null;
+    const pushedLater =
+      forceLog ||
+      (prevDate !== nextTargetDate &&
+        ((prevDate !== null && nextTargetDate === null) ||
+          (prevDate !== null && nextTargetDate !== null && nextTargetDate > prevDate)));
+    if (!pushedLater) {
+      return {
+        rescheduleCount: c.rescheduleCount || 0,
+        rescheduleHistory: c.rescheduleHistory,
+      };
+    }
+    const nextHistory = [
+      ...(c.rescheduleHistory || []),
+      { movedAt: now, fromDate: prevDate, toDate: nextTargetDate, source },
+    ].slice(-25);
+    return {
+      rescheduleCount: (c.rescheduleCount || 0) + 1,
+      rescheduleHistory: nextHistory,
+    };
+  };
+
   // Reading Commitments handlers (Milestone 2)
   const handleSaveCommitment = (
     payload: Omit<ReadingCommitment, 'id' | 'createdAt' | 'updatedAt' | 'rescheduleCount'>,
@@ -2124,13 +2155,21 @@ export default function App() {
       let nextCommitments: ReadingCommitment[];
       if (existingId && existingList.some((c) => c.id === existingId)) {
         nextCommitments = existingList.map((c) =>
-          c.id === existingId ? { ...c, ...payload, updatedAt: now } : c,
+          c.id === existingId
+            ? {
+                ...c,
+                ...payload,
+                ...withLoggedTargetMove(c, payload.targetDate ?? null, 'modal', now),
+                updatedAt: now,
+              }
+            : c,
         );
       } else {
         const created: ReadingCommitment = {
           ...payload,
           id: `commit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           rescheduleCount: 0,
+          rescheduleHistory: [],
           createdAt: now,
           updatedAt: now,
         };
@@ -2180,7 +2219,7 @@ export default function App() {
           ? {
               ...c,
               targetDate: newTargetDate,
-              rescheduleCount: (c.rescheduleCount || 0) + 1,
+              ...withLoggedTargetMove(c, newTargetDate, 'modal', now, true),
               updatedAt: now,
             }
           : c,
@@ -2645,10 +2684,15 @@ export default function App() {
     enqueueNotice(`Removed theme “${themeName}”`, 'Your books and raw notes remain untouched');
   };
 
-  const handleSplitBookIntoParts = (bookId: string, numParts: number, minutesPerPart?: number): number => {
+  const handleSplitBookIntoParts = (
+    bookId: string,
+    numParts: number,
+    minutesPerPart?: number,
+    mode: 'parts' | 'checkpoints' = 'parts',
+  ): number => {
     const target = state.books.find((b) => b.id === bookId);
     if (!target) return 0;
-    const nextChapters = splitBookIntoSections(target, numParts, minutesPerPart);
+    const nextChapters = splitBookIntoSections(target, numParts, minutesPerPart, mode);
     setState((prev) => ({
       ...prev,
       books: prev.books.map((b) =>
@@ -2665,8 +2709,10 @@ export default function App() {
       ),
     }));
     enqueueNotice(
-      `Split “${target.title}” into ${nextChapters.length} parts`,
-      `~${nextChapters[0]?.minutes || minutesPerPart || 6} min per part — much easier to start`,
+      mode === 'checkpoints'
+        ? `Created ${nextChapters.length} checkpoints for “${target.title}”`
+        : `Split “${target.title}” into ${nextChapters.length} parts`,
+      `~${nextChapters[0]?.minutes || minutesPerPart || 6} min per ${mode === 'checkpoints' ? 'checkpoint' : 'part'} — easier to reach small goals`,
     );
     return nextChapters.length;
   };
@@ -3039,7 +3085,7 @@ export default function App() {
             ? {
                 ...c,
                 targetDate: newTargetDate,
-                rescheduleCount: (c.rescheduleCount || 0) + 1,
+                ...withLoggedTargetMove(c, newTargetDate, 'checkin', now, true),
                 updatedAt: now,
               }
             : c,
@@ -3114,6 +3160,13 @@ export default function App() {
     languagePreferences: state.languagePreferences,
   });
 
+  const hiddenAgentSignals = computeHiddenAgentSignals({
+    books: state.books,
+    commitments: state.readingCommitments || [],
+    checkIns: state.accountabilityCheckIns || [],
+    dailyGoalMinutes: state.goal.dailyGoalMinutes,
+  });
+
   const voiceCompanion = useMempaVoiceCompanion({
     books: state.books,
     collections,
@@ -3130,6 +3183,7 @@ export default function App() {
       ],
       workingStyles: personalizationSnapshot.workingStyles.map((w) => w.content),
     },
+    hiddenSignals: hiddenAgentSignals,
     derivedInsights: state.derivedInsights || [],
     livingThemeSyntheses: state.livingThemeSyntheses || {},
     userMemories: state.userMemories || [],
@@ -3180,8 +3234,8 @@ export default function App() {
             enqueueNotice('Mempa is asleep', 'Tap the mic anytime to wake.');
           }
         },
-        onSplitBookIntoSections: (bookId, numParts, minutesPerPart) =>
-          handleSplitBookIntoParts(bookId, numParts, minutesPerPart),
+        onSplitBookIntoSections: (bookId, numParts, minutesPerPart, mode) =>
+          handleSplitBookIntoParts(bookId, numParts, minutesPerPart, mode),
         onSaveCommitment: (bookId, draft) => {
           const existing = getActiveCommitmentForBook(state.readingCommitments, bookId);
           const book = state.books.find((b) => b.id === bookId);
@@ -3210,23 +3264,23 @@ export default function App() {
           const now = new Date().toISOString();
           setState((prev) => ({
             ...prev,
-            readingCommitments: (prev.readingCommitments || []).map((c) =>
-              c.id === commitmentId
-                ? {
-                    ...c,
-                    status,
-                    ...(patch?.targetDate !== undefined ? { targetDate: patch.targetDate } : {}),
-                    ...(patch?.targetMinutesPerSession !== undefined
-                      ? { targetMinutesPerSession: patch.targetMinutesPerSession }
-                      : {}),
-                    rescheduleCount:
-                      patch?.targetDate !== undefined
-                        ? (c.rescheduleCount || 0) + 1
-                        : c.rescheduleCount,
-                    updatedAt: now,
-                  }
-                : c,
-            ),
+            readingCommitments: (prev.readingCommitments || []).map((c) => {
+              if (c.id !== commitmentId) return c;
+              const targetMoved = patch?.targetDate !== undefined;
+              const movedPatch = targetMoved
+                ? withLoggedTargetMove(c, patch?.targetDate ?? null, 'voice', now, true)
+                : {};
+              return {
+                ...c,
+                status,
+                ...(patch?.targetDate !== undefined ? { targetDate: patch.targetDate } : {}),
+                ...(patch?.targetMinutesPerSession !== undefined
+                  ? { targetMinutesPerSession: patch.targetMinutesPerSession }
+                  : {}),
+                ...movedPatch,
+                updatedAt: now,
+              };
+            }),
           }));
         },
         onSetBookStatus: (bookId, status) => {
