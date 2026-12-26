@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import type {
+  AccountabilityCheckInRecord,
+  AccountabilityResolution,
   AppTheme,
   AssistantConversation,
   Book,
@@ -31,6 +33,7 @@ import type {
   ReviewSchedule,
   ReviewSurface,
   SourceType,
+  StructuredMemoryItem,
   SupportedLanguageCode,
   UserMemory,
   VoiceCompanionTurn,
@@ -69,7 +72,9 @@ import { VoiceRecallDialog } from './components/VoiceRecallDialog';
 import { CommitmentPlannerModal } from './components/CommitmentPlannerModal';
 import { TalkToMempaView } from './components/TalkToMempaView';
 import { useMempaVoiceCompanion } from './hooks/useMempaVoiceCompanion';
-import { getActiveCommitmentForBook } from './lib/commitments';
+import { getActiveCommitmentForBook, localDateIso } from './lib/commitments';
+import { enforceEpistemicHonesty } from './lib/memoryEngine';
+import type { AccountabilityCheckInPrompt } from './lib/accountability';
 import { AddBookDialog, type ImportSourceTab } from './components/AddBookDialog';
 import { GoalSettingsDialog } from './components/GoalSettingsDialog';
 import { CollectionOnboardingDialog } from './components/CollectionOnboardingDialog';
@@ -2164,10 +2169,139 @@ export default function App() {
     setState((prev) => ({ ...prev, voiceCompanionTurns: [] }));
   };
 
+  // Structured Persistent Memory CRUD (Milestone 4: create, edit/correct, confirm, delete)
+  const handleAddStructuredMemory = (
+    item: Omit<StructuredMemoryItem, 'id' | 'createdAt' | 'updatedAt'>,
+  ) => {
+    const safe = enforceEpistemicHonesty(item);
+    const now = new Date().toISOString();
+    const created: StructuredMemoryItem = {
+      ...safe,
+      id: `smem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setState((prev) => ({
+      ...prev,
+      structuredMemories: [created, ...(prev.structuredMemories || [])],
+    }));
+  };
+
+  const handleUpdateStructuredMemory = (
+    memoryId: string,
+    patch: Partial<Pick<StructuredMemoryItem, 'content' | 'category' | 'userConfirmed' | 'userCorrected' | 'epistemicStage'>>,
+  ) => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      structuredMemories: (prev.structuredMemories || []).map((m) =>
+        m.id === memoryId
+          ? {
+              ...m,
+              ...patch,
+              userCorrected: patch.content !== undefined ? true : m.userCorrected,
+              userConfirmed: patch.content !== undefined ? true : patch.userConfirmed ?? m.userConfirmed,
+              updatedAt: now,
+            }
+          : m,
+      ),
+    }));
+  };
+
+  const handleDeleteStructuredMemory = (memoryId: string) => {
+    setState((prev) => ({
+      ...prev,
+      structuredMemories: (prev.structuredMemories || []).filter((m) => m.id !== memoryId),
+    }));
+  };
+
+  // Accountability Check-In Resolution & Conversational Rescheduling (Milestone 4)
+  const handleResolveAccountabilityCheckIn = (params: {
+    prompt: AccountabilityCheckInPrompt;
+    resolution: AccountabilityResolution;
+    newTargetDate?: string | null;
+    userNote?: string;
+    logObstacleToMemory?: boolean;
+  }) => {
+    const now = new Date().toISOString();
+    const today = localDateIso(0);
+    const { prompt, resolution, newTargetDate, userNote, logObstacleToMemory } = params;
+
+    const record: AccountabilityCheckInRecord = {
+      id: `checkin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      commitmentId: prompt.commitment.id,
+      bookId: prompt.book.id,
+      checkinDate: today,
+      triggerReason: prompt.triggerReason,
+      resolution,
+      userNote,
+      previousTargetDate: prompt.commitment.targetDate,
+      newTargetDate: newTargetDate ?? prompt.commitment.targetDate,
+      createdAt: now,
+    };
+
+    setState((prev) => {
+      let nextCommitments = prev.readingCommitments || [];
+      if (resolution === 'rescheduled' && newTargetDate !== undefined) {
+        nextCommitments = nextCommitments.map((c) =>
+          c.id === prompt.commitment.id
+            ? {
+                ...c,
+                targetDate: newTargetDate,
+                rescheduleCount: (c.rescheduleCount || 0) + 1,
+                updatedAt: now,
+              }
+            : c,
+        );
+      } else if (resolution === 'paused') {
+        nextCommitments = nextCommitments.map((c) =>
+          c.id === prompt.commitment.id ? { ...c, status: 'paused', updatedAt: now } : c,
+        );
+      }
+
+      let nextStructuredMemories = prev.structuredMemories || [];
+      if (logObstacleToMemory && userNote?.trim()) {
+        const obsMem: StructuredMemoryItem = {
+          id: `smem-obs-${Date.now()}`,
+          category: 'personal',
+          origin: 'user_said',
+          epistemicStage: 'understood',
+          content: `Reading obstacle on “${prompt.book.title}”: ${userNote.trim()}`,
+          evidenceQuote: userNote.trim(),
+          sourceBookId: prompt.book.id,
+          sourceBookTitle: prompt.book.title,
+          confidence: 1.0,
+          userConfirmed: true,
+          createdAt: now,
+          updatedAt: now,
+        };
+        nextStructuredMemories = [obsMem, ...nextStructuredMemories];
+      }
+
+      return {
+        ...prev,
+        readingCommitments: nextCommitments,
+        structuredMemories: nextStructuredMemories,
+        accountabilityCheckIns: [record, ...(prev.accountabilityCheckIns || [])].slice(0, 80),
+      };
+    });
+
+    if (resolution === 'rescheduled') {
+      enqueueNotice('Plan rescheduled calmly', newTargetDate ? `New target: ${newTargetDate}` : undefined);
+    } else if (resolution === 'paused') {
+      enqueueNotice('Commitment paused', 'Resume anytime without guilt.');
+    } else if (resolution === 'logged_obstacle') {
+      enqueueNotice('Saved to Mempa memory', 'Mempa will factor this into future check-ins.');
+    }
+  };
+
   const voiceCompanion = useMempaVoiceCompanion({
     books: state.books,
     recalls: state.recalls,
     commitments: state.readingCommitments || [],
+    readingSessions: state.readingSessions || [],
+    checkIns: state.accountabilityCheckIns || [],
+    structuredMemories: state.structuredMemories || [],
     userMemories: state.userMemories || [],
     personalizationEnabled,
     languagePreferences: state.languagePreferences,
@@ -2253,12 +2387,25 @@ export default function App() {
               isSampleShelf={Boolean(state.isSampleShelf)}
               books={state.books}
               readingCommitments={state.readingCommitments || []}
+              accountabilityCheckIns={state.accountabilityCheckIns || []}
               recalls={state.recalls}
               userMemories={personalizationEnabled ? state.userMemories || [] : []}
               weeklyReflections={state.weeklyReflections || []}
               onSaveWeeklyReflection={handleSaveWeeklyReflection}
               onOpenBook={handleOpenBook}
               onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
+              onResolveAccountabilityCheckIn={handleResolveAccountabilityCheckIn}
+              onUpdateReminderFrequency={(freq) =>
+                handleSaveCoachPreferences({ ...coachPreferences, reminderFrequency: freq })
+              }
+              onTalkThroughCheckIn={(prompt) => {
+                setActiveTab('talk');
+                void voiceCompanion.sendTextTurn(
+                  `Let's talk through my commitment on "${prompt.book.title}". ${prompt.headline}. Help me adjust calmly.`,
+                  'text',
+                  { surface: 'talk', focusBook: prompt.book },
+                );
+              }}
               onOpenLibrary={() => setActiveTab('library')}
               onOpenTalk={() => {
                 setAssistantSubTab('chat');
@@ -2412,6 +2559,10 @@ export default function App() {
               books={state.books}
               commitments={state.readingCommitments || []}
               turns={state.voiceCompanionTurns || []}
+              structuredMemories={state.structuredMemories || []}
+              onAddMemory={handleAddStructuredMemory}
+              onUpdateMemory={handleUpdateStructuredMemory}
+              onDeleteMemory={handleDeleteStructuredMemory}
               voiceState={voiceCompanion.voiceState}
               alwaysOnActive={voiceCompanion.alwaysOnActive}
               micMuted={voiceCompanion.micMuted}

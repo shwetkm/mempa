@@ -4,8 +4,11 @@ import {
   ArrowUp,
   BookOpen,
   Calendar,
+  Check,
   Mic,
   MicOff,
+  Pencil,
+  Plus,
   RefreshCw,
   Square,
   Trash2,
@@ -15,9 +18,11 @@ import {
 import type {
   Book,
   ReadingCommitment,
+  StructuredMemoryItem,
   SupportedLanguageCode,
   VoiceCompanionTurn,
 } from '../types/mempa';
+import { MEMORY_ORIGIN_LABELS } from '../lib/memoryEngine';
 import type { CompanionVoiceState } from './MempaCompanionVisuals';
 import { MempaPresenceRibbon } from './MempaCompanionVisuals';
 import { formatCommitmentDate } from '../lib/commitments';
@@ -28,6 +33,13 @@ type TalkToMempaViewProps = {
   books: Book[];
   commitments: ReadingCommitment[];
   turns: VoiceCompanionTurn[];
+  structuredMemories?: StructuredMemoryItem[];
+  onAddMemory?: (item: Omit<StructuredMemoryItem, 'id' | 'createdAt' | 'updatedAt'>) => void;
+  onUpdateMemory?: (
+    memoryId: string,
+    patch: Partial<Pick<StructuredMemoryItem, 'content' | 'category' | 'userConfirmed' | 'userCorrected' | 'epistemicStage'>>,
+  ) => void;
+  onDeleteMemory?: (memoryId: string) => void;
   voiceState: CompanionVoiceState;
   alwaysOnActive?: boolean;
   micMuted?: boolean;
@@ -63,6 +75,10 @@ export function TalkToMempaView({
   books,
   commitments,
   turns,
+  structuredMemories = [],
+  onAddMemory,
+  onUpdateMemory,
+  onDeleteMemory,
   voiceState,
   alwaysOnActive = false,
   micMuted = false,
@@ -92,6 +108,9 @@ export function TalkToMempaView({
   );
   const [focusBookId, setFocusBookId] = useState<string>('all');
   const [draft, setDraft] = useState('');
+  const [newMemDraft, setNewMemDraft] = useState('');
+  const [editingMemId, setEditingMemId] = useState<string | null>(null);
+  const [editingMemDraft, setEditingMemDraft] = useState('');
 
   const focusBook = useMemo(
     () => (focusBookId === 'all' ? null : books.find((b) => b.id === focusBookId) || null),
@@ -464,6 +483,146 @@ export function TalkToMempaView({
                     </div>
                   );
                 })}
+              </div>
+            )}
+          </section>
+
+          {/* Persistent Memory Verification & Correction Card (Milestone 4) */}
+          <section className="surface-card" style={{ padding: '1rem 1.1rem', display: 'flex', flexDirection: 'column', gap: '0.7rem' }} aria-label="What Mempa remembers">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+              <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase' }}>
+                WHAT MEMPA REMEMBERS ({structuredMemories.length})
+              </span>
+            </div>
+
+            {onAddMemory && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newMemDraft.trim()) return;
+                  onAddMemory({
+                    category: 'personal',
+                    origin: 'user_said',
+                    epistemicStage: 'understood',
+                    content: newMemDraft.trim(),
+                    evidenceQuote: newMemDraft.trim(),
+                    sourceBookId: focusBook?.id,
+                    sourceBookTitle: focusBook?.title,
+                    confidence: 1.0,
+                    userConfirmed: true,
+                  });
+                  setNewMemDraft('');
+                }}
+                style={{ display: 'flex', gap: '0.35rem' }}
+              >
+                <input
+                  type="text"
+                  value={newMemDraft}
+                  onChange={(e) => setNewMemDraft(e.target.value)}
+                  placeholder="Tell Mempa a preference or obstacle…"
+                  aria-label="Add persistent memory"
+                  className="commitment-date-input"
+                  style={{ flex: 1, minInlineSize: 0 }}
+                />
+                <button type="submit" className="btn btn-primary btn-sm" disabled={!newMemDraft.trim()} aria-label="Save memory">
+                  <Plus size={13} />
+                </button>
+              </form>
+            )}
+
+            {structuredMemories.length === 0 ? (
+              <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+                Mempa never fabricates memories. Add a reading preference, obstacle, or reflection above and you can correct or delete it anytime.
+              </p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                {structuredMemories.slice(0, 6).map((mem) => (
+                  <div
+                    key={mem.id}
+                    style={{
+                      padding: '0.6rem 0.72rem',
+                      borderRadius: '9px',
+                      background: 'var(--bg-surface-low)',
+                      border: '1px solid var(--border-hairline)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.3rem',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.35rem' }}>
+                      <span className={`memory-origin-badge ${mem.origin}`}>
+                        {MEMORY_ORIGIN_LABELS[mem.origin]}
+                        {mem.userCorrected ? ' · Corrected' : ''}
+                      </span>
+                      <div style={{ display: 'inline-flex', gap: '0.2rem' }}>
+                        {onUpdateMemory && editingMemId !== mem.id && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            style={{ padding: '0.15rem' }}
+                            aria-label={`Correct memory`}
+                            title="Correct memory"
+                            onClick={() => {
+                              setEditingMemId(mem.id);
+                              setEditingMemDraft(mem.content);
+                            }}
+                          >
+                            <Pencil size={12} />
+                          </button>
+                        )}
+                        {onDeleteMemory && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            style={{ padding: '0.15rem' }}
+                            aria-label="Delete memory"
+                            title="Delete memory"
+                            onClick={() => onDeleteMemory(mem.id)}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {editingMemId === mem.id ? (
+                      <div style={{ display: 'flex', gap: '0.3rem' }}>
+                        <input
+                          type="text"
+                          autoFocus
+                          value={editingMemDraft}
+                          onChange={(e) => setEditingMemDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && editingMemDraft.trim()) {
+                              onUpdateMemory?.(mem.id, { content: editingMemDraft.trim() });
+                              setEditingMemId(null);
+                            }
+                            if (e.key === 'Escape') setEditingMemId(null);
+                          }}
+                          className="commitment-date-input"
+                          style={{ flex: 1, minInlineSize: 0 }}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          aria-label="Save memory correction"
+                          onClick={() => {
+                            if (editingMemDraft.trim()) {
+                              onUpdateMemory?.(mem.id, { content: editingMemDraft.trim() });
+                            }
+                            setEditingMemId(null);
+                          }}
+                        >
+                          <Check size={12} />
+                        </button>
+                      </div>
+                    ) : (
+                      <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--ink-primary)', lineHeight: 1.45 }}>
+                        {mem.content}
+                      </p>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </section>

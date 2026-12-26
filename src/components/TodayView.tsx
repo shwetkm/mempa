@@ -19,6 +19,8 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AccountabilityCheckInRecord,
+  AccountabilityResolution,
   Book,
   CoachPreferences,
   DailyLogEntry,
@@ -31,6 +33,8 @@ import type {
   VoiceCompanionTurn,
   WeeklyReflectionEntry,
 } from '../types/mempa';
+import { AccountabilityCheckInCard } from './AccountabilityCheckInCard';
+import { detectDueAccountabilityCheckIns, type AccountabilityCheckInPrompt } from '../lib/accountability';
 import {
   formatCommitmentDate,
   getActiveCommitmentForBook,
@@ -78,12 +82,22 @@ type TodayViewProps = {
   isSampleShelf: boolean;
   books: Book[];
   readingCommitments?: ReadingCommitment[];
+  accountabilityCheckIns?: AccountabilityCheckInRecord[];
   recalls: RecallSession[];
   userMemories?: UserMemory[];
   weeklyReflections?: WeeklyReflectionEntry[];
   onSaveWeeklyReflection?: (entry: Omit<WeeklyReflectionEntry, 'id' | 'weekKey' | 'createdAt'>) => void;
   onOpenBook: (bookId: string, autoListen?: boolean) => void;
   onOpenCommitment?: (book: Book) => void;
+  onResolveAccountabilityCheckIn?: (params: {
+    prompt: AccountabilityCheckInPrompt;
+    resolution: AccountabilityResolution;
+    newTargetDate?: string | null;
+    userNote?: string;
+    logObstacleToMemory?: boolean;
+  }) => void;
+  onUpdateReminderFrequency?: (freq: NonNullable<CoachPreferences['reminderFrequency']>) => void;
+  onTalkThroughCheckIn?: (prompt: AccountabilityCheckInPrompt) => void;
   onOpenLibrary?: () => void;
   onOpenTalk?: () => void;
   voiceState?: CompanionVoiceState;
@@ -152,12 +166,16 @@ export function TodayView({
   isSampleShelf,
   books,
   readingCommitments = [],
+  accountabilityCheckIns = [],
   recalls,
   userMemories = [],
   weeklyReflections = [],
   onSaveWeeklyReflection,
   onOpenBook,
   onOpenCommitment,
+  onResolveAccountabilityCheckIn,
+  onUpdateReminderFrequency,
+  onTalkThroughCheckIn,
   onOpenLibrary,
   onOpenTalk,
   voiceState,
@@ -201,6 +219,19 @@ export function TodayView({
   const primaryCommitmentPair = useMemo(
     () => getPrimaryTodayCommitment(readingCommitments, activeLibrary),
     [readingCommitments, activeLibrary],
+  );
+
+  const dueAccountabilityPrompts = useMemo(
+    () =>
+      detectDueAccountabilityCheckIns({
+        commitments: readingCommitments,
+        books: activeLibrary,
+        dailyLog,
+        readingSessions,
+        checkIns: accountabilityCheckIns,
+        coachPreferences,
+      }),
+    [readingCommitments, activeLibrary, dailyLog, readingSessions, accountabilityCheckIns, coachPreferences],
   );
 
   // 1. Continue Reading: prioritize real active Reading Commitment, else most recently opened in-progress item
@@ -724,6 +755,18 @@ export function TodayView({
           setCompanionVoiceState('idle');
         }}
       />
+
+      {/* User-Approved Missed-Session & Approaching-Target Accountability Check-In (Milestone 4) */}
+      {dueAccountabilityPrompts.length > 0 && onResolveAccountabilityCheckIn && (
+        <AccountabilityCheckInCard
+          prompts={dueAccountabilityPrompts}
+          coachPreferences={coachPreferences}
+          onResolveCheckIn={onResolveAccountabilityCheckIn}
+          onUpdateReminderFrequency={(freq) => onUpdateReminderFrequency?.(freq)}
+          onOpenReader={(id) => onOpenBook(id, false)}
+          onTalkThroughCheckIn={(prompt) => onTalkThroughCheckIn?.(prompt)}
+        />
+      )}
 
       {/* Asymmetric 12-Col Editorial Grid (7 cols left: Today's Commitment Hero + Thought Trail / 5 cols right: Connections) */}
       <section className="today-editorial-grid">

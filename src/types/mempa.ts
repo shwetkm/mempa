@@ -73,6 +73,56 @@ export type VoiceCompanionTurn = {
   createdAt: string;
 };
 
+export type StructuredMemoryCategory = 'learned' | 'personal' | 'connected' | 'evolving' | 'applied';
+export type StructuredMemoryOrigin = 'user_said' | 'observed_activity' | 'system_inferred';
+export type EpistemicStage = 'saved' | 'read' | 'understood' | 'recalled' | 'applied';
+
+export type StructuredMemoryItem = {
+  id: string;
+  category: StructuredMemoryCategory;
+  /** Strictly distinguishes what the user explicitly said vs observed activity vs system inference */
+  origin: StructuredMemoryOrigin;
+  /** Never promoted to recalled/applied without real supporting evidence */
+  epistemicStage: EpistemicStage;
+  content: string;
+  evidenceQuote?: string;
+  sourceBookId?: string;
+  sourceBookTitle?: string;
+  relatedBookIds?: string[];
+  confidence: number;
+  userConfirmed: boolean;
+  userCorrected?: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AccountabilityTriggerReason =
+  | 'missed_session'
+  | 'approaching_target'
+  | 'weekly_rhythm'
+  | 'user_requested';
+
+export type AccountabilityResolution =
+  | 'rescheduled'
+  | 'lighter_today'
+  | 'paused'
+  | 'resumed_reading'
+  | 'logged_obstacle'
+  | 'dismissed';
+
+export type AccountabilityCheckInRecord = {
+  id: string;
+  commitmentId: string;
+  bookId: string;
+  checkinDate: string; // YYYY-MM-DD
+  triggerReason: AccountabilityTriggerReason;
+  resolution: AccountabilityResolution;
+  userNote?: string;
+  previousTargetDate?: string | null;
+  newTargetDate?: string | null;
+  createdAt: string;
+};
+
 export type CoachStyle = 'gentle' | 'balanced' | 'accountable';
 
 export type CoachPreferences = {
@@ -652,6 +702,8 @@ export type MempaReadState = {
   readingSessions?: ReadingSessionRecord[];
   readingCommitments?: ReadingCommitment[];
   voiceCompanionTurns?: VoiceCompanionTurn[];
+  structuredMemories?: StructuredMemoryItem[];
+  accountabilityCheckIns?: AccountabilityCheckInRecord[];
   coachPreferences?: CoachPreferences;
   feedbackLog?: AppFeedbackEntry[];
   weeklyReflections?: WeeklyReflectionEntry[];

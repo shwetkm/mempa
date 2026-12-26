@@ -233,6 +233,8 @@ export function loadMempaState(): MempaReadState {
       readingSessions: Array.isArray(parsed.readingSessions) ? parsed.readingSessions : [],
       readingCommitments: Array.isArray(parsed.readingCommitments) ? parsed.readingCommitments : [],
       voiceCompanionTurns: Array.isArray(parsed.voiceCompanionTurns) ? parsed.voiceCompanionTurns : [],
+      structuredMemories: Array.isArray(parsed.structuredMemories) ? parsed.structuredMemories : [],
+      accountabilityCheckIns: Array.isArray(parsed.accountabilityCheckIns) ? parsed.accountabilityCheckIns : [],
       coachPreferences: {
         ...DEFAULT_COACH_PREFERENCES,
         ...(parsed.coachPreferences || {}),

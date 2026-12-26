@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
+  AccountabilityCheckInRecord,
   Book,
   CommitmentCadence,
   LanguagePreferences,
   ReadingCommitment,
+  ReadingSessionRecord,
   RecallSession,
+  StructuredMemoryItem,
   SupportedLanguageCode,
   UserMemory,
   VoiceCompanionSurface,
   VoiceCompanionTurn,
 } from '../types/mempa';
+import { retrieveCrossSessionMemoryContext } from '../lib/memoryEngine';
 import type { CompanionVoiceState } from '../components/MempaCompanionVisuals';
 import { AlwaysOnVoiceMonitor, type RecordedAudio } from '../lib/audioRecorder';
 import {
@@ -101,6 +105,9 @@ type UseMempaVoiceCompanionArgs = {
   books: Book[];
   recalls: RecallSession[];
   commitments: ReadingCommitment[];
+  readingSessions?: ReadingSessionRecord[];
+  checkIns?: AccountabilityCheckInRecord[];
+  structuredMemories?: StructuredMemoryItem[];
   userMemories: UserMemory[];
   personalizationEnabled: boolean;
   languagePreferences?: LanguagePreferences;
@@ -119,6 +126,9 @@ export function useMempaVoiceCompanion({
   books,
   recalls,
   commitments,
+  readingSessions = [],
+  checkIns = [],
+  structuredMemories = [],
   userMemories,
   personalizationEnabled,
   languagePreferences,
@@ -329,22 +339,25 @@ export function useMempaVoiceCompanion({
       setVoiceState('thinking');
 
       try {
-        const commitSummary = buildCommitmentContextBlock(commitments, books);
+        const crossSessionBlock = retrieveCrossSessionMemoryContext({
+          structuredMemories,
+          books,
+          commitments,
+          readingSessions,
+          checkIns,
+          focusBookId: context.focusBook?.id,
+        });
         const augmentedMemories: UserMemory[] = [
           ...(personalizationEnabled ? userMemories : []),
-          ...(commitSummary
-            ? [
-                {
-                  id: 'sys-commitments',
-                  category: 'goal' as const,
-                  content: [commitSummary, context.extraSystemContext].filter(Boolean).join('\n'),
-                  evidence: 'Active reading commitments',
-                  pinned: true,
-                  createdAt: new Date().toISOString(),
-                  updatedAt: new Date().toISOString(),
-                },
-              ]
-            : []),
+          {
+            id: 'sys-cross-session-memory',
+            category: 'goal' as const,
+            content: [crossSessionBlock, context.extraSystemContext].filter(Boolean).join('\n\n'),
+            evidence: 'Verified persistent memory & reading activity',
+            pinned: true,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          },
         ];
 
         const history = turns.slice(-8).map((t) => ({
@@ -403,14 +416,17 @@ export function useMempaVoiceCompanion({
     [
       activeLanguage,
       books,
+      checkIns,
       closeWsSession,
       commitments,
       onAppendTurns,
       personalizationEnabled,
+      readingSessions,
       recalls,
       resumeAlwaysOnListening,
       speakWithBulbul,
       stopPlayback,
+      structuredMemories,
       turns,
       userMemories,
     ],
