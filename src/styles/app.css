@@ -7828,6 +7828,26 @@ html[data-theme='dark'] .commitment-chip.selected {
   color: var(--brand-forest);
 }
 
+/* Proactive End-of-Book / Last-Page Check-In inside Reader */
+.reader-end-checkin-card {
+  position: fixed;
+  inset-block-end: 5.15rem;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  inline-size: min(500px, calc(100vw - 1.5rem));
+  z-index: 46;
+  background: var(--bg-card, #ffffff);
+  border: 1px solid rgba(171, 53, 19, 0.24);
+  border-inline-start: 3px solid var(--brand-coral);
+  border-radius: 14px;
+  padding: 0.95rem 1.05rem;
+  box-shadow: 0 18px 44px rgba(3, 37, 23, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 0.72rem;
+  animation: toastSlideIn 200ms ease-out;
+}
+
 @media (max-width: 900px) {
   .library-v2-layout {
     grid-template-columns: 1fr;

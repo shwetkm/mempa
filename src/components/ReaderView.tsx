@@ -166,6 +166,9 @@ type ReaderViewProps = {
   onOpenVoiceCompanion?: (passage?: string) => void;
   onToggleBookmark?: (bookId: string, bookmark: Omit<ReadingBookmark, 'id' | 'createdAt'>) => void;
   onDeleteBookmark?: (bookId: string, bookmarkId: string) => void;
+  onMarkBookAsRead?: (bookId: string) => void;
+  onSetActualProgress?: (bookId: string, payload: { progressPct: number; pageNumber?: number }) => void;
+  onSpeakEndOfBookPrompt?: (book: Book) => void;
 };
 
 const SPEAKERS = [
@@ -272,6 +275,9 @@ export function ReaderView({
   onOpenVoiceCompanion,
   onToggleBookmark,
   onDeleteBookmark,
+  onMarkBookAsRead,
+  onSetActualProgress,
+  onSpeakEndOfBookPrompt,
 }: ReaderViewProps) {
   const collectionOptions = useMemo(
     () => flattenCollectionOptions(collections, [book]),
@@ -312,6 +318,65 @@ export function ReaderView({
   const [bookmarkToast, setBookmarkToast] = useState<string | null>(null);
   const [memorySparks, setMemorySparks] = useState<ReadingMemorySpark[]>([]);
   const [sparkDismissedKey, setSparkDismissedKey] = useState<string>('');
+
+  // Proactive End-of-Book / Last-Page Check-In ("Mark as read, or how much have you actually read?")
+  const [scrolledToFinalEnd, setScrolledToFinalEnd] = useState(false);
+  const [endPromptDismissedBookId, setEndPromptDismissedBookId] = useState<string | null>(null);
+  const [endPromptMode, setEndPromptMode] = useState<'ask' | 'adjust'>('ask');
+  const [actualPctDraft, setActualPctDraft] = useState<number>(50);
+  const [actualPageDraft, setActualPageDraft] = useState<string>('');
+  const spokenEndPromptBookRef = useRef<string | null>(null);
+
+  const isOnFinalChapter = useMemo(() => {
+    const chapters = book.chapters || [];
+    if (chapters.length <= 1) return true;
+    return chapters[chapters.length - 1]?.id === activeChapter.id;
+  }, [book.chapters, activeChapter.id]);
+
+  const totalBookPages = book.pdfPageCount || book.totalPages || 0;
+  const reachedLastPageOr100 = useMemo(() => {
+    if (book.finished) return false;
+    const hitPdfEnd = Boolean(
+      book.pdfPageCount && book.pdfPageCount >= 1 && (book.lastPdfPage || 1) >= book.pdfPageCount,
+    );
+    const hitPhysicalEnd = Boolean(
+      book.totalPages && book.totalPages >= 1 && (book.currentPage || 0) >= book.totalPages,
+    );
+    const hitPct100 = book.progressPct >= 100;
+    const hitScrollEnd = scrolledToFinalEnd && isOnFinalChapter && viewMode !== 'pdf';
+    return hitPdfEnd || hitPhysicalEnd || hitPct100 || hitScrollEnd;
+  }, [
+    book.finished,
+    book.pdfPageCount,
+    book.lastPdfPage,
+    book.totalPages,
+    book.currentPage,
+    book.progressPct,
+    scrolledToFinalEnd,
+    isOnFinalChapter,
+    viewMode,
+  ]);
+
+  const showEndOfBookPrompt =
+    reachedLastPageOr100 && endPromptDismissedBookId !== book.id && Boolean(onMarkBookAsRead);
+
+  // Reset end-of-book state cleanly when switching books
+  useEffect(() => {
+    setScrolledToFinalEnd(false);
+    setEndPromptMode('ask');
+    setEndPromptDismissedBookId(null);
+    const fallbackPct = book.progressPct > 0 && book.progressPct < 100 ? book.progressPct : 50;
+    setActualPctDraft(fallbackPct);
+    setActualPageDraft(totalBookPages > 0 ? String(Math.max(1, Math.round((fallbackPct / 100) * totalBookPages))) : '');
+  }, [book.id, totalBookPages]);
+
+  // If voice companion is already awake when user reaches the last page, proactively ask aloud once
+  useEffect(() => {
+    if (!showEndOfBookPrompt || !voiceActive || !onSpeakEndOfBookPrompt) return;
+    if (spokenEndPromptBookRef.current === book.id) return;
+    spokenEndPromptBookRef.current = book.id;
+    onSpeakEndOfBookPrompt(book);
+  }, [showEndOfBookPrompt, voiceActive, onSpeakEndOfBookPrompt, book]);
 
   // Phase 3: Quiet Reading-Time Cross-Book Memory Sparks (zero distraction, 100% grounded)
   useEffect(() => {
@@ -650,6 +715,9 @@ export function ReaderView({
       debounceTimer = window.setTimeout(() => {
         const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
         const pct = Math.min(100, Math.max(0, Math.round((window.scrollY / maxScroll) * 100)));
+        if (pct >= 96 && isOnFinalChapter && !book.finished) {
+          setScrolledToFinalEnd(true);
+        }
         const blockEls = Array.from(document.querySelectorAll<HTMLElement>('[data-block-id]'));
         const visibleEl = blockEls.find((el) => el.getBoundingClientRect().top >= 60);
         onSaveReadingPosition(book.id, {
@@ -663,7 +731,7 @@ export function ReaderView({
       window.removeEventListener('scroll', onScroll);
       if (debounceTimer) window.clearTimeout(debounceTimer);
     };
-  }, [book.id, viewMode, onSaveReadingPosition]);
+  }, [book.id, viewMode, onSaveReadingPosition, isOnFinalChapter, book.finished]);
 
   const playBase64OrBrowser = (
     audioBase64: string | null,
@@ -2916,6 +2984,166 @@ export function ReaderView({
             </div>
           )}
         </div>
+      )}
+
+      {/* Proactive End-of-Book / Last-Page Check-In */}
+      {showEndOfBookPrompt && (
+        <aside
+          className="reader-end-checkin-card"
+          role="dialog"
+          aria-label="Reached the end of this read"
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.6rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem' }}>
+              <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', letterSpacing: '0.07em' }}>
+                REACHED THE LAST PAGE · 100%
+              </span>
+              <strong style={{ fontFamily: 'var(--font-serif)', fontSize: '1.08rem', color: 'var(--ink-primary)', lineHeight: 1.3 }}>
+                Finished reading “{book.title}”?
+              </strong>
+              <span style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                {endPromptMode === 'ask'
+                  ? 'Mark it as read so it clears from Continue Reading — or let Mempa know how much you’ve actually read.'
+                  : 'Set how far you’ve genuinely read so Continue Reading picks up at the right spot.'}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              aria-label="Dismiss end-of-book check-in"
+              style={{ padding: '0.18rem' }}
+              onClick={() => setEndPromptDismissedBookId(book.id)}
+            >
+              <X size={14} />
+            </button>
+          </div>
+
+          {endPromptMode === 'ask' ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  onMarkBookAsRead?.(book.id);
+                  setEndPromptDismissedBookId(book.id);
+                }}
+              >
+                <CheckCircle2 size={14} /> Yes, mark as read
+              </button>
+              <button
+                type="button"
+                className="btn btn-soft btn-sm"
+                onClick={() => setEndPromptMode('adjust')}
+              >
+                Not yet — set how far I’ve read
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                {[10, 25, 50, 75, 90].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={`btn btn-sm ${actualPctDraft === preset ? 'btn-primary' : 'btn-soft'}`}
+                    style={{ fontSize: '0.75rem', padding: '0.2rem 0.55rem' }}
+                    onClick={() => {
+                      setActualPctDraft(preset);
+                      if (totalBookPages > 0) {
+                        setActualPageDraft(String(Math.max(1, Math.min(totalBookPages - 1, Math.round((preset / 100) * totalBookPages)))));
+                      }
+                    }}
+                  >
+                    {preset}%
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1, minInlineSize: '180px', fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                  <input
+                    type="range"
+                    min={0}
+                    max={99}
+                    value={actualPctDraft}
+                    aria-label="Actual percentage read"
+                    style={{ flex: 1, accentColor: 'var(--brand-forest)' }}
+                    onChange={(e) => {
+                      const nextPct = Math.min(99, Math.max(0, Number(e.target.value) || 0));
+                      setActualPctDraft(nextPct);
+                      if (totalBookPages > 0) {
+                        setActualPageDraft(String(Math.max(0, Math.min(totalBookPages - 1, Math.round((nextPct / 100) * totalBookPages)))));
+                      }
+                    }}
+                  />
+                  <strong className="font-mono-sm" style={{ color: 'var(--ink-primary)', minInlineSize: '36px' }}>
+                    {actualPctDraft}%
+                  </strong>
+                </label>
+
+                {totalBookPages > 0 && (
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                    <span>Page</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={Math.max(0, totalBookPages - 1)}
+                      value={actualPageDraft}
+                      aria-label="Actual page read"
+                      style={{
+                        inlineSize: '64px',
+                        padding: '0.25rem 0.45rem',
+                        borderRadius: '7px',
+                        border: '1px solid var(--border-strong)',
+                        background: 'var(--bg-surface)',
+                        color: 'var(--ink-primary)',
+                        fontSize: '0.82rem',
+                      }}
+                      onChange={(e) => {
+                        setActualPageDraft(e.target.value);
+                        const num = Number(e.target.value);
+                        if (!Number.isNaN(num) && totalBookPages > 0) {
+                          const clamped = Math.max(0, Math.min(totalBookPages - 1, Math.round(num)));
+                          setActualPctDraft(Math.min(99, Math.round((clamped / totalBookPages) * 100)));
+                        }
+                      }}
+                    />
+                    <span>of {totalBookPages}</span>
+                  </label>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    const parsedPage =
+                      totalBookPages > 0 && actualPageDraft.trim() !== ''
+                        ? Math.max(0, Math.min(totalBookPages - 1, Math.round(Number(actualPageDraft) || 0)))
+                        : undefined;
+                    onSetActualProgress?.(book.id, {
+                      progressPct: Math.min(99, Math.max(0, actualPctDraft)),
+                      pageNumber: parsedPage,
+                    });
+                    setScrolledToFinalEnd(false);
+                    setEndPromptDismissedBookId(book.id);
+                    setEndPromptMode('ask');
+                  }}
+                >
+                  Save actual progress
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setEndPromptMode('ask')}
+                >
+                  Back
+                </button>
+              </div>
+            </div>
+          )}
+        </aside>
       )}
 
       {/* Minimal Unobtrusive Bottom Reader Bar (Primary Stitch Reading.html) */}

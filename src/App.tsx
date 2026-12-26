@@ -590,9 +590,9 @@ export default function App() {
         };
       });
 
-      return applyHabitProgress(prev, {
+      const nextState = applyHabitProgress(prev, {
         noticeTitle: bookJustFinished ? `Finished “${targetBook.title}”` : 'Chapter completed',
-        noticeSubtitle: bookJustFinished ? 'Added to your yearly book goal' : undefined,
+        noticeSubtitle: bookJustFinished ? 'Removed from Continue Reading & added to your goal' : undefined,
         books: nextBooks,
         goalPatch: bookJustFinished
           ? { booksFinished: prev.goal.booksFinished + 1, minutesToday: prev.goal.minutesToday + 2 }
@@ -602,6 +602,16 @@ export default function App() {
           dailyQuests: { ...g.dailyQuests, minutesLogged: g.dailyQuests.minutesLogged + 2 },
         }),
       });
+      if (!bookJustFinished) return nextState;
+      const nowIso = new Date().toISOString();
+      return {
+        ...nextState,
+        readingCommitments: (nextState.readingCommitments || []).map((c) =>
+          c.bookId === bookId && (c.status === 'active' || c.status === 'paused')
+            ? { ...c, status: 'completed' as const, updatedAt: nowIso }
+            : c,
+        ),
+      };
     });
 
     // Phase 2: Auto-evolve the book's Living Theme in background on chapter completion
@@ -624,12 +634,15 @@ export default function App() {
       if (!target) return prev;
       const markingFinished = !target.finished;
 
+      const now = new Date().toISOString();
       const nextBooks = prev.books.map((b) =>
         b.id === bookId
           ? {
               ...b,
               finished: markingFinished,
+              planned: markingFinished ? false : b.planned,
               progressPct: markingFinished ? 100 : Math.min(90, b.progressPct),
+              minutesLeft: markingFinished ? 0 : b.minutesLeft,
               dueForRecall:
                 markingFinished && (b.readingMode || 'remember') === 'remember' && b.retentionPct === null
                   ? true
@@ -639,13 +652,22 @@ export default function App() {
           : b,
       );
 
+      const nextCommitments = markingFinished
+        ? (prev.readingCommitments || []).map((c) =>
+            c.bookId === bookId && (c.status === 'active' || c.status === 'paused')
+              ? { ...c, status: 'completed' as const, updatedAt: now }
+              : c,
+          )
+        : prev.readingCommitments || [];
+
       if (markingFinished) {
-        enqueueNotice(`Finished “${target.title}”`, 'Yearly book goal updated');
+        enqueueNotice(`Marked “${target.title}” as read`, 'Removed from Continue Reading');
       }
 
       return {
         ...prev,
         books: nextBooks,
+        readingCommitments: nextCommitments,
         goal: {
           ...prev.goal,
           booksFinished: markingFinished
@@ -663,6 +685,58 @@ export default function App() {
       });
       void maybeAutoRefreshPersonalization('book_finished');
     }
+  };
+
+  /** Explicitly marks a book as read (e.g. from the Last-Page check-in or voice confirmation) and clears it from Continue Reading. */
+  const handleMarkBookAsRead = (bookId: string) => {
+    const target = state.books.find((b) => b.id === bookId);
+    if (!target || target.finished) return;
+    handleToggleFinishBook(bookId);
+  };
+
+  /** Records honest partial progress when a user reached 100%/last page without finishing the book. */
+  const handleSetActualProgress = (
+    bookId: string,
+    payload: { progressPct: number; pageNumber?: number },
+  ) => {
+    const target = state.books.find((b) => b.id === bookId);
+    if (!target) return;
+    const clampedPct = Math.min(99, Math.max(0, Math.round(payload.progressPct)));
+    const now = new Date().toISOString();
+
+    setState((prev) => ({
+      ...prev,
+      books: prev.books.map((b) => {
+        if (b.id !== bookId) return b;
+        const totalP = b.pdfPageCount || b.totalPages || 0;
+        const resolvedPage =
+          payload.pageNumber !== undefined && totalP > 0
+            ? Math.max(0, Math.min(totalP - 1, Math.round(payload.pageNumber)))
+            : totalP > 0
+              ? Math.max(0, Math.min(totalP - 1, Math.round((clampedPct / 100) * totalP)))
+              : undefined;
+        const baseTotalMins = Math.max(
+          15,
+          (b.chapters || []).reduce((s, c) => s + (c.minutes || 8), 0),
+          totalP > 0 ? Math.round(totalP * 1.5) : 20,
+        );
+        const remainingMins = Math.max(1, Math.round((baseTotalMins * (100 - clampedPct)) / 100));
+        return {
+          ...b,
+          finished: false,
+          progressPct: clampedPct,
+          ...(b.pdfPageCount && resolvedPage !== undefined ? { lastPdfPage: Math.max(1, resolvedPage) } : {}),
+          ...(b.totalPages && resolvedPage !== undefined ? { currentPage: resolvedPage } : {}),
+          lastScrollPct: clampedPct,
+          minutesLeft: remainingMins,
+          lastOpenedAt: now,
+        };
+      }),
+    }));
+    enqueueNotice(
+      `Updated “${target.title}” to ${clampedPct}% read`,
+      'Kept accurately in Continue Reading',
+    );
   };
 
   const handleUpdateKnowledgeGraph = (updater: (prev: KnowledgeGraphState) => KnowledgeGraphState) => {
@@ -1637,7 +1711,6 @@ export default function App() {
       const prevPage = target.currentPage ?? 0;
       const pct = Math.min(100, Math.round((clampedPage / resolvedTotal) * 100));
       const reachedEnd = clampedPage >= resolvedTotal;
-      const newlyFinished = reachedEnd && !target.finished;
       const loggedMin = clampedPage > prevPage ? Math.min(15, Math.max(2, Math.round((clampedPage - prevPage) * 1.2))) : 0;
 
       const nextBooks = prev.books.map((b) =>
@@ -1649,7 +1722,6 @@ export default function App() {
               progressPct: pct,
               chapterTitle: chapterOrSection?.trim() || b.chapterTitle,
               minutesLeft: Math.max(0, Math.round((resolvedTotal - clampedPage) * 1.5)),
-              finished: reachedEnd ? true : b.finished,
               lastOpenedAt: new Date().toISOString(),
             }
           : b,
@@ -1657,13 +1729,13 @@ export default function App() {
 
       if (loggedMin > 0) {
         return applyHabitProgress(prev, {
-          noticeTitle: newlyFinished
-            ? `Finished “${target.title}”!`
+          noticeTitle: reachedEnd && !target.finished
+            ? `Reached the last page of “${target.title}”`
             : `Updated to page ${clampedPage} of ${resolvedTotal}`,
+          noticeSubtitle: reachedEnd && !target.finished ? 'Confirm if you want to mark it as read' : undefined,
           books: nextBooks,
           goalPatch: {
             minutesToday: prev.goal.minutesToday + loggedMin,
-            booksFinished: newlyFinished ? prev.goal.booksFinished + 1 : prev.goal.booksFinished,
           },
           gamPatch: (g) => ({
             ...g,
@@ -3285,8 +3357,7 @@ export default function App() {
         },
         onSetBookStatus: (bookId, status) => {
           if (status === 'archived') handleUpdateBookMeta(bookId, { archived: true, planned: false });
-          else if (status === 'finished')
-            handleUpdateBookMeta(bookId, { archived: false, finished: true, planned: false, progressPct: 100 });
+          else if (status === 'finished') handleMarkBookAsRead(bookId);
           else if (status === 'planned')
             handleUpdateBookMeta(bookId, { archived: false, finished: false, planned: true });
           else if (status === 'to_read')
@@ -3345,10 +3416,23 @@ export default function App() {
         onDeleteMemory: handleDeleteStructuredMemory,
         onLogReadingProgress: (bookId, patch) => {
           if (patch.minutesRead) handleLogReadingMinutes(patch.minutesRead, false);
+          const b = state.books.find((x) => x.id === bookId);
+          const totalP = b?.pdfPageCount || b?.totalPages || 0;
           if (patch.currentPage !== undefined) {
-            handleUpdatePhysicalProgress(bookId, patch.currentPage);
+            if (totalP > 0 && patch.currentPage < totalP) {
+              handleSetActualProgress(bookId, {
+                progressPct: Math.min(99, Math.round((patch.currentPage / totalP) * 100)),
+                pageNumber: patch.currentPage,
+              });
+            } else {
+              handleUpdatePhysicalProgress(bookId, patch.currentPage);
+            }
           } else if (patch.progressPct !== undefined) {
-            handleUpdateBookMeta(bookId, { progressPct: patch.progressPct });
+            if (patch.progressPct >= 100) {
+              handleMarkBookAsRead(bookId);
+            } else {
+              handleSetActualProgress(bookId, { progressPct: patch.progressPct });
+            }
           }
         },
         onUpdatePreferences: (patch) => {
@@ -3687,6 +3771,13 @@ export default function App() {
               }}
               onToggleBookmark={handleToggleBookmark}
               onDeleteBookmark={handleDeleteBookmark}
+              onMarkBookAsRead={handleMarkBookAsRead}
+              onSetActualProgress={handleSetActualProgress}
+              onSpeakEndOfBookPrompt={(reachedBook) =>
+                void voiceCompanion.speakPrompt(
+                  `You just reached the last page of ${reachedBook.title}. Should I mark it as read, or how much of it have you actually read so far?`,
+                )
+              }
             />
           )}
 

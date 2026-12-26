@@ -106,7 +106,7 @@ export function getBookCollectionIds(book: Pick<Book, 'collectionId' | 'collecti
 
 export function getReadingStatus(book: Book): ReadingStatus {
   if (book.archived) return 'archived';
-  if (book.finished || book.progressPct >= 100) return 'finished';
+  if (book.finished) return 'finished';
   if (book.progressPct > 0 || (book.currentPage ?? 0) > 0 || (book.lastPdfPage ?? 0) > 1) {
     return 'reading';
   }

@@ -590,7 +590,7 @@ export default async function handler(req, res) {
 
   const activeBookBlock = activeBook
     ? [
-        `CURRENTLY OPEN / FOCUSED ITEM: id="${activeBook.id}" | "${activeBook.title}" by ${activeBook.author || 'Unknown'} | progress=${activeBook.progressPct || 0}%${activeBook.chapterTitle ? ` | activeSection="${activeBook.chapterTitle}"` : ''}${activeBook.currentPage ? ` | page ${activeBook.currentPage}/${activeBook.totalPages || '?'}` : ''}`,
+        `CURRENTLY OPEN / FOCUSED ITEM: id="${activeBook.id}" | "${activeBook.title}" by ${activeBook.author || 'Unknown'} | progress=${activeBook.progressPct || 0}% | finished=${Boolean(activeBook.finished)}${activeBook.reachedEndPendingConfirmation ? ' [REACHED LAST PAGE / 100% — NOT YET MARKED AS READ]' : ''}${activeBook.chapterTitle ? ` | activeSection="${activeBook.chapterTitle}"` : ''}${activeBook.currentPage ? ` | page ${activeBook.currentPage}/${activeBook.totalPages || '?'}` : ''}`,
         Array.isArray(activeBook.chapters) && activeBook.chapters.length > 1
           ? `Sections/Parts: ${activeBook.chapters.map((c, idx) => `[${idx + 1}] ${c.title} (${c.minutes || 5}m${c.isActive ? ', OPEN NOW' : ''}${c.completed ? ', done' : ''})`).join(' | ')}`
           : '',
@@ -641,6 +641,12 @@ ${explicitRequestedLang ? `- EXPLICIT LANGUAGE OVERRIDE (HIGHEST PRIORITY): The 
   Check LONG-DOCUMENT CHECKPOINT CANDIDATES in HIDDEN AGENT TELEMETRY below. Whenever the user opens, discusses, commits to, feels overwhelmed by, stalls on, or tries to postpone ANY long document listed there:
   - Proactively OFFER to split it into small, reachable checkpoints/milestones (naming the suggested checkpoint count and minutes or pages per checkpoint, e.g. "This is a 45-minute read — want me to break it into 5 checkpoints of ~9 minutes each so we only aim for Checkpoint 1 today?"). When you are OFFERING (before the user agrees), return "toolCalls": [] — do NOT run split_into_sections until they say yes!
   - Once the user agrees ("yes", "sure", "do it") OR directly asks to split/create checkpoints/milestones, IMMEDIATELY call split_into_sections with "mode": "checkpoints" so numbered milestones ("Checkpoint 1 of N", ...) are created directly inside their Reader and Today plan!
+- LAST PAGE / 100% COMPLETION CONFIRMATION RULE:
+  Whenever CURRENTLY OPEN / FOCUSED ITEM shows "[REACHED LAST PAGE / 100% — NOT YET MARKED AS READ]":
+  - Do NOT assume the user actually finished the entire book just because they reached the last page!
+  - Proactively ask them whether to mark it as read (and remove it from Continue Reading) OR, if they haven't finished it, how much of it they've actually read so far.
+  - If they confirm they finished it ("yes", "mark as read", "I finished it"), call update_book_status {"bookId": "<activeBook.id>", "status": "finished"}.
+  - If they say they haven't finished and give an actual amount ("only 40%", "halfway", "page 60"), call log_reading_progress {"bookId": "<activeBook.id>", "progressPct": <0-99>} (and/or "currentPage": <number>) so their real progress is preserved!
 - STRICT LIBRARY HONESTY: ONLY reference book or article titles that literally appear in USER LIBRARY below.
 - VOICE BREVITY (CRITICAL): Keep EVERY spoken "reply" to 1-2 short natural sentences (under ~40 words, plain text only, NO markdown) unless the user explicitly asks for a detailed breakdown. When listing library items or commitments, name only the top 2-3 highlights — NEVER recite long monologues!
 

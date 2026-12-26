@@ -1670,11 +1670,24 @@ export async function runVoiceAgentTurn(params: {
                 .join('\n')
                 .slice(0, 1400),
             }));
+          const reachedEndPendingConfirmation =
+            !params.activeBook.finished &&
+            (params.activeBook.progressPct >= 100 ||
+              Boolean(
+                params.activeBook.pdfPageCount &&
+                  (params.activeBook.lastPdfPage || 1) >= params.activeBook.pdfPageCount,
+              ) ||
+              Boolean(
+                params.activeBook.totalPages &&
+                  (params.activeBook.currentPage || 0) >= params.activeBook.totalPages,
+              ));
           return {
             id: params.activeBook.id,
             title: params.activeBook.title,
             author: params.activeBook.author,
             progressPct: params.activeBook.progressPct,
+            finished: Boolean(params.activeBook.finished),
+            reachedEndPendingConfirmation,
             chapterTitle: activeCh?.title || params.activeBook.chapterTitle,
             chapters: chapters.slice(0, 10).map((c) => ({
               id: c.id,
@@ -1683,8 +1696,8 @@ export async function runVoiceAgentTurn(params: {
               completed: Boolean(c.completed),
               isActive: c.id === activeCh?.id,
             })),
-            currentPage: params.activeBook.currentPage,
-            totalPages: params.activeBook.totalPages,
+            currentPage: params.activeBook.currentPage || params.activeBook.lastPdfPage,
+            totalPages: params.activeBook.totalPages || params.activeBook.pdfPageCount,
             sourceText: sourceBlocks
               .slice(0, 45)
               .map((b) => b.text)
