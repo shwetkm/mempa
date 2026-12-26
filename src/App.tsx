@@ -51,7 +51,15 @@ import {
   synthesizeDerivedInsights,
   type DesignedCollectionGroup,
 } from './lib/sarvamApi';
-import { createBlankState, loadMempaState, resetMempaState, saveMempaState } from './lib/storage';
+import {
+  createBlankState,
+  loadMempaState,
+  loadSarvamDemoState,
+  resetMempaState,
+  resetSarvamDemoState,
+  saveMempaState,
+  saveSarvamDemoState,
+} from './lib/storage';
 import { deletePdfBinary } from './lib/pdfStore';
 import { getDescendantCollectionIds } from './lib/collections';
 import {
@@ -238,18 +246,54 @@ export default function App() {
   const cloudConfiguredRef = useRef<boolean>(false);
   const cloudSyncTimerRef = useRef<number | null>(null);
 
+  const isSarvamDemoUser = authSession.authenticated && authSession.user?.provider === 'demo';
+  const prevDemoUserRef = useRef<boolean>(false);
+
+  // Switch cleanly into isolated Sarvam Demo workspace on demo login (and restore personal state on sign-out)
   useEffect(() => {
-    const res = saveMempaState(state);
+    if (authLoading) return;
+    if (isSarvamDemoUser && !prevDemoUserRef.current) {
+      prevDemoUserRef.current = true;
+      const demoState = loadSarvamDemoState();
+      setState(demoState);
+      setActiveTab('today');
+      setSelectedCollectionId('all');
+      setActiveBookId(demoState.books[0]?.id || 'sarvam-voice-agents');
+      setVoiceDockOpen(false);
+    } else if (!isSarvamDemoUser && prevDemoUserRef.current) {
+      prevDemoUserRef.current = false;
+      const personalState = loadMempaState();
+      setState(personalState);
+      setActiveTab('today');
+      setSelectedCollectionId('all');
+      setActiveBookId(personalState.books[0]?.id || 'book-kahneman');
+      setVoiceDockOpen(false);
+    }
+  }, [isSarvamDemoUser, authLoading]);
+
+  const handleResetSarvamDemo = () => {
+    const fresh = resetSarvamDemoState();
+    setState(fresh);
+    setActiveTab('today');
+    setSelectedCollectionId('all');
+    setActiveBookId(fresh.books[0]?.id || 'sarvam-voice-agents');
+    setVoiceDockOpen(false);
+    enqueueNotice('Sarvam demo workspace reset', 'All 5 demo stories are ready from a clean slate');
+  };
+
+  useEffect(() => {
+    if (authLoading) return;
+    const res = isSarvamDemoUser ? saveSarvamDemoState(state) : saveMempaState(state);
     if (res.warning) {
       setStorageWarning(res.warning);
     }
-    if (cloudConfiguredRef.current) {
+    if (cloudConfiguredRef.current && authSession.authenticated) {
       if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current);
       cloudSyncTimerRef.current = window.setTimeout(() => {
         void pushCloudSnapshot(state);
       }, 4500);
     }
-  }, [state]);
+  }, [state, isSarvamDemoUser, authLoading, authSession.authenticated]);
 
   // Detect optional Neon Postgres cloud sync availability once on boot
   useEffect(() => {
@@ -3608,6 +3652,7 @@ export default function App() {
           onOpenAddBook={(mode) => setAddBookState({ open: true, mode, targetBookId: 'new' })}
           onToggleAppTheme={handleToggleAppTheme}
           onOpenSettings={() => setSettingsOpen(true)}
+          onResetDemo={isSarvamDemoUser ? handleResetSarvamDemo : undefined}
         />
       )}
 

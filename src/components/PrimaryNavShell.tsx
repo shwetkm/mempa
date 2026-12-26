@@ -9,6 +9,7 @@ import {
   LogOut,
   Moon,
   Plus,
+  RotateCcw,
   Settings,
   Sun,
   User,
@@ -34,6 +35,7 @@ type PrimaryNavShellProps = {
   onOpenAddBook: (mode: ImportSourceTab) => void;
   onToggleAppTheme: () => void;
   onOpenSettings: () => void;
+  onResetDemo?: () => void;
   onSignOut?: () => void;
 };
 
@@ -78,6 +80,7 @@ export function PrimaryNavShell({
   onOpenAddBook,
   onToggleAppTheme,
   onOpenSettings,
+  onResetDemo,
   onSignOut,
 }: PrimaryNavShellProps) {
   const [addChooserOpen, setAddChooserOpen] = useState(false);
@@ -324,6 +327,22 @@ export function PrimaryNavShell({
                     <Settings size={14} />
                     <span style={{ fontSize: '0.83rem' }}>Settings &amp; data</span>
                   </button>
+
+                  {authUser?.provider === 'demo' && onResetDemo && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="add-chooser-item"
+                      style={{ padding: '0.45rem 0.5rem', color: 'var(--brand-forest)' }}
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        onResetDemo();
+                      }}
+                    >
+                      <RotateCcw size={14} />
+                      <span style={{ fontSize: '0.83rem', fontWeight: 500 }}>Reset Sarvam demo</span>
+                    </button>
+                  )}
 
                   {authUser && onSignOut && (
                     <>

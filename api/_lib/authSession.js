@@ -44,7 +44,7 @@ export function createSessionToken(user) {
     email: String(user.email || ''),
     name: String(user.name || 'Reader'),
     picture: user.picture ? String(user.picture) : undefined,
-    provider: 'google',
+    provider: user.provider === 'demo' ? 'demo' : 'google',
     iat: nowSec,
     exp: nowSec + SESSION_TTL_SEC,
   };

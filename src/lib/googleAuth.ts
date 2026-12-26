@@ -3,7 +3,7 @@ export type AuthUser = {
   email: string;
   name: string;
   picture?: string;
-  provider: 'google' | 'local-preview';
+  provider: 'google' | 'local-preview' | 'demo';
 };
 
 export type AuthSessionState = {
@@ -91,6 +91,23 @@ export async function verifyGoogleCredential(credential: string): Promise<AuthUs
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.authenticated || !data.user) {
     throw new Error(data.error || 'Google sign-in verification failed.');
+  }
+  return data.user as AuthUser;
+}
+
+export async function signInWithDemoCredentials(
+  username: string,
+  password: string,
+): Promise<AuthUser> {
+  const res = await fetch(`${apiBase()}/api/auth/demo`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: username.trim(), password }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.authenticated || !data.user) {
+    throw new Error(data.error || 'Invalid demo credentials.');
   }
   return data.user as AuthUser;
 }

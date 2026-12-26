@@ -1,5 +1,6 @@
 import type { Book, MempaReadState, RecallSession, ReviewEvent, ReviewSchedule, UserMemory } from '../types/mempa';
 import { createDemoState } from '../data/demoLibrary';
+import { createSarvamDemoState } from '../data/sarvamDemoLibrary';
 import { DEFAULT_COACH_PREFERENCES, getBookCollectionIds, inferSourceType } from './coach';
 import { createFreshDailyQuests, syncStreakAndQuests, todayKey } from './gamification';
 import { RECALL_PASS_THRESHOLD } from './srs';
@@ -79,6 +80,7 @@ function backfillReviewSchedules(books: Book[], events: ReviewEvent[]): ReviewSc
 }
 
 const STORAGE_KEY = 'mempa_read_sarvam_v3';
+const SARVAM_DEMO_STORAGE_KEY = 'mempa_demo_sarvam_v1';
 const LEGACY_KEYS = ['mempa_read_sarvam_v2', 'mempa_read_sarvam_v1'] as const;
 
 export type SaveStateResult = {
@@ -307,6 +309,56 @@ function createCompactStateForStorage(state: MempaReadState): MempaReadState {
       })),
     })),
   };
+}
+
+export function loadSarvamDemoState(): MempaReadState {
+  try {
+    const raw = window.localStorage.getItem(SARVAM_DEMO_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as MempaReadState;
+      if (parsed && Array.isArray(parsed.books) && parsed.books.length > 0) {
+        const hydrated = hydrateVoiceSessions({
+          rawSessions: parsed.voiceChatSessions,
+          legacyTurns: parsed.voiceCompanionTurns,
+          rawActiveId: parsed.activeVoiceSessionId,
+        });
+        return {
+          ...parsed,
+          voiceChatSessions: hydrated.voiceChatSessions,
+          activeVoiceSessionId: hydrated.activeVoiceSessionId,
+          voiceCompanionTurns: hydrated.activeTurns,
+        };
+      }
+    }
+  } catch {
+    // fall through to fresh seeded demo state
+  }
+  const fresh = createSarvamDemoState();
+  try {
+    window.localStorage.setItem(SARVAM_DEMO_STORAGE_KEY, JSON.stringify(fresh));
+  } catch {
+    // ignore storage quota
+  }
+  return fresh;
+}
+
+export function saveSarvamDemoState(state: MempaReadState): SaveStateResult {
+  try {
+    window.localStorage.setItem(SARVAM_DEMO_STORAGE_KEY, JSON.stringify(state));
+    return { ok: true };
+  } catch {
+    return { ok: false, warning: 'Could not save demo workspace locally.' };
+  }
+}
+
+export function resetSarvamDemoState(): MempaReadState {
+  const fresh = createSarvamDemoState();
+  try {
+    window.localStorage.setItem(SARVAM_DEMO_STORAGE_KEY, JSON.stringify(fresh));
+  } catch {
+    // ignore
+  }
+  return fresh;
 }
 
 export function saveMempaState(state: MempaReadState): SaveStateResult {

@@ -35,7 +35,7 @@ export default async function handler(req, res) {
             email: session.email,
             name: session.name,
             picture: session.picture,
-            provider: 'google',
+            provider: session.provider === 'demo' ? 'demo' : 'google',
           }
         : null,
     });

@@ -9,6 +9,7 @@ import {
 import {
   isLocalhostOrigin,
   loadGoogleIdentityScript,
+  signInWithDemoCredentials,
   verifyGoogleCredential,
   type AuthUser,
 } from '../lib/googleAuth';
@@ -220,6 +221,27 @@ export function LandingPageView({
 
   // 5. Multilingual Companion Switcher
   const [siteLang, setSiteLang] = useState<SiteLangKey>('en');
+
+  // 6. Demo Account Sign-In (e.g. sarvam / ai4india)
+  const [demoLoginOpen, setDemoLoginOpen] = useState(false);
+  const [demoUsername, setDemoUsername] = useState('');
+  const [demoPassword, setDemoPassword] = useState('');
+  const [demoSubmitting, setDemoSubmitting] = useState(false);
+
+  const handleDemoLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!demoUsername.trim() || !demoPassword) return;
+    setDemoSubmitting(true);
+    setAuthError(null);
+    try {
+      const user = await signInWithDemoCredentials(demoUsername.trim(), demoPassword);
+      onSignedIn(user);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Invalid demo credentials.');
+    } finally {
+      setDemoSubmitting(false);
+    }
+  };
 
   // Initialize official Google Identity Services buttons
   useEffect(() => {
@@ -661,17 +683,31 @@ export function LandingPageView({
                           {signInPromptHint}
                         </span>
                       )}
-                      {isLocalhostOrigin() && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.85rem' }}>
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
-                          style={{ paddingInline: 0, fontSize: '0.82rem', color: 'var(--brand-forest)', fontWeight: 600 }}
-                          onClick={onEnterLocalPreview}
+                          style={{ paddingInline: 0, fontSize: '0.82rem', color: 'var(--brand-coral)', fontWeight: 600 }}
+                          onClick={() => {
+                            setAuthError(null);
+                            setDemoLoginOpen((v) => !v);
+                          }}
                         >
-                          <span>Testing on localhost? Continue without Google</span>
+                          <span>{demoLoginOpen ? 'Hide demo sign-in' : 'Sign in with demo account'}</span>
                           <ArrowRight size={14} />
                         </button>
-                      )}
+                        {isLocalhostOrigin() && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            style={{ paddingInline: 0, fontSize: '0.82rem', color: 'var(--brand-forest)', fontWeight: 600 }}
+                            onClick={onEnterLocalPreview}
+                          >
+                            <span>Testing on localhost? Continue without Google</span>
+                            <ArrowRight size={14} />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ) : (
                     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.65rem' }}>
@@ -684,7 +720,80 @@ export function LandingPageView({
                         <span>Open Today’s Desk</span>
                         <ArrowRight size={15} />
                       </button>
+                      <button
+                        type="button"
+                        className="btn btn-soft"
+                        style={{ borderRadius: '8px', padding: '0.62rem 1rem' }}
+                        onClick={() => {
+                          setAuthError(null);
+                          setDemoLoginOpen((v) => !v);
+                        }}
+                      >
+                        <span>Demo account sign-in</span>
+                      </button>
                     </div>
+                  )}
+
+                  {demoLoginOpen && (
+                    <form
+                      onSubmit={(e) => void handleDemoLoginSubmit(e)}
+                      aria-label="Demo account sign-in"
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: '0.45rem',
+                        padding: '0.65rem 0.75rem',
+                        borderRadius: '10px',
+                        background: 'var(--bg-card, #ffffff)',
+                        border: '1px solid var(--border-strong)',
+                        maxInlineSize: '460px',
+                      }}
+                    >
+                      <input
+                        type="text"
+                        value={demoUsername}
+                        onChange={(e) => setDemoUsername(e.target.value)}
+                        placeholder="Username"
+                        aria-label="Demo username"
+                        autoComplete="username"
+                        style={{
+                          flex: '1 1 120px',
+                          minInlineSize: '110px',
+                          padding: '0.42rem 0.6rem',
+                          borderRadius: '7px',
+                          border: '1px solid var(--border-strong)',
+                          background: 'var(--bg-surface)',
+                          color: 'var(--ink-primary)',
+                          fontSize: '0.84rem',
+                        }}
+                      />
+                      <input
+                        type="password"
+                        value={demoPassword}
+                        onChange={(e) => setDemoPassword(e.target.value)}
+                        placeholder="Password"
+                        aria-label="Demo password"
+                        autoComplete="current-password"
+                        style={{
+                          flex: '1 1 120px',
+                          minInlineSize: '110px',
+                          padding: '0.42rem 0.6rem',
+                          borderRadius: '7px',
+                          border: '1px solid var(--border-strong)',
+                          background: 'var(--bg-surface)',
+                          color: 'var(--ink-primary)',
+                          fontSize: '0.84rem',
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        className="btn btn-primary btn-sm"
+                        disabled={demoSubmitting || !demoUsername.trim() || !demoPassword}
+                      >
+                        {demoSubmitting ? 'Signing in…' : 'Sign in'}
+                      </button>
+                    </form>
                   )}
 
                   {authError && (
