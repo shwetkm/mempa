@@ -10,16 +10,18 @@ function normalizeSarvamEvent(raw) {
     raw.type || raw.event || raw.vad_signal || raw.data?.signal_type || raw.data?.event || '',
   ).toLowerCase();
 
+  const signalType = String(raw.data?.signal_type || raw.signal_type || '').toUpperCase();
+
   if (
     eventType === 'speech_start' ||
     eventType === 'start_speech' ||
-    raw.data?.signal_type === 'START_SPEECH'
+    signalType === 'START_SPEECH'
   ) {
     out.push({ type: 'vad', event: 'speech_start' });
   } else if (
     eventType === 'speech_end' ||
     eventType === 'end_speech' ||
-    raw.data?.signal_type === 'END_SPEECH'
+    signalType === 'END_SPEECH'
   ) {
     out.push({ type: 'vad', event: 'speech_end' });
   }
@@ -44,10 +46,16 @@ function normalizeSarvamEvent(raw) {
     });
   }
 
-  if (eventType === 'error' || raw.error) {
+  if (eventType === 'error' || raw.error || raw.data?.error) {
+    const detail =
+      raw.data?.error ||
+      raw.error?.message ||
+      raw.message ||
+      raw.error ||
+      JSON.stringify(raw).slice(0, 220);
     out.push({
       type: 'error',
-      message: String(raw.error?.message || raw.message || raw.error || 'Sarvam STT WebSocket error'),
+      message: String(detail || 'Sarvam STT WebSocket error'),
     });
   }
 
@@ -98,7 +106,6 @@ export function attachSarvamSttWebSocketRelay(httpServer, options = {}) {
     const upstreamParams = new URLSearchParams({
       model: 'saaras:v4',
       'language-code': lang,
-      language_code: lang,
       mode,
       sample_rate: sampleRate,
       vad_signals: 'true',
@@ -114,6 +121,7 @@ export function attachSarvamSttWebSocketRelay(httpServer, options = {}) {
 
     const pendingQueue = [];
     let upstreamReady = false;
+    let audioChunksForwarded = 0;
 
     const safeSendClient = (payload) => {
       if (clientWs.readyState === WebSocket.OPEN) {
@@ -123,6 +131,7 @@ export function attachSarvamSttWebSocketRelay(httpServer, options = {}) {
 
     upstreamWs.on('open', () => {
       upstreamReady = true;
+      console.log(`[sarvam-ws] open lang=${lang} mode=${mode}`);
       safeSendClient({
         type: 'ready',
         model: 'saaras:v4',
@@ -136,9 +145,17 @@ export function attachSarvamSttWebSocketRelay(httpServer, options = {}) {
 
     upstreamWs.on('message', (data) => {
       try {
-        const parsed = JSON.parse(data.toString('utf8'));
+        const rawStr = data.toString('utf8');
+        const parsed = JSON.parse(rawStr);
         const events = normalizeSarvamEvent(parsed);
         for (const ev of events) {
+          if (ev.type === 'transcript') {
+            console.log(`[sarvam-ws] transcript(${ev.isFinal ? 'final' : 'partial'}): "${ev.text.slice(0, 120)}"`);
+          } else if (ev.type === 'error') {
+            console.error(`[sarvam-ws] upstream error: ${ev.message}`);
+          } else if (ev.type === 'vad') {
+            console.log(`[sarvam-ws] vad=${ev.event}`);
+          }
           safeSendClient(ev);
         }
       } catch {
@@ -147,6 +164,7 @@ export function attachSarvamSttWebSocketRelay(httpServer, options = {}) {
     });
 
     upstreamWs.on('error', (err) => {
+      console.error(`[sarvam-ws] socket error: ${err instanceof Error ? err.message : String(err)}`);
       safeSendClient({
         type: 'error',
         code: 'UPSTREAM_ERROR',
@@ -155,10 +173,12 @@ export function attachSarvamSttWebSocketRelay(httpServer, options = {}) {
     });
 
     upstreamWs.on('close', (code, reason) => {
+      const reasonStr = reason ? reason.toString('utf8') : '';
+      console.log(`[sarvam-ws] closed code=${code} chunks=${audioChunksForwarded}${reasonStr ? ` reason=${reasonStr}` : ''}`);
       safeSendClient({
         type: 'closed',
         code,
-        reason: reason ? reason.toString('utf8') : '',
+        reason: reasonStr,
       });
       if (clientWs.readyState === WebSocket.OPEN) {
         clientWs.close(1000, 'Upstream closed');
@@ -170,6 +190,7 @@ export function attachSarvamSttWebSocketRelay(httpServer, options = {}) {
         const parsed = JSON.parse(msg.toString('utf8'));
         let forward = null;
         if (parsed.type === 'audio' && typeof parsed.data === 'string') {
+          audioChunksForwarded += 1;
           forward = JSON.stringify({
             audio: {
               data: parsed.data,
@@ -178,13 +199,14 @@ export function attachSarvamSttWebSocketRelay(httpServer, options = {}) {
             },
           });
         } else if (parsed.type === 'flush') {
-          forward = JSON.stringify({ flush_signal: true });
+          // Sarvam Saaras v4 WS expects {"type": "flush"} (NOT {"flush_signal": true}!)
+          forward = JSON.stringify({ type: 'flush' });
         }
         if (!forward) return;
 
         if (upstreamReady && upstreamWs.readyState === WebSocket.OPEN) {
           upstreamWs.send(forward);
-        } else if (pendingQueue.length < 24) {
+        } else if (pendingQueue.length < 32) {
           pendingQueue.push(forward);
         }
       } catch {

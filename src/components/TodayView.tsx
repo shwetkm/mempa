@@ -213,6 +213,7 @@ export function TodayView({
 
   // Single warm line from Mempa (absorbs check-in naturally — no stacked alert cards!)
   const topCheckIn = dueAccountabilityPrompts[0] || null;
+  const lastUserTurn = [...recentVoiceTurns].reverse().find((t) => t.role === 'user');
   const lastMempaTurn = [...recentVoiceTurns].reverse().find((t) => t.role === 'mempa');
   const mempaLine = lastMempaTurn
     ? lastMempaTurn.text
@@ -449,6 +450,11 @@ export function TodayView({
                 </span>
                 {voiceState !== 'idle' && <MempaPresenceRibbon state={voiceState} compact />}
               </div>
+              {lastUserTurn && (
+                <span style={{ fontSize: '0.78rem', color: 'rgba(213, 250, 226, 0.78)' }}>
+                  You: “{lastUserTurn.text}”
+                </span>
+              )}
               <p style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.08rem', lineHeight: 1.42, color: '#fcf9f4' }}>
                 “{mempaLine}”
               </p>

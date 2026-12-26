@@ -29,6 +29,7 @@ export class WavVoiceRecorder {
   private source: MediaStreamAudioSourceNode | null = null;
   private processor: ScriptProcessorNode | null = null;
   private analyser: AnalyserNode | null = null;
+  private silentGain: GainNode | null = null;
   private chunks: Float32Array[] = [];
   private streamBuffer: Float32Array[] = [];
   private streamSamples = 0;
@@ -135,9 +136,13 @@ export class WavVoiceRecorder {
       }
     };
 
+    // Connect through a zero-gain node so ScriptProcessor runs without ever echoing mic audio to speakers
+    this.silentGain = this.audioCtx.createGain();
+    this.silentGain.gain.value = 0;
     this.source.connect(this.analyser);
     this.analyser.connect(this.processor);
-    this.processor.connect(this.audioCtx.destination);
+    this.processor.connect(this.silentGain);
+    this.silentGain.connect(this.audioCtx.destination);
 
     if (onLevel && this.analyser) {
       const freqData = new Uint8Array(this.analyser.frequencyBinCount);
@@ -163,6 +168,7 @@ export class WavVoiceRecorder {
 
     try {
       this.processor?.disconnect();
+      this.silentGain?.disconnect();
       this.analyser?.disconnect();
       this.source?.disconnect();
       this.stream?.getTracks().forEach((t) => t.stop());
@@ -180,6 +186,7 @@ export class WavVoiceRecorder {
     this.audioCtx = null;
     this.source = null;
     this.processor = null;
+    this.silentGain = null;
     this.analyser = null;
     this.chunks = [];
 
@@ -290,9 +297,11 @@ export class AlwaysOnVoiceMonitor {
   private source: MediaStreamAudioSourceNode | null = null;
   private processor: ScriptProcessorNode | null = null;
   private analyser: AnalyserNode | null = null;
+  private silentGain: GainNode | null = null;
   private rafId: number | null = null;
   private sampleRate = 44100;
   private mode: AlwaysOnMode = 'listening';
+  private bargeInWatchStartedAt = 0;
   private callbacks: AlwaysOnVoiceCallbacks = {};
 
   private preRoll: Float32Array[] = [];
@@ -369,11 +378,16 @@ export class AlwaysOnVoiceMonitor {
       }
 
       if (this.mode === 'barge_in_watch') {
-        // Require sustained user speech (>=2 consecutive frames ~180ms) above AEC floor to trigger instant barge-in
-        const bargeThreshold = Math.max(0.032, this.noiseFloorRms * 3.8);
+        // Give 400ms grace right after TTS playback begins so speaker startup transients never self-interrupt,
+        // and require sustained close-mic speech (4 consecutive frames ~370ms above speaker bleed floor)
+        if (now - this.bargeInWatchStartedAt < 400) {
+          this.bargeInFrames = 0;
+          return;
+        }
+        const bargeThreshold = Math.max(0.085, this.noiseFloorRms * 6.5);
         if (rms >= bargeThreshold) {
           this.bargeInFrames += 1;
-          if (this.bargeInFrames >= 2) {
+          if (this.bargeInFrames >= 4) {
             this.bargeInFrames = 0;
             this.mode = 'listening';
             this.utteranceChunks = [...this.preRoll];
@@ -434,9 +448,13 @@ export class AlwaysOnVoiceMonitor {
       }
     };
 
+    // Connect through a zero-gain node so ScriptProcessor runs without ever echoing mic audio to speakers
+    this.silentGain = this.audioCtx.createGain();
+    this.silentGain.gain.value = 0;
     this.source.connect(this.analyser);
     this.analyser.connect(this.processor);
-    this.processor.connect(this.audioCtx.destination);
+    this.processor.connect(this.silentGain);
+    this.silentGain.connect(this.audioCtx.destination);
 
     if (this.analyser) {
       const freqData = new Uint8Array(this.analyser.frequencyBinCount);
@@ -460,6 +478,9 @@ export class AlwaysOnVoiceMonitor {
   setMode(next: AlwaysOnMode) {
     this.mode = next;
     this.bargeInFrames = 0;
+    if (next === 'barge_in_watch') {
+      this.bargeInWatchStartedAt = Date.now();
+    }
     if (next === 'listening') {
       this.resetUtteranceState();
     }
@@ -507,6 +528,7 @@ export class AlwaysOnVoiceMonitor {
     }
     try {
       this.processor?.disconnect();
+      this.silentGain?.disconnect();
       this.analyser?.disconnect();
       this.source?.disconnect();
       this.stream?.getTracks().forEach((t) => t.stop());
@@ -518,6 +540,7 @@ export class AlwaysOnVoiceMonitor {
     this.audioCtx = null;
     this.source = null;
     this.processor = null;
+    this.silentGain = null;
     this.analyser = null;
     this.preRoll = [];
     this.resetUtteranceState();

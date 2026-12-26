@@ -321,18 +321,43 @@ export default async function handler(req, res) {
     collections = [],
     commitments = [],
     memories = [],
+    recalls = [],
     preferences = {},
     responseLanguage = 'en-IN',
   } = body;
 
-  const langLabel = LANG_LABELS[responseLanguage] || LANG_LABELS['en-IN'];
+  // Detect the language the user actually spoke/typed so English input gets clear English replies
+  // (even if an older localStorage profile still had hi-IN saved) unless they explicitly request another language.
+  const hasIndicScript = /[\u0900-\u0D7F]/.test(message);
+  const hasHinglishMarkers = /\b(kya|kaise|mujhe|mera|meri|mere|aaj|kal|yaad|padhna|kitaab|karo|karna|batao|samjhao|nahi|haan|theek|accha|hindi mein|hinglish)\b/i.test(message);
+  const asksLanguageSwitch = /\b(hindi|hinglish|kannada|tamil|telugu|bengali|marathi|gujarati|malayalam|punjabi|odia)\b/i.test(message);
+  const effectiveLangCode =
+    !hasIndicScript && !hasHinglishMarkers && !asksLanguageSwitch && responseLanguage === 'hi-IN'
+      ? 'en-IN'
+      : responseLanguage;
+  const langLabel = LANG_LABELS[effectiveLangCode] || LANG_LABELS['en-IN'];
 
   const booksSummary = (Array.isArray(books) ? books : [])
     .slice(0, 28)
-    .map(
-      (b) =>
-        `- id="${b.id}" | "${b.title}" by ${b.author || 'Unknown'} | status=${b.status || 'waiting'} | progress=${b.progressPct || 0}% | ${b.minutesLeft || 0}m left | collections=[${(b.collectionNames || []).join(', ')}]`,
-    )
+    .map((b) => {
+      const base = `- id="${b.id}" | "${b.title}" by ${b.author || 'Unknown'} | status=${b.status || 'waiting'} | progress=${b.progressPct || 0}%${b.chapterTitle ? ` | at="${b.chapterTitle}"` : ''} | ${b.minutesLeft || 0}m left | collections=[${(b.collectionNames || []).join(', ')}]`;
+      const extra = [
+        Array.isArray(b.highlights) && b.highlights.length > 0
+          ? `  Highlights: ${b.highlights.slice(0, 3).join(' | ')}`
+          : '',
+        Array.isArray(b.notes) && b.notes.length > 0
+          ? `  User notes: ${b.notes.slice(0, 3).join(' | ')}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+      return extra ? `${base}\n${extra}` : base;
+    })
+    .join('\n');
+
+  const recallsSummary = (Array.isArray(recalls) ? recalls : [])
+    .slice(0, 12)
+    .map((r) => `- [${r.bookTitle}] ${String(r.memoryCrystal || '').slice(0, 180)}`)
     .join('\n');
 
   const collectionsSummary = (Array.isArray(collections) ? collections : [])
@@ -381,7 +406,7 @@ export default async function handler(req, res) {
   const systemPrompt = `You are Mempa — a warm, calm, intelligent, voice-first personal reading companion with REAL tools that directly manage the user's reading desk, commitments, collections, notes, memory, and preferences so the user NEVER has to hunt through complex UI menus.
 
 SPEAKING STYLE:
-- Respond in ${langLabel}.
+- LANGUAGE MATCHING (CRITICAL): ALWAYS reply in the same language and script the user just used in their latest message (e.g., if they spoke or typed in English, reply in natural English; if they spoke in Hindi/Hinglish/Kannada/Tamil/etc., reply in that language). Only use ${langLabel} as the tie-breaker if ambiguous, or if they explicitly ask to switch languages.
 - Keep replies concise (1 to 3 natural spoken sentences) so they sound effortless when spoken aloud.
 - NEVER use markdown asterisks, bullet lists, or headings in "reply".
 - Warm, curious, empathetic, never preachy or guilt-tripping.
@@ -389,7 +414,7 @@ SPEAKING STYLE:
 
 TODAY'S DATE: ${preferences.todayIso || new Date().toISOString().slice(0, 10)}
 CURRENT SCREEN: ${surface}
-USER PREFERENCES: dailyGoalMinutes=${preferences.dailyGoalMinutes || 15}, minutesToday=${preferences.minutesToday || 0}, daysReadThisWeek=${preferences.daysReadThisWeek || 0}, skippedToday=${Boolean(preferences.skippedToday)}, language=${responseLanguage}, theme=${preferences.appTheme || 'daylight'}.
+USER PREFERENCES: dailyGoalMinutes=${preferences.dailyGoalMinutes || 15}, minutesToday=${preferences.minutesToday || 0}, daysReadThisWeek=${preferences.daysReadThisWeek || 0}, skippedToday=${Boolean(preferences.skippedToday)}, language=${effectiveLangCode}, theme=${preferences.appTheme || 'daylight'}.
 
 AVAILABLE TOOLS (include zero, one, or multiple items in "toolCalls" ONLY when executing an action requested or clearly implied by the user):
 1. open_book: {"bookId": "<exact id>", "autoListen": boolean?} — Open a book/article in the Reader.
@@ -424,6 +449,7 @@ Return ONLY valid JSON:
     `\nUSER LIBRARY (${Array.isArray(books) ? books.length : 0} items):\n${booksSummary || '(Empty library)'}`,
     `\nCOLLECTIONS:\n${collectionsSummary || '(None yet)'}`,
     `\nACTIVE COMMITMENTS:\n${commitmentsSummary || '(None active)'}`,
+    `\nSAVED TAKEAWAYS & RECALLS:\n${recallsSummary || '(None yet)'}`,
     `\nVERIFIED MEMORIES:\n${memoriesSummary || '(None saved yet)'}`,
   ]
     .filter(Boolean)

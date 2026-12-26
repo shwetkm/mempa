@@ -68,14 +68,29 @@ function sarvamLocalApiPlugin(mode: string): Plugin {
             rawBody,
           });
 
+          let statusCode = 200;
+          const startedAt = Date.now();
           const vercelRes = Object.assign(res, {
             status(code: number) {
+              statusCode = code;
               res.statusCode = code;
               return vercelRes;
             },
             json(payload: unknown) {
               if (!res.headersSent) {
                 res.setHeader('Content-Type', 'application/json; charset=utf-8');
+              }
+              if (relRoute.startsWith('sarvam/')) {
+                const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+                const summary =
+                  relRoute === 'sarvam/agent'
+                    ? `mode=${p.mode} tools=${Array.isArray(p.toolCalls) ? p.toolCalls.map((t: { tool?: string }) => t.tool).join(',') || 'none' : 'none'} reply="${String(p.reply || '').slice(0, 90)}"`
+                    : relRoute === 'sarvam/stt'
+                      ? `mode=${p.mode} transcript="${String(p.transcript || '').slice(0, 90)}"`
+                      : relRoute === 'sarvam/tts'
+                        ? `mode=${p.mode} audioBytes=${typeof p.audioBase64 === 'string' ? p.audioBase64.length : 0}`
+                        : `mode=${p.mode || 'ok'}`;
+                console.log(`[api/${relRoute}] ${statusCode} ${Date.now() - startedAt}ms ${summary}${p.error ? ` err="${p.error}"` : ''}`);
               }
               res.end(JSON.stringify(payload));
               return vercelRes;

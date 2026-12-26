@@ -5,7 +5,7 @@ import { createFreshDailyQuests, syncStreakAndQuests, todayKey } from './gamific
 import { RECALL_PASS_THRESHOLD } from './srs';
 
 const DEFAULT_LANGUAGE_PREFS = {
-  preferredExplanationLanguage: 'hi-IN' as const,
+  preferredExplanationLanguage: 'en-IN' as const,
   preferredExplanationStyle: 'code-mixed' as const,
   preferredAudioLanguage: 'en-IN' as const,
   preferredTtsSpeaker: 'simran_en_customer',

@@ -124,6 +124,7 @@ type UseMempaVoiceCompanionArgs = {
 export function useMempaVoiceCompanion({
   books,
   collections = [],
+  recalls,
   commitments,
   structuredMemories = [],
   languagePreferences,
@@ -155,6 +156,8 @@ export function useMempaVoiceCompanion({
   const runIdRef = useRef(0);
   const alwaysOnRef = useRef(false);
   alwaysOnRef.current = alwaysOnActive && !micMuted;
+  const turnsRef = useRef(turns);
+  turnsRef.current = turns;
 
   const activeLanguage: SupportedLanguageCode =
     languagePreferences?.preferredExplanationLanguage || 'en-IN';
@@ -258,11 +261,33 @@ export function useMempaVoiceCompanion({
       }
       setVoiceState('speaking');
 
+      // Match TTS language & voice cleanly to the actual script of Mempa's reply
+      const hasDevanagari = /[\u0900-\u097F]/.test(text);
+      const hasKannada = /[\u0C80-\u0CFF]/.test(text);
+      const hasTamil = /[\u0B80-\u0BFF]/.test(text);
+      const hasTelugu = /[\u0C00-\u0C7F]/.test(text);
+      const hasBengali = /[\u0980-\u09FF]/.test(text);
+      const resolvedLang: SupportedLanguageCode = hasDevanagari
+        ? langCode === 'mr-IN' ? 'mr-IN' : 'hi-IN'
+        : hasKannada
+          ? 'kn-IN'
+          : hasTamil
+            ? 'ta-IN'
+            : hasTelugu
+              ? 'te-IN'
+              : hasBengali
+                ? 'bn-IN'
+                : 'en-IN';
+      const resolvedSpeaker =
+        resolvedLang === 'hi-IN' || resolvedLang === 'mr-IN'
+          ? 'kavya_hi_conversational'
+          : ttsSpeaker;
+
       try {
         const tts = await synthesizeBulbulSpeech({
           text: text.slice(0, 480),
-          languageCode: langCode,
-          speaker: ttsSpeaker,
+          languageCode: resolvedLang,
+          speaker: resolvedSpeaker,
           pace: 1.0,
         });
         if (runIdRef.current !== myRunId) return;
@@ -278,7 +303,7 @@ export function useMempaVoiceCompanion({
         } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
           await new Promise<void>((resolve) => {
             const utter = new SpeechSynthesisUtterance(text.slice(0, 360));
-            utter.lang = langCode;
+            utter.lang = resolvedLang;
             utter.onend = () => resolve();
             utter.onerror = () => resolve();
             window.speechSynthesis.speak(utter);
@@ -289,7 +314,11 @@ export function useMempaVoiceCompanion({
       } finally {
         if (runIdRef.current === myRunId) {
           if (alwaysOnRef.current && monitorRef.current) {
-            await resumeAlwaysOnListening(myRunId);
+            // Brief 260ms room-reverb cooldown before reopening mic so speaker tail never triggers a phantom turn
+            await new Promise((r) => window.setTimeout(r, 260));
+            if (runIdRef.current === myRunId && alwaysOnRef.current && monitorRef.current) {
+              await resumeAlwaysOnListening(myRunId);
+            }
           } else {
             setVoiceState('idle');
           }
@@ -340,7 +369,7 @@ export function useMempaVoiceCompanion({
           message: context.extraSystemContext
             ? `${cleaned}\n[Context hint: ${context.extraSystemContext}]`
             : cleaned,
-          history: turns.slice(-8).map((t) => ({
+          history: turnsRef.current.slice(-8).map((t) => ({
             role: t.role,
             text: t.text,
           })),
@@ -351,6 +380,7 @@ export function useMempaVoiceCompanion({
           collections,
           commitments,
           memories: structuredMemories,
+          recalls,
           preferences: {
             dailyGoalMinutes: agentPreferences?.dailyGoalMinutes ?? 15,
             minutesToday: agentPreferences?.minutesToday ?? 0,
@@ -413,11 +443,11 @@ export function useMempaVoiceCompanion({
       commitments,
       onAppendTurns,
       onExecuteToolCalls,
+      recalls,
       resumeAlwaysOnListening,
       speakWithBulbul,
       stopPlayback,
       structuredMemories,
-      turns,
     ],
   );
 
@@ -456,8 +486,8 @@ export function useMempaVoiceCompanion({
         setLivePartialTranscript('');
         processingUtteranceRef.current = false;
 
-        if (!transcript) {
-          // Quiet background sound — seamlessly return to listening without error spam
+        // Ignore empty or single-character ambient clicks/noise
+        if (!transcript || transcript.replace(/[^\p{L}\p{N}]/gu, '').length < 2) {
           if (alwaysOnRef.current && monitorRef.current) {
             await resumeAlwaysOnListening(runIdRef.current);
           } else {

@@ -1180,6 +1180,7 @@ export async function runVoiceAgentTurn(params: {
   collections: Collection[];
   commitments: ReadingCommitment[];
   memories: StructuredMemoryItem[];
+  recalls?: RecallSession[];
   preferences: {
     dailyGoalMinutes: number;
     minutesToday: number;
@@ -1249,8 +1250,11 @@ export async function runVoiceAgentTurn(params: {
         author: b.author,
         status,
         progressPct: b.progressPct,
+        chapterTitle: b.chapterTitle,
         minutesLeft: b.minutesLeft,
         collectionNames: colIds.map((cid) => colNameById.get(cid)).filter(Boolean),
+        highlights: b.highlights.slice(0, 4),
+        notes: b.notes.filter((n) => !n.deleted).map((n) => n.text).slice(0, 4),
       };
     }),
     collections: params.collections.map((c) => ({
@@ -1275,6 +1279,11 @@ export async function runVoiceAgentTurn(params: {
       origin: m.origin,
       content: m.content,
       sourceBookTitle: m.sourceBookTitle,
+    })),
+    recalls: (params.recalls || []).slice(0, 12).map((r) => ({
+      bookId: r.bookId,
+      bookTitle: r.bookTitle,
+      memoryCrystal: r.memoryCrystal,
     })),
     preferences: params.preferences,
     responseLanguage: params.responseLanguage,

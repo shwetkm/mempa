@@ -64,7 +64,7 @@ export function createDemoState(): MempaReadState {
       appTheme: 'daylight',
     },
     languagePreferences: {
-      preferredExplanationLanguage: 'hi-IN',
+      preferredExplanationLanguage: 'en-IN',
       preferredExplanationStyle: 'code-mixed',
       preferredAudioLanguage: 'en-IN',
       preferredTtsSpeaker: 'simran_en_customer',
