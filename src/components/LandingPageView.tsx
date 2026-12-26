@@ -742,10 +742,10 @@ export function LandingPageView({
                             setDemoLoginOpen((v) => !v);
                           }}
                         >
-                          <span>{demoLoginOpen ? 'Hide demo sign-in' : 'Sign in with demo account'}</span>
+                          <span>{demoLoginOpen ? 'Hide username/password sign-in' : 'Have Username/Password?'}</span>
                           <ArrowRight size={14} aria-hidden="true" />
                         </button>
-                        {isLocalhostOrigin() && (
+                        {import.meta.env.DEV && isLocalhostOrigin() && (
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"
@@ -778,7 +778,7 @@ export function LandingPageView({
                           setDemoLoginOpen((v) => !v);
                         }}
                       >
-                        Demo account
+                        Have Username/Password?
                       </button>
                     </div>
                   )}
@@ -1430,7 +1430,7 @@ export function LandingPageView({
                 style={{ color: 'var(--brand-coral)', fontWeight: 600 }}
                 onClick={() => scrollToSignIn(true)}
               >
-                <span>Sign in with demo account</span>
+                <span>Have Username/Password?</span>
                 <ArrowRight size={14} aria-hidden="true" />
               </button>
             </div>
