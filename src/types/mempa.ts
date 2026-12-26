@@ -19,6 +19,45 @@ export type SourceType =
 
 export type ReadingStatus = 'to_read' | 'planned' | 'reading' | 'finished' | 'archived';
 
+export type CommitmentScopeType = 'whole_item' | 'selected_sections' | 'time_boxed';
+export type CommitmentCadence = 'daily' | 'weekdays' | 'three_per_week' | 'weekends' | 'custom';
+export type CommitmentStatus = 'active' | 'paused' | 'completed' | 'cancelled';
+
+export type ReadingBookmark = {
+  id: string;
+  chapterId?: string;
+  chapterTitle?: string;
+  blockId?: string;
+  pageNumber?: number;
+  scrollPct?: number;
+  excerpt?: string;
+  label?: string;
+  createdAt: string;
+};
+
+export type ReadingCommitment = {
+  id: string;
+  bookId: string;
+  scopeType: CommitmentScopeType;
+  scopeLabel: string;
+  targetChapterIds?: string[];
+  targetMinutesPerSession: number;
+  cadence: CommitmentCadence;
+  /** 0=Sun..6=Sat */
+  scheduleDays?: number[];
+  preferredTimeWindow: string;
+  targetDate: string | null;
+  estimatedSessions: number;
+  obstacle?: string;
+  obstacleNote?: string;
+  checkInEnabled: boolean;
+  status: CommitmentStatus;
+  pausedUntil?: string | null;
+  rescheduleCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type CoachStyle = 'gentle' | 'balanced' | 'accountable';
 
 export type CoachPreferences = {
@@ -487,6 +526,7 @@ export type Book = {
   pdfStorageKey?: string;
   pdfPageCount?: number;
   pdfHighlights?: PdfHighlight[];
+  bookmarks?: ReadingBookmark[];
   notes: InlineNote[];
   scannedImageUrl?: string;
 };
@@ -595,6 +635,7 @@ export type MempaReadState = {
   knowledgeBriefs?: KnowledgeBrief[];
   assistantThreads?: AssistantConversation[];
   readingSessions?: ReadingSessionRecord[];
+  readingCommitments?: ReadingCommitment[];
   coachPreferences?: CoachPreferences;
   feedbackLog?: AppFeedbackEntry[];
   weeklyReflections?: WeeklyReflectionEntry[];

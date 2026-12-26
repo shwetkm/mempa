@@ -21,6 +21,8 @@ import type {
   ReaderJumpTarget,
   ReaderPreferences,
   ReaderProfile,
+  ReadingBookmark,
+  ReadingCommitment,
   ReadingGoal,
   ReadingMode,
   ReadingSessionRecord,
@@ -63,6 +65,8 @@ import { BookshelfView } from './components/BookshelfView';
 import { ReaderView } from './components/ReaderView';
 import { AssistantView, type AssistantSubTab } from './components/AssistantView';
 import { VoiceRecallDialog } from './components/VoiceRecallDialog';
+import { CommitmentPlannerModal } from './components/CommitmentPlannerModal';
+import { getActiveCommitmentForBook } from './lib/commitments';
 import { AddBookDialog, type ImportSourceTab } from './components/AddBookDialog';
 import { GoalSettingsDialog } from './components/GoalSettingsDialog';
 import { CollectionOnboardingDialog } from './components/CollectionOnboardingDialog';
@@ -120,6 +124,11 @@ export default function App() {
 
   const [recallBookId, setRecallBookId] = useState<string | null>(null);
   const recallBook = state.books.find((b) => b.id === recallBookId) || null;
+  const [commitmentModalBookId, setCommitmentModalBookId] = useState<string | null>(null);
+  const commitmentModalBook = state.books.find((b) => b.id === commitmentModalBookId) || null;
+  const commitmentModalExisting = commitmentModalBook
+    ? getActiveCommitmentForBook(state.readingCommitments, commitmentModalBook.id)
+    : null;
   const [addBookState, setAddBookState] = useState<{
     open: boolean;
     mode: ImportSourceTab;
@@ -1984,6 +1993,155 @@ export default function App() {
     setState((prev) => ({ ...prev, isSampleShelf: false }));
   };
 
+  // Reading Commitments handlers (Milestone 2)
+  const handleSaveCommitment = (
+    payload: Omit<ReadingCommitment, 'id' | 'createdAt' | 'updatedAt' | 'rescheduleCount'>,
+    existingId?: string,
+  ) => {
+    const now = new Date().toISOString();
+    setState((prev) => {
+      const existingList = prev.readingCommitments || [];
+      let nextCommitments: ReadingCommitment[];
+      if (existingId && existingList.some((c) => c.id === existingId)) {
+        nextCommitments = existingList.map((c) =>
+          c.id === existingId ? { ...c, ...payload, updatedAt: now } : c,
+        );
+      } else {
+        const created: ReadingCommitment = {
+          ...payload,
+          id: `commit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          rescheduleCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        };
+        nextCommitments = [
+          created,
+          ...existingList.filter((c) => !(c.bookId === payload.bookId && c.status !== 'completed')),
+        ];
+      }
+      // Gently mark unstarted items as Planned without overriding Reading Now or Completed
+      const nextBooks = prev.books.map((b) =>
+        b.id === payload.bookId && !b.finished && !b.archived && b.progressPct === 0
+          ? { ...b, planned: true }
+          : b,
+      );
+      return {
+        ...prev,
+        readingCommitments: nextCommitments,
+        books: nextBooks,
+      };
+    });
+    enqueueNotice(
+      existingId ? 'Reading commitment updated' : 'Reading commitment saved',
+      payload.targetDate ? `Target finish: ${payload.targetDate}` : 'Gentle pace · no fixed deadline',
+    );
+  };
+
+  const handleTogglePauseCommitment = (commitmentId: string) => {
+    const now = new Date().toISOString();
+    let nextStatus: 'active' | 'paused' = 'paused';
+    setState((prev) => ({
+      ...prev,
+      readingCommitments: (prev.readingCommitments || []).map((c) => {
+        if (c.id !== commitmentId) return c;
+        nextStatus = c.status === 'paused' ? 'active' : 'paused';
+        return { ...c, status: nextStatus, updatedAt: now };
+      }),
+    }));
+    enqueueNotice(nextStatus === 'paused' ? 'Commitment paused' : 'Commitment resumed');
+  };
+
+  const handleRescheduleCommitment = (commitmentId: string, newTargetDate: string) => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      readingCommitments: (prev.readingCommitments || []).map((c) =>
+        c.id === commitmentId
+          ? {
+              ...c,
+              targetDate: newTargetDate,
+              rescheduleCount: (c.rescheduleCount || 0) + 1,
+              updatedAt: now,
+            }
+          : c,
+      ),
+    }));
+    enqueueNotice('Commitment rescheduled', `New target date: ${newTargetDate}`);
+  };
+
+  const handleCancelCommitment = (commitmentId: string) => {
+    const now = new Date().toISOString();
+    setState((prev) => {
+      const target = (prev.readingCommitments || []).find((c) => c.id === commitmentId);
+      return {
+        ...prev,
+        readingCommitments: (prev.readingCommitments || []).map((c) =>
+          c.id === commitmentId ? { ...c, status: 'cancelled', updatedAt: now } : c,
+        ),
+        books: target
+          ? prev.books.map((b) => (b.id === target.bookId && b.planned ? { ...b, planned: false } : b))
+          : prev.books,
+      };
+    });
+    enqueueNotice('Commitment cancelled', 'Your reading history and notes remain safe.');
+  };
+
+  const handleSaveToWaiting = (bookId: string) => {
+    setState((prev) => ({
+      ...prev,
+      books: prev.books.map((b) =>
+        b.id === bookId ? { ...b, planned: false, archived: false } : b,
+      ),
+    }));
+    enqueueNotice('Saved quietly to Waiting');
+  };
+
+  // Reader Bookmarks handlers (Milestone 2)
+  const handleToggleBookmark = (
+    bookId: string,
+    bookmark: Omit<ReadingBookmark, 'id' | 'createdAt'>,
+  ) => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      books: prev.books.map((b) => {
+        if (b.id !== bookId) return b;
+        const existing = b.bookmarks || [];
+        const matchIdx = existing.findIndex(
+          (bm) =>
+            bm.chapterId === bookmark.chapterId &&
+            (bookmark.pageNumber ? bm.pageNumber === bookmark.pageNumber : true),
+        );
+        if (matchIdx >= 0) {
+          return {
+            ...b,
+            bookmarks: existing.filter((_, idx) => idx !== matchIdx),
+          };
+        }
+        const created: ReadingBookmark = {
+          ...bookmark,
+          id: `bm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          createdAt: now,
+        };
+        return {
+          ...b,
+          bookmarks: [created, ...existing],
+        };
+      }),
+    }));
+  };
+
+  const handleDeleteBookmark = (bookId: string, bookmarkId: string) => {
+    setState((prev) => ({
+      ...prev,
+      books: prev.books.map((b) =>
+        b.id === bookId
+          ? { ...b, bookmarks: (b.bookmarks || []).filter((bm) => bm.id !== bookmarkId) }
+          : b,
+      ),
+    }));
+  };
+
   return (
     <div className="app-shell-v2">
       {activeTab !== 'reader' && (
@@ -2061,11 +2219,13 @@ export default function App() {
               recallsToday={state.gamification.dailyQuests.recallsPassed}
               isSampleShelf={Boolean(state.isSampleShelf)}
               books={state.books}
+              readingCommitments={state.readingCommitments || []}
               recalls={state.recalls}
               userMemories={personalizationEnabled ? state.userMemories || [] : []}
               weeklyReflections={state.weeklyReflections || []}
               onSaveWeeklyReflection={handleSaveWeeklyReflection}
               onOpenBook={handleOpenBook}
+              onOpenCommitment={(book) => setCommitmentModalBookId(book.id)}
               onOpenLibrary={() => setActiveTab('library')}
               onOpenTalk={() => {
                 setAssistantSubTab('chat');
@@ -2089,6 +2249,7 @@ export default function App() {
           {activeTab === 'library' && (
             <BookshelfView
               books={state.books}
+              readingCommitments={state.readingCommitments || []}
               recalls={state.recalls}
               assistantThreads={state.assistantThreads || []}
               userMemories={state.userMemories || []}
@@ -2096,6 +2257,7 @@ export default function App() {
               collections={collections}
               selectedCollectionId={selectedCollectionId}
               goal={state.goal}
+              onOpenCommitment={(book) => setCommitmentModalBookId(book.id)}
               onSelectCollection={setSelectedCollectionId}
               onCreateCollection={handleCreateCollection}
               onRenameCollection={handleRenameCollection}
@@ -2173,6 +2335,10 @@ export default function App() {
               onSavePronunciationDict={handleSavePronunciationDict}
               onStartRecall={(b) => setRecallBookId(b.id)}
               onDeleteBook={handleDeleteBook}
+              activeCommitment={getActiveCommitmentForBook(state.readingCommitments, activeBook.id)}
+              onOpenCommitment={(book) => setCommitmentModalBookId(book.id)}
+              onToggleBookmark={handleToggleBookmark}
+              onDeleteBookmark={handleDeleteBookmark}
             />
           )}
 
@@ -2259,6 +2425,19 @@ export default function App() {
           </div>
         ))}
       </div>
+
+      <CommitmentPlannerModal
+        open={Boolean(commitmentModalBook)}
+        book={commitmentModalBook}
+        existingCommitment={commitmentModalExisting}
+        defaultMinutes={state.goal.dailyGoalMinutes}
+        onClose={() => setCommitmentModalBookId(null)}
+        onSaveCommitment={handleSaveCommitment}
+        onTogglePause={handleTogglePauseCommitment}
+        onReschedule={handleRescheduleCommitment}
+        onCancelCommitment={handleCancelCommitment}
+        onSaveToWaiting={handleSaveToWaiting}
+      />
 
       <VoiceRecallDialog
         book={recallBook}

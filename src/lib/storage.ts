@@ -231,6 +231,7 @@ export function loadMempaState(): MempaReadState {
       knowledgeBriefs: Array.isArray(parsed.knowledgeBriefs) ? parsed.knowledgeBriefs : [],
       assistantThreads: Array.isArray(parsed.assistantThreads) ? parsed.assistantThreads : [],
       readingSessions: Array.isArray(parsed.readingSessions) ? parsed.readingSessions : [],
+      readingCommitments: Array.isArray(parsed.readingCommitments) ? parsed.readingCommitments : [],
       coachPreferences: {
         ...DEFAULT_COACH_PREFERENCES,
         ...(parsed.coachPreferences || {}),

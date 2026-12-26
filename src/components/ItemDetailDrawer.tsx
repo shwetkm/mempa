@@ -3,6 +3,7 @@ import {
   Archive,
   ArchiveRestore,
   BookOpen,
+  Calendar,
   ExternalLink,
   Folder,
   Highlighter,
@@ -20,6 +21,7 @@ import type {
   Book,
   BookMetadata,
   Collection,
+  ReadingCommitment,
   ReadingStatus,
   RecallSession,
   SourceType,
@@ -42,6 +44,8 @@ type ItemDetailDrawerProps = {
   onClose: () => void;
   onOpenReader: (bookId: string) => void;
   onOpenAssistant: (bookId: string) => void;
+  activeCommitment?: ReadingCommitment | null;
+  onOpenCommitment?: (book: Book) => void;
   onUpdateBookMeta: (
     bookId: string,
     patch: {
@@ -77,6 +81,8 @@ export function ItemDetailDrawer({
   onClose,
   onOpenReader,
   onOpenAssistant,
+  activeCommitment = null,
+  onOpenCommitment,
   onUpdateBookMeta,
   onToggleBookCollection,
   onUpdateBookTags,
@@ -230,6 +236,18 @@ export function ItemDetailDrawer({
           </div>
 
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', paddingBlockEnd: '0.45rem' }}>
+            {onOpenCommitment && (
+              <button
+                type="button"
+                className="btn btn-soft btn-sm"
+                onClick={() => {
+                  onClose();
+                  onOpenCommitment(book);
+                }}
+              >
+                <Calendar size={13} /> {activeCommitment ? 'Manage commitment' : 'Commit to finish'}
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-sm"

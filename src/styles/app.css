@@ -5426,3 +5426,304 @@ html[data-theme='dark'] .little-nudge-card .btn-ghost {
     inset-block-start: 4rem;
   }
 }
+
+/* ==========================================================================
+   Milestone 2 — Reading Commitments & Distraction-Free Reader Enhancements
+   ========================================================================== */
+.commitment-planner-dialog {
+  max-inline-size: 680px;
+  inline-size: min(680px, calc(100dvw - 1.5rem));
+}
+
+.commitment-item-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.95rem 1.1rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-hairline);
+}
+
+.commitment-mempa-stage {
+  background: #032517;
+  color: #fcf9f4;
+  border-radius: var(--radius-md);
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.commitment-manage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-low);
+  border: 1px solid var(--border-hairline);
+}
+
+.commitment-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+  padding-inline-start: 0.9rem;
+  border-inline-start: 2px solid var(--border-subtle);
+}
+
+.commitment-turn.active {
+  border-inline-start-color: var(--coral-accent);
+}
+
+.commitment-question {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  font-weight: 500;
+  color: var(--ink-primary);
+  line-height: 1.38;
+}
+
+.commitment-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.42rem;
+}
+
+.commitment-chip {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card, #ffffff);
+  color: var(--ink-primary);
+  padding: 0.42rem 0.82rem;
+  border-radius: 9999px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.commitment-chip:hover {
+  border-color: var(--brand-forest);
+}
+
+.commitment-chip.selected {
+  background: var(--brand-forest);
+  color: #fcf9f4;
+  border-color: var(--brand-forest);
+}
+
+.commitment-section-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-block-size: 165px;
+  overflow-y: auto;
+  padding: 0.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-low);
+  border: 1px solid var(--border-hairline);
+}
+
+.commitment-section-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.45rem;
+  border-radius: 6px;
+  font-size: 0.83rem;
+  cursor: pointer;
+}
+
+.commitment-section-item.checked {
+  background: var(--bg-surface);
+}
+
+.commitment-date-input,
+.commitment-note-input {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border-radius: 8px;
+  padding: 0.38rem 0.65rem;
+  font-size: 0.82rem;
+  font-family: inherit;
+}
+
+.commitment-note-input {
+  inline-size: 100%;
+}
+
+.commitment-summary-card {
+  background: var(--bg-surface-low);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.commitment-plan-dl {
+  margin: 0;
+  padding-block: 0.65rem;
+  border-block: 1px solid var(--border-hairline);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.commitment-plan-dl dt {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
+.commitment-plan-dl dd {
+  margin: 0.15rem 0 0;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--ink-primary);
+}
+
+.commitment-pace-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: var(--radius-sm);
+  background: rgba(224, 90, 54, 0.1);
+  border: 1px solid rgba(224, 90, 54, 0.32);
+  color: var(--ink-primary);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+/* Reader Topbar Commitment Pill & Floating Bottom Pill (Primary Stitch Reading.html) */
+.reader-commitment-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-low);
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.reader-commitment-pill:hover {
+  border-color: var(--coral-accent);
+}
+
+.reader-bottom-pill-wrap {
+  position: fixed;
+  inset-block-end: 1.15rem;
+  inset-inline: 0;
+  z-index: 44;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  padding-inline: 1rem;
+  pointer-events: none;
+}
+
+.reader-bottom-toast {
+  pointer-events: auto;
+  background: #032517;
+  color: #d5fae2;
+  padding: 0.32rem 0.8rem;
+  border-radius: 9999px;
+  font-size: 0.76rem;
+  font-weight: 500;
+  box-shadow: 0 6px 18px rgba(3, 37, 23, 0.22);
+}
+
+.reader-bottom-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.34rem 0.5rem;
+  border-radius: 9999px;
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 10px 28px rgba(24, 30, 26, 0.16);
+}
+
+.reader-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.38rem 0.68rem;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.reader-pill-btn:hover,
+.reader-pill-btn.active {
+  background: var(--bg-surface-low);
+  color: var(--brand-coral);
+}
+
+.reader-pill-divider {
+  inline-size: 1px;
+  block-size: 18px;
+  background: var(--border-hairline);
+  margin-inline: 0.15rem;
+  flex-shrink: 0;
+}
+
+.reader-pill-talk-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.4rem 0.88rem;
+  border-radius: 9999px;
+  border: none;
+  background: var(--brand-coral);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.reader-pill-talk-btn:hover {
+  background: var(--brand-forest);
+}
+
+.reader-floating-drawer {
+  position: fixed;
+  inset-block-end: 4.9rem;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  inline-size: min(460px, calc(100dvw - 1.5rem));
+  z-index: 45;
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 1rem;
+  box-shadow: 0 14px 36px rgba(20, 26, 22, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+html[data-theme='dark'] .commitment-chip.selected {
+  background: #d5fae2;
+  color: #032517;
+  border-color: #d5fae2;
+}

@@ -39,6 +39,7 @@ import type {
   Book,
   BookMetadata,
   Collection,
+  ReadingCommitment,
   ReadingGoal,
   ReadingMode,
   ReadingStatus,
@@ -46,6 +47,7 @@ import type {
   SourceType,
   UserMemory,
 } from '../types/mempa';
+import { getActiveCommitmentForBook } from '../lib/commitments';
 import type { ImportSourceTab } from './AddBookDialog';
 import { ItemDetailDrawer } from './ItemDetailDrawer';
 import {
@@ -76,6 +78,7 @@ import {
 
 type BookshelfViewProps = {
   books: Book[];
+  readingCommitments?: ReadingCommitment[];
   recalls: RecallSession[];
   assistantThreads: AssistantConversation[];
   userMemories?: UserMemory[];
@@ -83,6 +86,7 @@ type BookshelfViewProps = {
   collections: Collection[];
   selectedCollectionId: string;
   goal: ReadingGoal;
+  onOpenCommitment?: (book: Book) => void;
   onSelectCollection: (collectionId: string) => void;
   onCreateCollection: (
     name: string,
@@ -170,6 +174,7 @@ function normalizeUrlForDuplicate(raw: string): string {
 
 export function BookshelfView({
   books,
+  readingCommitments = [],
   recalls,
   assistantThreads,
   userMemories = [],
@@ -177,6 +182,7 @@ export function BookshelfView({
   collections,
   selectedCollectionId,
   goal,
+  onOpenCommitment,
   onSelectCollection,
   onCreateCollection,
   onRenameCollection,
@@ -592,6 +598,19 @@ export function BookshelfView({
         >
           <Info size={13} /> Details &amp; Notes
         </button>
+        {onOpenCommitment && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            style={{ justifyContent: 'flex-start', color: 'var(--brand-coral)' }}
+            onClick={() => {
+              setOpenMenuId(null);
+              onOpenCommitment(book);
+            }}
+          >
+            <Clock size={13} /> {getActiveCommitmentForBook(readingCommitments, book.id) ? 'Manage commitment' : 'Commit to finish'}
+          </button>
+        )}
         <button
           type="button"
           className="btn btn-ghost btn-sm"
@@ -1755,6 +1774,8 @@ export function BookshelfView({
             ? assistantThreads.filter((t) => t.sourceBookIds.includes(detailBook.id))
             : []
         }
+        activeCommitment={detailBook ? getActiveCommitmentForBook(readingCommitments, detailBook.id) : null}
+        onOpenCommitment={onOpenCommitment}
         onClose={() => setDetailBookId(null)}
         onOpenReader={(id) => onOpenBook(id, false)}
         onOpenAssistant={(id) => onOpenAssistantForBook(id)}

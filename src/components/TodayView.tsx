@@ -23,12 +23,18 @@ import type {
   CoachPreferences,
   DailyLogEntry,
   LanguagePreferences,
+  ReadingCommitment,
   ReadingGoal,
   ReadingSessionRecord,
   RecallSession,
   UserMemory,
   WeeklyReflectionEntry,
 } from '../types/mempa';
+import {
+  formatCommitmentDate,
+  getActiveCommitmentForBook,
+  getPrimaryTodayCommitment,
+} from '../lib/commitments';
 import type { ImportSourceTab } from './AddBookDialog';
 import {
   buildMemoryContextSummary,
@@ -70,11 +76,13 @@ type TodayViewProps = {
   recallsToday: number;
   isSampleShelf: boolean;
   books: Book[];
+  readingCommitments?: ReadingCommitment[];
   recalls: RecallSession[];
   userMemories?: UserMemory[];
   weeklyReflections?: WeeklyReflectionEntry[];
   onSaveWeeklyReflection?: (entry: Omit<WeeklyReflectionEntry, 'id' | 'weekKey' | 'createdAt'>) => void;
   onOpenBook: (bookId: string, autoListen?: boolean) => void;
+  onOpenCommitment?: (book: Book) => void;
   onOpenLibrary?: () => void;
   onOpenTalk?: () => void;
   onStartRecall: (book: Book) => void;
@@ -133,11 +141,13 @@ export function TodayView({
   recallsToday,
   isSampleShelf,
   books,
+  readingCommitments = [],
   recalls,
   userMemories = [],
   weeklyReflections = [],
   onSaveWeeklyReflection,
   onOpenBook,
+  onOpenCommitment,
   onOpenLibrary,
   onOpenTalk,
   onStartRecall,
@@ -169,13 +179,24 @@ export function TodayView({
 
   const activeLibrary = useMemo(() => books.filter((b) => !b.archived), [books]);
 
-  // 1. Continue Reading: one prominent active in-progress item
+  const primaryCommitmentPair = useMemo(
+    () => getPrimaryTodayCommitment(readingCommitments, activeLibrary),
+    [readingCommitments, activeLibrary],
+  );
+
+  // 1. Continue Reading: prioritize real active Reading Commitment, else most recently opened in-progress item
   const activeReadingItem = useMemo(() => {
+    if (primaryCommitmentPair) return primaryCommitmentPair.book;
     const inProgress = activeLibrary
       .filter((b) => getReadingStatus(b) === 'reading')
       .sort((a, b) => Date.parse(b.lastOpenedAt || '') - Date.parse(a.lastOpenedAt || ''));
     return inProgress[0] || null;
-  }, [activeLibrary]);
+  }, [activeLibrary, primaryCommitmentPair]);
+
+  const activeHeroCommitment = useMemo(
+    () => (activeReadingItem ? getActiveCommitmentForBook(readingCommitments, activeReadingItem.id) : null),
+    [readingCommitments, activeReadingItem],
+  );
 
   // Implicit multilingual context derived from preferences, active/recent books, and browser locale
   const multilingual = useMemo(
@@ -721,7 +742,9 @@ export function TodayView({
                 <div className="today-continue-eyebrow">
                   <span className="mempa-coral-dot" aria-hidden="true" />
                   <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase' }}>
-                    TODAY’S COMMITMENT · {goal.dailyGoalMinutes} MIN · {activeBookLangLabel}
+                    {activeHeroCommitment
+                      ? `TODAY’S COMMITMENT · ${activeHeroCommitment.targetMinutesPerSession} MIN · ${activeHeroCommitment.targetDate ? `BY ${formatCommitmentDate(activeHeroCommitment.targetDate)}` : 'GENTLE PACE'}`
+                      : `TODAY’S READING · ${goal.dailyGoalMinutes} MIN · ${activeBookLangLabel}`}
                   </span>
                 </div>
 
@@ -811,6 +834,15 @@ export function TodayView({
                   >
                     <MessageSquareText size={13} /> Discuss
                   </button>
+                  {onOpenCommitment && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => onOpenCommitment(activeReadingItem)}
+                    >
+                      <CalendarDays size={13} /> {activeHeroCommitment ? 'Adjust plan' : 'Commit to finish'}
+                    </button>
+                  )}
                   {activeLibrary.length > 1 && (
                     <button
                       type="button"

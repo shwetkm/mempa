@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Bookmark,
   BookMarked,
+  Calendar,
   Check,
   CheckCircle2,
   Clock,
@@ -10,6 +12,7 @@ import {
   Headphones,
   Highlighter,
   Languages,
+  Lightbulb,
   Link2,
   Maximize2,
   MessageSquare,
@@ -33,6 +36,8 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { OrganicThreadMark } from './BrandMarks';
+import { MarginTickRuler } from './MempaCompanionVisuals';
+import { formatCommitmentDate } from '../lib/commitments';
 import { detectIndicScriptClass, LANG_SHORT_NATIVE } from '../lib/indicTypography';
 import type {
   Book,
@@ -46,6 +51,8 @@ import type {
   ReaderJumpTarget,
   ReaderPreferences,
   ReaderTheme,
+  ReadingBookmark,
+  ReadingCommitment,
   ReadingGoal,
   ReadingMode,
   RecallSession,
@@ -145,6 +152,10 @@ type ReaderViewProps = {
   ) => void;
   onStartRecall: (book: Book) => void;
   onDeleteBook: (bookId: string) => void;
+  activeCommitment?: ReadingCommitment | null;
+  onOpenCommitment?: (book: Book) => void;
+  onToggleBookmark?: (bookId: string, bookmark: Omit<ReadingBookmark, 'id' | 'createdAt'>) => void;
+  onDeleteBookmark?: (bookId: string, bookmarkId: string) => void;
 };
 
 const SPEAKERS = [
@@ -241,6 +252,10 @@ export function ReaderView({
   onSavePronunciationDict,
   onStartRecall,
   onDeleteBook,
+  activeCommitment = null,
+  onOpenCommitment,
+  onToggleBookmark,
+  onDeleteBookmark,
 }: ReaderViewProps) {
   const collectionOptions = useMemo(
     () => flattenCollectionOptions(collections, [book]),
@@ -280,6 +295,10 @@ export function ReaderView({
   const [quickReflectionDraft, setQuickReflectionDraft] = useState('');
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
   const restoredForKeyRef = useRef<string>('');
+  const [bookmarksOpen, setBookmarksOpen] = useState(false);
+  const [saveIdeaOpen, setSaveIdeaOpen] = useState(false);
+  const [saveIdeaDraft, setSaveIdeaDraft] = useState('');
+  const [bookmarkToast, setBookmarkToast] = useState<string | null>(null);
 
   const pageTagScope = useMemo(
     () =>
@@ -878,13 +897,63 @@ export function ReaderView({
     setAssistantOpen(true);
   };
 
+  const bookBookmarks = book.bookmarks || [];
+  const currentLocationBookmarked = bookBookmarks.some(
+    (bm) =>
+      bm.chapterId === activeChapter.id &&
+      (book.pdfStorageKey && viewMode === 'pdf'
+        ? bm.pageNumber === (book.lastPdfPage || 1)
+        : true),
+  );
+
+  const handleToggleCurrentBookmark = () => {
+    if (!onToggleBookmark) return;
+    const scrollPct =
+      typeof window !== 'undefined' && document.documentElement.scrollHeight > window.innerHeight
+        ? Math.min(
+            100,
+            Math.max(
+              0,
+              Math.round(
+                (window.scrollY / (document.documentElement.scrollHeight - window.innerHeight)) * 100,
+              ),
+            ),
+          )
+        : book.lastScrollPct || 0;
+    const firstBlock = activeChapter.blocks.find((b) => b.text && b.text.trim().length > 12);
+    onToggleBookmark(book.id, {
+      chapterId: activeChapter.id,
+      chapterTitle: activeChapter.title,
+      blockId: focusedBlockId || firstBlock?.id,
+      pageNumber: book.pdfStorageKey && viewMode === 'pdf' ? book.lastPdfPage || 1 : book.currentPage,
+      scrollPct,
+      excerpt: firstBlock?.text?.slice(0, 120),
+    });
+    setBookmarkToast(currentLocationBookmarked ? 'Bookmark removed' : 'Position bookmarked');
+    window.setTimeout(() => setBookmarkToast(null), 2200);
+  };
+
+  const handleSaveQuickIdea = () => {
+    const cleaned = saveIdeaDraft.trim();
+    if (!cleaned) return;
+    onAddNote(book.id, focusedBlockId || 'reflection-journal', cleaned, {
+      chapterOrSection: activeChapter.title,
+      pageNumber: book.pdfStorageKey && viewMode === 'pdf' ? book.lastPdfPage : book.currentPage,
+      author: 'You',
+    });
+    setSaveIdeaDraft('');
+    setSaveIdeaOpen(false);
+    setBookmarkToast('Idea saved to My Memory');
+    window.setTimeout(() => setBookmarkToast(null), 2200);
+  };
+
   return (
-    <div className={`page-container ${assistantOpen ? 'page-container-wide' : ''}`}>
-      {/* Friendly Editorial Reader Header (Stitch DirAReader.html) */}
+    <div className={`page-container ${assistantOpen ? 'page-container-wide' : ''}`} style={{ paddingBlockEnd: '5.75rem' }}>
+      {/* Friendly Editorial Reader Header (Primary Stitch Reading.html) */}
       <header className="reader-editorial-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onBack}>
-            <ArrowLeft size={15} /> Library
+            <ArrowLeft size={15} /> Back
           </button>
 
           <div className="reader-editorial-title-group">
@@ -911,12 +980,39 @@ export function ReaderView({
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
           <span
             className="font-mono-sm"
-            style={{ color: 'var(--ink-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', marginInlineEnd: '0.2rem' }}
+            style={{ color: 'var(--ink-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', marginInlineEnd: '0.15rem' }}
             title={`Active reading timer (daily intention: ${goal.dailyGoalMinutes}m)`}
           >
             <Clock size={12} /> {mm}:{ss}
             {book.minutesLeft > 0 ? ` · ${book.minutesLeft}m left` : ''}
           </span>
+
+          {onOpenCommitment && (
+            activeCommitment ? (
+              <button
+                type="button"
+                className="reader-commitment-pill"
+                onClick={() => onOpenCommitment(book)}
+                title="Manage or reschedule this reading commitment"
+              >
+                <span className="mempa-dot-coral" aria-hidden="true" />
+                <span className="font-mono-sm">
+                  {goal.minutesToday}/{activeCommitment.targetMinutesPerSession}m today
+                  {activeCommitment.status === 'paused' ? ' · Paused' : activeCommitment.targetDate ? ` · ${formatCommitmentDate(activeCommitment.targetDate)}` : ''}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ fontSize: '0.76rem' }}
+                onClick={() => onOpenCommitment(book)}
+                title="Optional: set a realistic reading commitment for this item"
+              >
+                <Calendar size={13} /> Plan pace
+              </button>
+            )
+          )}
 
           {/* Aa Appearance Popover (Theme + Font Size, persisted across books) */}
           <div style={{ position: 'relative' }}>
@@ -1262,6 +1358,14 @@ export function ReaderView({
             </div>
         </div>
       </header>
+
+      {/* Margin-Tick Reading Progress Ruler (Primary Stitch Reading.html) */}
+      <div style={{ marginBlockEnd: '1.15rem' }}>
+        <MarginTickRuler
+          pct={book.progressPct}
+          label={`${book.progressPct}%${book.minutesLeft > 0 ? ` · ~${book.minutesLeft} min left` : ' · Complete'}`}
+        />
+      </div>
 
       <div className={`reader-workspace ${assistantOpen ? 'with-assistant' : ''}`}>
       <div className="reader-shell">
@@ -2689,6 +2793,178 @@ export function ReaderView({
           </>
         )}
       </dialog>
+
+      {/* Inline Save Idea Composer Drawer (Primary Stitch Reading.html) */}
+      {saveIdeaOpen && (
+        <div className="reader-floating-drawer" role="region" aria-label="Save idea to My Memory">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+            <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase' }}>
+              Save an idea · {activeChapter.title}
+            </span>
+            <button type="button" className="btn btn-ghost btn-sm" aria-label="Close save idea drawer" onClick={() => setSaveIdeaOpen(false)}>
+              <X size={14} />
+            </button>
+          </div>
+          <textarea
+            rows={2}
+            autoFocus
+            value={saveIdeaDraft}
+            onChange={(e) => setSaveIdeaDraft(e.target.value)}
+            placeholder="What stood out here? Save a personal reflection or key idea…"
+            style={{
+              inlineSize: '100%',
+              borderRadius: '8px',
+              border: '1px solid var(--border-subtle)',
+              background: 'var(--bg-surface)',
+              color: 'var(--ink-primary)',
+              padding: '0.55rem 0.75rem',
+              fontFamily: 'inherit',
+              fontSize: '0.9rem',
+            }}
+          />
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.4rem' }}>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSaveIdeaOpen(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={!saveIdeaDraft.trim()}
+              onClick={handleSaveQuickIdea}
+            >
+              Save to Memory
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Bookmarks Jump Drawer */}
+      {bookmarksOpen && (
+        <div className="reader-floating-drawer" role="region" aria-label="Saved bookmarks">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+            <span className="font-mono-sm" style={{ color: 'var(--brand-forest)', textTransform: 'uppercase' }}>
+              Bookmarks ({bookBookmarks.length})
+            </span>
+            <button type="button" className="btn btn-ghost btn-sm" aria-label="Close bookmarks" onClick={() => setBookmarksOpen(false)}>
+              <X size={14} />
+            </button>
+          </div>
+          {bookBookmarks.length === 0 ? (
+            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
+              No bookmarks in this item yet. Click Bookmark to mark your current spot.
+            </p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', maxBlockSize: '210px', overflowY: 'auto' }}>
+              {bookBookmarks.map((bm) => (
+                <div
+                  key={bm.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.5rem',
+                    padding: '0.45rem 0.6rem',
+                    borderRadius: '8px',
+                    background: 'var(--bg-surface)',
+                    border: '1px solid var(--border-hairline)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ flex: 1, justifyContent: 'flex-start', textAlign: 'left', padding: 0 }}
+                    onClick={() => {
+                      if (bm.chapterId) onSelectChapter(book.id, bm.chapterId);
+                      if (bm.pageNumber && book.pdfStorageKey) {
+                        onUpdatePdfPage(book.id, bm.pageNumber, book.pdfPageCount || bm.pageNumber);
+                      } else if (typeof bm.scrollPct === 'number' && typeof window !== 'undefined') {
+                        const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                        window.scrollTo({ top: Math.round((bm.scrollPct / 100) * maxY), behavior: 'smooth' });
+                      }
+                      setBookmarksOpen(false);
+                    }}
+                  >
+                    <Bookmark size={13} style={{ color: 'var(--brand-coral)', flexShrink: 0 }} />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {bm.chapterTitle || 'Saved spot'}
+                      {bm.pageNumber ? ` · p. ${bm.pageNumber}` : typeof bm.scrollPct === 'number' ? ` · ${bm.scrollPct}%` : ''}
+                    </span>
+                  </button>
+                  {onDeleteBookmark && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      aria-label="Remove bookmark"
+                      style={{ padding: '0.15rem' }}
+                      onClick={() => onDeleteBookmark(book.id, bm.id)}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Minimal Unobtrusive Bottom Reader Bar (Primary Stitch Reading.html) */}
+      <div className="reader-bottom-pill-wrap">
+        {bookmarkToast && (
+          <div className="reader-bottom-toast" role="status">
+            {bookmarkToast}
+          </div>
+        )}
+        <div role="toolbar" aria-label="Reading actions" className="reader-bottom-pill">
+          <button
+            type="button"
+            aria-pressed={currentLocationBookmarked}
+            className={`reader-pill-btn ${currentLocationBookmarked ? 'active' : ''}`}
+            onClick={handleToggleCurrentBookmark}
+          >
+            <Bookmark size={15} fill={currentLocationBookmarked ? 'currentColor' : 'none'} />
+            <span>{currentLocationBookmarked ? 'Bookmarked' : 'Bookmark'}</span>
+          </button>
+
+          {bookBookmarks.length > 0 && (
+            <button
+              type="button"
+              className={`reader-pill-btn ${bookmarksOpen ? 'active' : ''}`}
+              aria-label={`View ${bookBookmarks.length} bookmarks`}
+              onClick={() => {
+                setSaveIdeaOpen(false);
+                setBookmarksOpen((v) => !v);
+              }}
+            >
+              <span className="font-mono-sm">{bookBookmarks.length}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            className={`reader-pill-btn ${saveIdeaOpen ? 'active' : ''}`}
+            onClick={() => {
+              setBookmarksOpen(false);
+              setSaveIdeaOpen((v) => !v);
+            }}
+          >
+            <Lightbulb size={15} />
+            <span>Save idea</span>
+          </button>
+
+          <span className="reader-pill-divider" aria-hidden="true" />
+
+          <button
+            type="button"
+            aria-pressed={assistantOpen}
+            className="reader-pill-talk-btn"
+            onClick={() => openContextualAssistant()}
+          >
+            <Mic size={15} />
+            <span>Talk to Mempa</span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
