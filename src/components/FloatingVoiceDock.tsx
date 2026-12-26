@@ -452,12 +452,12 @@ export function FloatingVoiceDock({
           <div style={{ flex: 1, minInlineSize: 0, display: 'flex', flexDirection: 'column', gap: '0.12rem' }}>
             <MempaPresenceRibbon state={voiceState} compact />
             <span style={{ fontSize: '0.73rem', color: '#d5fae2' }}>
-              {!isLive
-                ? 'Asleep · Tap mic to wake'
-                : voiceState === 'speaking'
-                  ? 'Speaking · tap stop or say “sleep”'
-                  : voiceState === 'thinking'
-                    ? 'Working on it…'
+              {voiceState === 'speaking'
+                ? 'Speaking · tap stop to interrupt'
+                : voiceState === 'thinking'
+                  ? 'Working on it…'
+                  : !isLive
+                    ? 'Asleep · Tap mic to wake'
                     : vadSpeechActive
                       ? 'Hearing you…'
                       : 'Listening · say “sleep” to mute'}

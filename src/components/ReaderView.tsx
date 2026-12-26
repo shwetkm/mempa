@@ -162,6 +162,7 @@ type ReaderViewProps = {
   activeCommitment?: ReadingCommitment | null;
   onOpenCommitment?: (book: Book) => void;
   voiceActive?: boolean;
+  voiceState?: 'idle' | 'listening' | 'thinking' | 'speaking';
   onSleepVoice?: () => void;
   onOpenVoiceCompanion?: (passage?: string) => void;
   onToggleBookmark?: (bookId: string, bookmark: Omit<ReadingBookmark, 'id' | 'createdAt'>) => void;
@@ -169,6 +170,7 @@ type ReaderViewProps = {
   onMarkBookAsRead?: (bookId: string) => void;
   onSetActualProgress?: (bookId: string, payload: { progressPct: number; pageNumber?: number }) => void;
   onSpeakEndOfBookPrompt?: (book: Book) => void;
+  onStartVoiceAnswer?: () => void;
 };
 
 const SPEAKERS = [
@@ -271,6 +273,7 @@ export function ReaderView({
   activeCommitment = null,
   onOpenCommitment,
   voiceActive = false,
+  voiceState = 'idle',
   onSleepVoice,
   onOpenVoiceCompanion,
   onToggleBookmark,
@@ -278,6 +281,7 @@ export function ReaderView({
   onMarkBookAsRead,
   onSetActualProgress,
   onSpeakEndOfBookPrompt,
+  onStartVoiceAnswer,
 }: ReaderViewProps) {
   const collectionOptions = useMemo(
     () => flattenCollectionOptions(collections, [book]),
@@ -370,13 +374,13 @@ export function ReaderView({
     setActualPageDraft(totalBookPages > 0 ? String(Math.max(1, Math.round((fallbackPct / 100) * totalBookPages))) : '');
   }, [book.id, totalBookPages]);
 
-  // If voice companion is already awake when user reaches the last page, proactively ask aloud once
+  // Proactively have Mempa speak aloud and listen for confirmation the moment the user reaches 100% / last page!
   useEffect(() => {
-    if (!showEndOfBookPrompt || !voiceActive || !onSpeakEndOfBookPrompt) return;
+    if (!showEndOfBookPrompt || !onSpeakEndOfBookPrompt) return;
     if (spokenEndPromptBookRef.current === book.id) return;
     spokenEndPromptBookRef.current = book.id;
     onSpeakEndOfBookPrompt(book);
-  }, [showEndOfBookPrompt, voiceActive, onSpeakEndOfBookPrompt, book]);
+  }, [showEndOfBookPrompt, onSpeakEndOfBookPrompt, book]);
 
   // Phase 3: Quiet Reading-Time Cross-Book Memory Sparks (zero distraction, 100% grounded)
   useEffect(() => {
@@ -2996,7 +3000,11 @@ export function ReaderView({
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.6rem' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem' }}>
               <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', letterSpacing: '0.07em' }}>
-                REACHED THE LAST PAGE · 100%
+                {voiceState === 'speaking'
+                  ? 'MEMPA IS ASKING · LAST PAGE (100%)'
+                  : voiceState === 'listening'
+                    ? 'MEMPA IS LISTENING · SAY “YES” OR HOW MUCH YOU READ'
+                    : 'REACHED THE LAST PAGE · 100%'}
               </span>
               <strong style={{ fontFamily: 'var(--font-serif)', fontSize: '1.08rem', color: 'var(--ink-primary)', lineHeight: 1.3 }}>
                 Finished reading “{book.title}”?
@@ -3037,6 +3045,16 @@ export function ReaderView({
               >
                 Not yet — set how far I’ve read
               </button>
+              {onStartVoiceAnswer && voiceState !== 'listening' && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ color: 'var(--brand-coral)' }}
+                  onClick={onStartVoiceAnswer}
+                >
+                  <Volume2 size={13} /> Answer by voice
+                </button>
+              )}
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>

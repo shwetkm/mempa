@@ -112,6 +112,64 @@ function buildDeterministicFallback(body) {
     };
   }
 
+  // 0c. Direct spoken reply to Mempa's proactive Last-Page / 100% confirmation question
+  const lastAssistantMsg = (Array.isArray(body.history) ? body.history : [])
+    .slice(-2)
+    .reverse()
+    .find((h) => h.role === 'assistant' || h.role === 'mempa');
+  const priorAskedEndConfirmation =
+    Boolean(activeBook?.reachedEndPendingConfirmation) ||
+    Boolean(
+      lastAssistantMsg &&
+        /last page|mark it as read|finished reading|how much.*actually read/i.test(
+          String(lastAssistantMsg.content || lastAssistantMsg.text || ''),
+        ),
+    );
+  if (priorAskedEndConfirmation && targetBook) {
+    if (
+      /^(yes|yeah|yep|sure|ok|okay|done|finished|mark it|mark as read|i finished|i read it|haan|हाँ|हां|हो गया|पढ़ लिया|मार्क कर दो)\b/i.test(
+        message.trim(),
+      )
+    ) {
+      toolCalls.push({
+        tool: 'update_book_status',
+        args: { bookId: targetBook.id, status: 'finished' },
+      });
+      return {
+        reply: `Marked ${targetBook.title} as read and cleared it from Continue Reading. Nice work finishing it!`,
+        toolCalls,
+        citations: [{ bookId: targetBook.id, title: targetBook.title }],
+      };
+    }
+    const pctMatch = message.match(/\b(\d{1,2})\s*(?:%|percent|प्रतिशत)/i);
+    const pageMatch = message.match(/\b(?:page|pg|p\.?|पेज)\s*(\d{1,4})\b/i);
+    const halfMatch = /\b(half|halfway|आधा)\b/i.test(message);
+    if (pctMatch || pageMatch || halfMatch) {
+      const progressPct = pctMatch
+        ? Math.min(99, Math.max(1, Number(pctMatch[1])))
+        : halfMatch
+          ? 50
+          : undefined;
+      const currentPage = pageMatch ? Number(pageMatch[1]) : undefined;
+      toolCalls.push({
+        tool: 'log_reading_progress',
+        args: {
+          bookId: targetBook.id,
+          ...(progressPct !== undefined ? { progressPct } : {}),
+          ...(currentPage !== undefined ? { currentPage } : {}),
+        },
+      });
+      return {
+        reply:
+          currentPage !== undefined
+            ? `Got it — saved your spot at page ${currentPage} of ${targetBook.title} so Continue Reading picks right up there.`
+            : `Got it — updated ${targetBook.title} to ${progressPct}% read so Continue Reading picks up right where you actually are.`,
+        toolCalls,
+        citations: [{ bookId: targetBook.id, title: targetBook.title }],
+      };
+    }
+  }
+
   // 1. Theme / language / daily goal / skip today
   if (/\b(dark mode|night mode|candlelight)\b/.test(lower)) {
     toolCalls.push({ tool: 'update_preferences', args: { appTheme: 'night' } });
@@ -642,11 +700,12 @@ ${explicitRequestedLang ? `- EXPLICIT LANGUAGE OVERRIDE (HIGHEST PRIORITY): The 
   - Proactively OFFER to split it into small, reachable checkpoints/milestones (naming the suggested checkpoint count and minutes or pages per checkpoint, e.g. "This is a 45-minute read — want me to break it into 5 checkpoints of ~9 minutes each so we only aim for Checkpoint 1 today?"). When you are OFFERING (before the user agrees), return "toolCalls": [] — do NOT run split_into_sections until they say yes!
   - Once the user agrees ("yes", "sure", "do it") OR directly asks to split/create checkpoints/milestones, IMMEDIATELY call split_into_sections with "mode": "checkpoints" so numbered milestones ("Checkpoint 1 of N", ...) are created directly inside their Reader and Today plan!
 - LAST PAGE / 100% COMPLETION CONFIRMATION RULE:
-  Whenever CURRENTLY OPEN / FOCUSED ITEM shows "[REACHED LAST PAGE / 100% — NOT YET MARKED AS READ]":
+  Whenever CURRENTLY OPEN / FOCUSED ITEM shows "[REACHED LAST PAGE / 100% — NOT YET MARKED AS READ]" OR the previous assistant turn just asked whether to mark the book as read:
   - Do NOT assume the user actually finished the entire book just because they reached the last page!
-  - Proactively ask them whether to mark it as read (and remove it from Continue Reading) OR, if they haven't finished it, how much of it they've actually read so far.
-  - If they confirm they finished it ("yes", "mark as read", "I finished it"), call update_book_status {"bookId": "<activeBook.id>", "status": "finished"}.
-  - If they say they haven't finished and give an actual amount ("only 40%", "halfway", "page 60"), call log_reading_progress {"bookId": "<activeBook.id>", "progressPct": <0-99>} (and/or "currentPage": <number>) so their real progress is preserved!
+  - If you haven't asked yet, proactively ask them whether to mark it as read (and remove it from Continue Reading) OR, if they haven't finished it, how much of it they've actually read so far.
+  - If they confirm they finished it (even a short reply like "yes", "yeah", "sure", "mark as read", "I finished it", "हाँ", "हो गया"), IMMEDIATELY call update_book_status {"bookId": "<activeBook.id>", "status": "finished"} and confirm it has been marked as read and cleared from Continue Reading!
+  - If they say they haven't finished and give an actual amount ("only 40%", "halfway", "page 60", "नहीं, बस आधा पढ़ा है"), IMMEDIATELY call log_reading_progress {"bookId": "<activeBook.id>", "progressPct": <0-99>} (and/or "currentPage": <number>) so their real progress is preserved in Continue Reading!
+  - If they say "no" / "not yet" without saying how far they read, ask briefly how far (percentage or page number) they've actually read so you can update it!
 - STRICT LIBRARY HONESTY: ONLY reference book or article titles that literally appear in USER LIBRARY below.
 - VOICE BREVITY (CRITICAL): Keep EVERY spoken "reply" to 1-2 short natural sentences (under ~40 words, plain text only, NO markdown) unless the user explicitly asks for a detailed breakdown. When listing library items or commitments, name only the top 2-3 highlights — NEVER recite long monologues!
 

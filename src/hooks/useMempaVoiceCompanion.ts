@@ -865,6 +865,48 @@ export function useMempaVoiceCompanion({
     [activeLanguage, speakWithBulbul, stopPlayback],
   );
 
+  /**
+   * Proactively speaks a Mempa question aloud (stopping any Reader Listen-mode audio first),
+   * logs it into the live voice conversation history so short spoken replies ("Yes", "Only 40%")
+   * have full context, and automatically opens the mic to listen for the user's confirmation.
+   */
+  const askProactivelyAndListen = useCallback(
+    async (text: string, context: VoiceTurnContext) => {
+      const cleaned = text.trim();
+      if (!cleaned) return;
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('mempa:audio-claim', { detail: { owner: 'voice-agent' } }));
+      }
+      activeContextRef.current = context;
+      setErrorMsg(null);
+      stopPlayback();
+      runIdRef.current += 1;
+      const myRunId = runIdRef.current;
+
+      const mempaTurn: VoiceCompanionTurn = {
+        id: `vturn-proactive-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role: 'mempa',
+        text: cleaned,
+        modality: 'voice',
+        languageCode: activeLanguage,
+        surface: context.surface,
+        bookId: context.focusBook?.id,
+        bookTitle: context.focusBook?.title,
+        createdAt: new Date().toISOString(),
+      };
+      onAppendTurns([mempaTurn]);
+
+      await speakWithBulbul(cleaned, activeLanguage, myRunId);
+      if (runIdRef.current !== myRunId) return;
+
+      // If Always-On wasn't already running, open the mic now to capture the user's spoken confirmation
+      if (!monitorRef.current?.isRunning() || micMuted) {
+        await startAlwaysOn(context);
+      }
+    },
+    [activeLanguage, micMuted, onAppendTurns, speakWithBulbul, startAlwaysOn, stopPlayback],
+  );
+
   const retryLastTurn = useCallback(async () => {
     if (!lastFailedAttempt) return;
     await sendTextTurn(lastFailedAttempt.text, lastFailedAttempt.modality, lastFailedAttempt.context);
@@ -907,6 +949,7 @@ export function useMempaVoiceCompanion({
     stopAlwaysOn,
     sendTextTurn,
     speakPrompt,
+    askProactivelyAndListen,
     interrupt,
     retryLastTurn,
   };

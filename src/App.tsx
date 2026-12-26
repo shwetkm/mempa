@@ -3761,6 +3761,7 @@ export default function App() {
                 (voiceCompanion.alwaysOnActive && !voiceCompanion.micMuted) ||
                 voiceCompanion.voiceState !== 'idle'
               }
+              voiceState={voiceCompanion.voiceState}
               onSleepVoice={() => {
                 void voiceCompanion.stopAlwaysOn();
                 setVoiceDockOpen(false);
@@ -3773,11 +3774,17 @@ export default function App() {
               onDeleteBookmark={handleDeleteBookmark}
               onMarkBookAsRead={handleMarkBookAsRead}
               onSetActualProgress={handleSetActualProgress}
-              onSpeakEndOfBookPrompt={(reachedBook) =>
-                void voiceCompanion.speakPrompt(
-                  `You just reached the last page of ${reachedBook.title}. Should I mark it as read, or how much of it have you actually read so far?`,
-                )
-              }
+              onSpeakEndOfBookPrompt={(reachedBook) => {
+                setVoiceDockOpen(true);
+                void voiceCompanion.askProactivelyAndListen(
+                  `You've reached the last page of ${reachedBook.title}. Should I mark it as read and clear it from Continue Reading, or how much have you actually read so far?`,
+                  { surface: 'reader', focusBook: reachedBook },
+                );
+              }}
+              onStartVoiceAnswer={() => {
+                setVoiceDockOpen(true);
+                void voiceCompanion.startListening({ surface: 'reader', focusBook: activeBook });
+              }}
             />
           )}
 

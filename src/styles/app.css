@@ -7832,9 +7832,8 @@ html[data-theme='dark'] .commitment-chip.selected {
 .reader-end-checkin-card {
   position: fixed;
   inset-block-end: 5.15rem;
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
-  inline-size: min(500px, calc(100vw - 1.5rem));
+  inset-inline-start: 1.5rem;
+  inline-size: min(440px, calc(100vw - 26rem));
   z-index: 46;
   background: var(--bg-card, #ffffff);
   border: 1px solid rgba(171, 53, 19, 0.24);
@@ -7846,6 +7845,14 @@ html[data-theme='dark'] .commitment-chip.selected {
   flex-direction: column;
   gap: 0.72rem;
   animation: toastSlideIn 200ms ease-out;
+}
+
+@media (max-width: 1020px) {
+  .reader-end-checkin-card {
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+    inline-size: min(440px, calc(100vw - 1.5rem));
+  }
 }
 
 @media (max-width: 900px) {
