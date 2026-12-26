@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  CheckCircle2,
+  Highlighter,
+  Layers,
   Play,
   Square,
   Volume2,
@@ -27,76 +30,100 @@ type LandingPageViewProps = {
   onEnterLocalPreview: () => void;
 };
 
-const TRIAGE_ITEMS = [
+type TriageItem = {
+  meta: string;
+  title: string;
+  sub: string;
+  signalLabel: string;
+  signalKind: 'match' | 'risk';
+  mempaHint: string;
+};
+
+const TRIAGE_ITEMS: TriageItem[] = [
   {
-    meta: 'ARTICLE · SAVED 4 MONTHS AGO',
+    meta: 'PAPER · SAVED 2 WEEKS AGO',
+    title: 'Building Reliable Voice-First AI Agents',
+    sub: 'Systems Engineering · 18 min read · AI Systems',
+    signalLabel: 'PRIORITY MATCH',
+    signalKind: 'match',
+    mempaHint: 'Matches your active Q2 goal on voice AI latency — fits a 15-min evening slot.',
+  },
+  {
+    meta: 'PDF · SAVED 5 MONTHS AGO',
+    title: 'Designing Data-Intensive Applications (Ch. 1–12)',
+    sub: '420 pages · Pushed 3× at 8% · Engineering',
+    signalLabel: 'HIGH DROP-OFF RISK',
+    signalKind: 'risk',
+    mempaHint: 'Long books without checkpoints stall for you. Split into 4 checkpoints or park it.',
+  },
+  {
+    meta: 'ESSAY · SAVED 4 MONTHS AGO',
     title: 'Why Slow Thinking Beats Fast Summaries',
     sub: 'Aeon Essays · 14 min read · Psychology',
+    signalLabel: 'PRIORITY MATCH',
+    signalKind: 'match',
+    mempaHint: 'Short, focused read — you finish 86% of essays under 20 minutes.',
   },
   {
-    meta: 'ESSAY · SAVED 2 MONTHS AGO',
-    title: 'Urban Commons & Public Space',
-    sub: 'Places Journal · 18 min read · Society',
-  },
-  {
-    meta: 'PAPER · SAVED 6 MONTHS AGO',
-    title: 'Attention & Deep Work in Practice',
-    sub: 'MIT Sloan · 22 min read · Productivity',
-  },
-  {
-    meta: 'BOOK · CHAPTER 4',
-    title: 'The Dawn of Everything',
-    sub: 'David Graeber · 25 min daily · History',
+    meta: 'SAVED LINK · 6 MONTHS AGO',
+    title: '42 Growth Hacks You Should Try This Quarter',
+    sub: 'Bookmark dump · 0% opened · Uncategorised',
+    signalLabel: 'SAFE TO LET GO',
+    signalKind: 'risk',
+    mempaHint: 'Off-priority and unopened for 6 months. Archiving frees mental clutter cleanly.',
   },
 ];
 
-type DemoMemoryKey = 'learned' | 'personal' | 'connected' | 'evolving' | 'applied';
+type PersonalizationPillarKey = 'priorities' | 'patterns' | 'working';
 
-const MEMORY_DEMO_DATA: Record<
-  DemoMemoryKey,
-  { tag: string; time: string; quote: string; a: string; b: string }
+const PERSONALIZATION_PILLARS: Record<
+  PersonalizationPillarKey,
+  {
+    tabLabel: string;
+    eyebrow: string;
+    updated: string;
+    insight: string;
+    usedFor: string;
+    sourceA: string;
+    sourceB: string;
+  }
 > = {
-  learned: {
-    tag: 'LEARNED · 1 SOURCE',
-    time: 'YESTERDAY',
-    quote:
-      '“Early cities often alternated between centralised winter governance and egalitarian summer camps.”',
-    a: 'The Dawn of Everything',
-    b: 'Chapter 4 · p. 112',
+  priorities: {
+    tabLabel: 'Priorities & Goals',
+    eyebrow: 'PILLAR 01 · CURRENT PRIORITIES',
+    updated: 'SHAPES TODAY & BACKLOG',
+    insight:
+      '“Right now I care most about shipping low-latency voice agents and building calm daily reading momentum — everything else can wait.”',
+    usedFor:
+      'Mempa promotes matching papers to #1 on Today and flags off-goal tabs as Safe to Let Go in Backlog Reset.',
+    sourceA: 'Spoken Goal · Monday',
+    sourceB: 'Active Today Hero',
   },
-  personal: {
-    tag: 'PERSONAL · SPOKEN NOTE',
-    time: '2 DAYS AGO',
-    quote:
-      '“Maybe my own work week needs seasonal sprints too, instead of forcing the same pace all year.”',
-    a: 'Voice Reflection',
-    b: 'Evening Walk',
+  patterns: {
+    tabLabel: 'Finish vs. Drop Off',
+    eyebrow: 'PILLAR 02 · EMPIRICAL HABIT PATTERNS',
+    updated: 'LEARNED FROM SESSIONS',
+    insight:
+      '“You finish 86% of 15–20 min evening reads, but stall around Chapter 2 on 40+ page PDFs unless they’re split into checkpoints.”',
+    usedFor:
+      'Before a long book stalls, Mempa proactively offers non-destructive Checkpoints — without altering original chapters.',
+    sourceA: '14 Logged Sessions',
+    sourceB: 'Auto-Checkpoint Offer',
   },
-  connected: {
-    tag: 'CONNECTED · 2 SOURCES',
-    time: '3 DAYS AGO',
-    quote:
-      '“Shared urban spaces thrive on informal trust—just like seasonal assemblies in early societies.”',
-    a: 'Urban Commons',
-    b: 'The Dawn of Everything',
-  },
-  evolving: {
-    tag: 'EVOLVING · SHIFTED VIEW',
-    time: 'LAST WEEK',
-    quote:
-      '“I used to think willpower built reading habits; now I see quiet rhythm and lower friction matter more.”',
-    a: 'October Note',
-    b: 'Today’s Session',
-  },
-  applied: {
-    tag: 'APPLIED · TEAM PRACTICE',
-    time: '5 DAYS AGO',
-    quote:
-      '“Tried a 15-minute quiet reading block before morning standup—two teammates joined by Friday.”',
-    a: 'Weekly Retro',
-    b: 'Design Team',
+  working: {
+    tabLabel: 'Ways of Working',
+    eyebrow: 'PILLAR 03 · VOICE & ACCOUNTABILITY STYLE',
+    updated: 'USER-EDITABLE MEMORY',
+    insight:
+      '“Prefers Hinglish voice check-ins at 8:30 PM, wants direct honest pushback after 2 missed targets, and never wants fake completion badges.”',
+    usedFor:
+      'Mempa adapts tone, language, check-in timing, and procrastination strictness automatically — and lets you edit or delete any memory.',
+    sourceA: 'Voice Preference',
+    sourceB: 'Strictness Escalation',
   },
 };
+
+const PILLAR_ORDER: PersonalizationPillarKey[] = ['priorities', 'patterns', 'working'];
 
 type SiteLangKey = 'en' | 'hi' | 'kn' | 'ta' | 'te' | 'bn' | 'ml';
 
@@ -110,43 +137,52 @@ const SITE_LANG_CHIPS: Array<{ key: SiteLangKey; label: string }> = [
   { key: 'ml', label: 'മലയാളം' },
 ];
 
-const SITE_LANG_QUOTES: Record<SiteLangKey, { badge: string; bcp47: string; text: string }> = {
+const SITE_LANG_QUOTES: Record<SiteLangKey, { badge: string; bcp47: string; action: string; text: string }> = {
   en: {
     badge: 'ENGLISH',
     bcp47: 'en-IN',
-    text: '“You left a quick note on Urban Commons last night—shall we connect it to Chapter 4 before you start reading?”',
+    action: 'TOOL · split_into_checkpoints',
+    text: '“You pushed this book twice at 8%. Shall I split Chapters 1 to 12 into 4 checkpoints and open Checkpoint 1 for 15 minutes right now?”',
   },
   hi: {
-    badge: 'ENGLISH · हिन्दी',
+    badge: 'हिन्दी · HINGLISH',
     bcp47: 'hi-IN',
-    text: '“Kal raat aapne Urban Commons par ek note chhoda tha — shall we connect it to Chapter 4 before you start reading?”',
+    action: 'TOOL · split_into_checkpoints',
+    text: '“आपने इस किताब का target दो बार आगे बढ़ाया है — क्या मैं इसे 4 छोटे checkpoints में बाँट दूँ और अभी 15 मिनट से शुरू करें?”',
   },
   kn: {
     badge: 'ಕನ್ನಡ · ENGLISH',
     bcp47: 'kn-IN',
-    text: '“ನಿನ್ನೆ ರಾತ್ರಿ Urban Commons ಬಗ್ಗೆ ಒಂದು note ಬರೆದಿದ್ರಿ — Chapter 4 ಓದುವ ಮೊದಲು ಅದನ್ನು ನೋಡೋಣವಾ?”',
+    action: 'TOOL · split_into_checkpoints',
+    text: '“ಈ ಪುಸ್ತಕದ target ಎರಡು ಸಲ ಮುಂದೂಡಿದ್ದೀರಿ — 4 ಚಿಕ್ಕ checkpoints ಮಾಡಿ ಈಗ 15 ನಿಮಿಷ ಓದೋಣವಾ?”',
   },
   ta: {
     badge: 'தமிழ் · ENGLISH',
     bcp47: 'ta-IN',
-    text: '“நேற்று இரவு Urban Commons பற்றி ஒரு குறிப்பு எடுத்தீங்க — Chapter 4 தொடங்கும் முன் அதைப் பார்க்கலாமா?”',
+    action: 'TOOL · split_into_checkpoints',
+    text: '“இந்த புத்தகத்தின் target இரண்டு முறை தள்ளிப்போனது — 4 சிறிய checkpoints ஆக பிரித்து இப்போது 15 நிமிடம் தொடங்கலாமா?”',
   },
   te: {
     badge: 'తెలుగు · ENGLISH',
     bcp47: 'te-IN',
-    text: '“నిన్న రాత్రి Urban Commons గురించి ఒక note రాశారు — Chapter 4 మొదలుపెట్టే ముందు దాన్ని చూద్దామా?”',
+    action: 'TOOL · split_into_checkpoints',
+    text: '“ఈ పుస్తకం target రెండుసార్లు వాయిదా పడింది — 4 చిన్న checkpoints గా విభజించి ఇప్పుడే 15 నిమిషాలు మొదలుపెడదామా?”',
   },
   bn: {
     badge: 'বাংলা · ENGLISH',
     bcp47: 'bn-IN',
-    text: '“গত রাতে Urban Commons নিয়ে একটা নোট রেখেছিলেন — Chapter 4 শুরু করার আগে সেটা একবার দেখবেন?”',
+    action: 'TOOL · split_into_checkpoints',
+    text: '“এই বইটার target দু’বার পিছিয়েছেন — ৪টি ছোট checkpoint বানিয়ে এখনই ১৫ মিনিট শুরু করবেন?”',
   },
   ml: {
     badge: 'മലയാളം · ENGLISH',
     bcp47: 'ml-IN',
-    text: '“ഇന്നലെ രാത്രി Urban Commons-നെ കുറിച്ച് ഒരു note എഴുതിയിരുന്നു — Chapter 4 തുടങ്ങുന്നതിന് മുൻപ് അത് നോക്കാമോ?”',
+    action: 'TOOL · split_into_checkpoints',
+    text: '“ഈ പുസ്തകത്തിന്റെ target രണ്ടുതവണ മാറ്റിവെച്ചു — 4 ചെറിയ checkpoints ആക്കി ഇപ്പോൾ 15 മിനിറ്റ് തുടങ്ങാമോ?”',
   },
 };
+
+type ReaderAgentMode = 'highlight' | 'checkpoints' | 'lastpage';
 
 function GoogleLogoSvg() {
   return (
@@ -172,8 +208,9 @@ function GoogleLogoSvg() {
 }
 
 /**
- * Faithful React implementation of Stitch `Mempa — Website` (`screens/website/MempaWebsite.html`)
- * from Primary Stitch project `projects/2305054258099708549`, with live Google Sign-In.
+ * Signed-out Mempa homepage focused on the Voice-First AI Reading Agent,
+ * measurable impact on reading behavior, and architectural novelty —
+ * styled with the approved Stitch parchment / forest / coral design tokens.
  */
 export function LandingPageView({
   googleClientId,
@@ -183,19 +220,24 @@ export function LandingPageView({
 }: LandingPageViewProps) {
   const heroGsiRef = useRef<HTMLDivElement>(null);
   const closingGsiRef = useRef<HTMLDivElement>(null);
+  const demoUserId = useId();
+  const demoPassId = useId();
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [gsiReady, setGsiReady] = useState(false);
   const [signInHighlight, setSignInHighlight] = useState(false);
   const [signInPromptHint, setSignInPromptHint] = useState<string | null>(null);
 
-  // 1. Hero Voice Companion Simulation State
+  // 1. Hero Voice Agent Simulation State
   const [heroState, setHeroState] = useState<CompanionVoiceState>('listening');
-  const [heroTag, setHeroTag] = useState('MEMPA · RECALLING LAST TUESDAY');
+  const [heroTag, setHeroTag] = useState('MEMPA · STRICT CHECK-IN (3RD PUSH)');
+  const [heroToolBadge, setHeroToolBadge] = useState('16 LIVE TOOLS · OPEN · HIGHLIGHT · CHECKPOINTS');
   const [heroQuote, setHeroQuote] = useState(
-    '“You mentioned last week that rigid habits always break when travel starts. Chapter 4 has a calmer take on environment—want to talk through it after 10 minutes of reading?”',
+    '“You’ve pushed Designing Data-Intensive Applications three times at 8%. Want me to split it into 4 checkpoints and open Checkpoint 1 for 15 minutes right now?”',
   );
-  const [heroMins, setHeroMins] = useState(18);
+  const [heroMins, setHeroMins] = useState(8);
+  const [heroRulerLabel, setHeroRulerLabel] = useState('DATA-INTENSIVE APPLICATIONS · CH. 1');
+  const [heroRulerRight, setHeroRulerRight] = useState('8% READ · PUSHED 3×');
   const [simRunning, setSimRunning] = useState(false);
   const [langAudioPlaying, setLangAudioPlaying] = useState(false);
   const simTimersRef = useRef<number[]>([]);
@@ -208,16 +250,16 @@ export function LandingPageView({
   const [savedTotal, setSavedTotal] = useState(47);
   const [triageExiting, setTriageExiting] = useState(false);
   const [triageFeedback, setTriageFeedback] = useState(
-    'Tap any choice above to see Mempa clear the deck.',
+    'Tap any choice above — Mempa ranks each item using your Personalization Profile.',
   );
 
-  // 3. Story 02 — Interactive Quiet Reader + Collapsible Library Tree
-  const [readerMin, setReaderMin] = useState(18);
-  const [readerDrawerOpen, setReaderDrawerOpen] = useState(true);
+  // 3. Story 02 — Interactive Voice-Operated Quiet Reader
+  const [readerMode, setReaderMode] = useState<ReaderAgentMode>('checkpoints');
+  const [completionReply, setCompletionReply] = useState<'pending' | 'read' | 'partial'>('pending');
   const [libExpanded, setLibExpanded] = useState(true);
 
-  // 4. Story 03 — Interactive Living Memory Thread
-  const [memCat, setMemCat] = useState<DemoMemoryKey>('connected');
+  // 4. Story 03 — Interactive 3-Pillar Personalization Memory
+  const [memPillar, setMemPillar] = useState<PersonalizationPillarKey>('priorities');
 
   // 5. Multilingual Companion Switcher
   const [siteLang, setSiteLang] = useState<SiteLangKey>('en');
@@ -329,6 +371,29 @@ export function LandingPageView({
     setLangAudioPlaying(false);
   };
 
+  const speakWithBrowserFallback = (
+    text: string,
+    languageCode: string,
+    runId: number,
+    onDone?: () => void,
+  ) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      onDone?.();
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = languageCode;
+    utter.rate = 0.98;
+    utter.onend = () => {
+      if (simRunIdRef.current === runId) onDone?.();
+    };
+    utter.onerror = () => {
+      if (simRunIdRef.current === runId) onDone?.();
+    };
+    window.speechSynthesis.speak(utter);
+  };
+
   const playDemoSpeech = async (
     text: string,
     languageCode: string,
@@ -351,7 +416,6 @@ export function LandingPageView({
         if (simRunIdRef.current === runId) onDone?.();
       };
       void audio.play().catch(() => {
-        // Autoplay or audio decode fallback -> Web Speech
         if (simRunIdRef.current === runId) {
           speakWithBrowserFallback(cleanText, languageCode, runId, onDone);
         }
@@ -387,30 +451,6 @@ export function LandingPageView({
     }
   };
 
-  const speakWithBrowserFallback = (
-    text: string,
-    languageCode: string,
-    runId: number,
-    onDone?: () => void,
-  ) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      onDone?.();
-      return;
-    }
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = languageCode;
-    utter.rate = 0.98;
-    utter.onend = () => {
-      if (simRunIdRef.current === runId) onDone?.();
-    };
-    utter.onerror = () => {
-      if (simRunIdRef.current === runId) onDone?.();
-    };
-    window.speechSynthesis.speak(utter);
-  };
-
-  // Clean up simulation timers and audio on unmount
   useEffect(() => {
     return () => {
       simTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -423,17 +463,44 @@ export function LandingPageView({
     simTimersRef.current = [];
   };
 
+  const applyHeroPreset = (st: CompanionVoiceState) => {
+    clearSimTimers();
+    stopAllDemoAudio();
+    setSimRunning(false);
+    setHeroState(st);
+    if (st === 'listening') {
+      setHeroTag('MEMPA · STRICT CHECK-IN (3RD PUSH)');
+      setHeroToolBadge('16 LIVE TOOLS · OPEN · HIGHLIGHT · CHECKPOINTS');
+      setHeroQuote(
+        '“You’ve pushed Designing Data-Intensive Applications three times at 8%. Want me to split it into 4 checkpoints and open Checkpoint 1 for 15 minutes right now?”',
+      );
+      setHeroMins(8);
+      setHeroRulerLabel('DATA-INTENSIVE APPLICATIONS · CH. 1');
+      setHeroRulerRight('8% READ · PUSHED 3×');
+    } else if (st === 'thinking') {
+      setHeroTag('MEMPA · EXECUTING AGENT TOOLS');
+      setHeroToolBadge('RUNNING · split_into_checkpoints · open_book');
+      setHeroQuote(
+        '“Building 4 non-destructive checkpoints over Chapters 1–12 and opening Chapter 1 without changing your original chapters…”',
+      );
+      setHeroMins(12);
+      setHeroRulerLabel('BUILDING CHECKPOINTS · CH. 1–12 INTACT');
+      setHeroRulerRight('4 MILESTONES');
+    } else {
+      setHeroTag('MEMPA · DESK UPDATED BY VOICE');
+      setHeroToolBadge('DONE · CHECKPOINT 1 ACTIVE · 15 MIN TARGET');
+      setHeroQuote(
+        '“Done! I added 4 checkpoints without touching your original chapters, opened Checkpoint 1, and set a calm 15-minute goal for tonight.”',
+      );
+      setHeroMins(15);
+      setHeroRulerLabel('CHECKPOINT 1 OF 4 · CH. 1–2');
+      setHeroRulerRight('15 MIN GOAL TONIGHT');
+    }
+  };
+
   const handleToggleHeroSim = () => {
     if (simRunning) {
-      clearSimTimers();
-      stopAllDemoAudio();
-      setSimRunning(false);
-      setHeroState('listening');
-      setHeroTag('MEMPA · RECALLING LAST TUESDAY');
-      setHeroQuote(
-        '“You mentioned last week that rigid habits always break when travel starts. Chapter 4 has a calmer take on environment—want to talk through it after 10 minutes of reading?”',
-      );
-      setHeroMins(18);
+      applyHeroPreset('listening');
       return;
     }
 
@@ -442,9 +509,8 @@ export function LandingPageView({
     const runId = simRunIdRef.current;
 
     const replyText =
-      'Yes! You noted that shared spaces rely on informal trust. I connected both sources in My Memory and marked 22 minutes today.';
+      'Done! I added 4 checkpoints without touching your original chapters, opened Checkpoint 1, and set a calm 15-minute goal for tonight.';
 
-    // Warm up Bulbul TTS audio immediately on user click so playback is instant at Speaking stage
     const warmKey = `en-IN:${replyText}`;
     if (!ttsCacheRef.current.has(warmKey)) {
       void synthesizeBulbulSpeech({
@@ -468,32 +534,42 @@ export function LandingPageView({
 
     setSimRunning(true);
     setHeroState('listening');
-    setHeroTag('YOU · SPEAKING');
+    setHeroTag('YOU · SPEAKING (HINGLISH)');
+    setHeroToolBadge('LISTENING · REAL-TIME BARGE-IN READY');
     setHeroQuote(
-      '“I just finished the section on seasonal rhythm—it reminds me of that Urban Commons essay.”',
+      '“Haan, split kar do into 4 checkpoints — and open Chapter 1 so I can finish 15 minutes right now.”',
     );
-    setHeroMins(19);
+    setHeroMins(10);
+    setHeroRulerLabel('DATA-INTENSIVE APPLICATIONS · CH. 1');
+    setHeroRulerRight('8% READ · PUSHED 3×');
 
     const t1 = window.setTimeout(() => {
       if (simRunIdRef.current !== runId) return;
       setHeroState('thinking');
-      setHeroTag('MEMPA · LINKING NOTES');
-      setHeroQuote('“Finding your Urban Commons note from 3 days ago…”');
-      setHeroMins(20);
+      setHeroTag('MEMPA · EXECUTING AGENT TOOLS');
+      setHeroToolBadge('RUNNING · split_into_checkpoints · open_book');
+      setHeroQuote(
+        '“Creating 4 non-destructive checkpoints over Chapters 1–12 and navigating to Chapter 1…”',
+      );
+      setHeroMins(12);
+      setHeroRulerLabel('BUILDING CHECKPOINTS · CH. 1–12 INTACT');
+      setHeroRulerRight('4 MILESTONES');
     }, 1500);
 
     const t2 = window.setTimeout(() => {
       if (simRunIdRef.current !== runId) return;
       setHeroState('speaking');
-      setHeroTag('MEMPA · MEMORY LINKED');
+      setHeroTag('MEMPA · DESK UPDATED BY VOICE');
+      setHeroToolBadge('DONE · CHECKPOINT 1 ACTIVE · 15 MIN TARGET');
       setHeroQuote(`“${replyText}”`);
-      setHeroMins(22);
+      setHeroMins(15);
+      setHeroRulerLabel('CHECKPOINT 1 OF 4 · CH. 1–2');
+      setHeroRulerRight('15 MIN GOAL TONIGHT');
       void playDemoSpeech(replyText, 'en-IN', runId, () => {
         setSimRunning(false);
       });
     }, 2800);
 
-    // Safety fallback timer in case audio never fires onended
     const t3 = window.setTimeout(() => {
       if (simRunIdRef.current === runId) {
         setSimRunning(false);
@@ -528,35 +604,11 @@ export function LandingPageView({
       setTriageIdx((i) => i + 1);
       setTriageFeedback(
         choice === 'Archive & Let Go'
-          ? 'Let go cleanly — no guilt, one less tab weighing on you.'
-          : `Marked as “${choice}”. Mempa will remember.`,
+          ? 'Archived cleanly — zero guilt, one less overdue tab draining attention.'
+          : `Saved as “${choice}”. Mempa updates Today’s desk automatically.`,
       );
       setTriageExiting(false);
     }, 220);
-  };
-
-  const applyHeroPreset = (st: CompanionVoiceState) => {
-    clearSimTimers();
-    stopAllDemoAudio();
-    setSimRunning(false);
-    setHeroState(st);
-    if (st === 'listening') {
-      setHeroTag('MEMPA · RECALLING LAST TUESDAY');
-      setHeroQuote(
-        '“You mentioned last week that rigid habits always break when travel starts. Chapter 4 has a calmer take on environment—want to talk through it after 10 minutes of reading?”',
-      );
-      setHeroMins(18);
-    } else if (st === 'thinking') {
-      setHeroTag('MEMPA · LINKING NOTES');
-      setHeroQuote('“Finding your Urban Commons note from 3 days ago…”');
-      setHeroMins(20);
-    } else {
-      setHeroTag('MEMPA · MEMORY LINKED');
-      setHeroQuote(
-        '“Yes! You noted that shared spaces rely on informal trust. I connected both sources in My Memory and marked 22 minutes today.”',
-      );
-      setHeroMins(22);
-    }
   };
 
   const scrollToSection = (sectionId: string, e?: React.MouseEvent) => {
@@ -567,31 +619,52 @@ export function LandingPageView({
     }
   };
 
-  const handleSeeInMemory = () => {
-    setMemCat('connected');
-    scrollToSection('memory-system');
-  };
-
-  const scrollToSignIn = (hint?: string) => {
+  const scrollToSignIn = (hint?: string, openDemo?: boolean) => {
     const el = document.getElementById('mempa-signin-box');
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    if (openDemo) {
+      setAuthError(null);
+      setDemoLoginOpen(true);
     }
     setSignInPromptHint(hint || 'Sign in with Google to open your Mempa desk.');
     setSignInHighlight(true);
     window.setTimeout(() => setSignInHighlight(false), 1800);
   };
 
+  const handlePillarKeyDown = (e: React.KeyboardEvent, idx: number) => {
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight') {
+      nextIdx = (idx + 1) % PILLAR_ORDER.length;
+    } else if (e.key === 'ArrowLeft') {
+      nextIdx = (idx - 1 + PILLAR_ORDER.length) % PILLAR_ORDER.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = PILLAR_ORDER.length - 1;
+    }
+    if (nextIdx !== null) {
+      e.preventDefault();
+      const nextKey = PILLAR_ORDER[nextIdx];
+      setMemPillar(nextKey);
+      document.getElementById(`lp-tab-${nextKey}`)?.focus();
+    }
+  };
+
   const heroCaption =
     heroState === 'listening'
-      ? 'LISTENING ATTENTIVELY · SPEAK NATURALLY'
+      ? 'ALWAYS-ON VOICE AGENT · BARGE-IN READY'
       : heroState === 'thinking'
-        ? 'CONNECTING TO YOUR READING MEMORY…'
+        ? 'CALLING WORKSPACE TOOLS & READING MEMORY…'
         : 'MEMPA IS SPEAKING · INTERRUPT ANYTIME';
-  const heroProgressX = Math.round((heroMins / 25) * 300);
-  const readerProgressX = Math.round((readerMin / 25) * 360);
-  const activeMem = MEMORY_DEMO_DATA[memCat];
+  const heroProgressX = Math.round((heroMins / 20) * 300);
+  const activePillar = PERSONALIZATION_PILLARS[memPillar];
   const activeLangQuote = SITE_LANG_QUOTES[siteLang];
+
+  const readerProgressPct =
+    readerMode === 'lastpage' ? 100 : readerMode === 'checkpoints' ? 42 : 28;
+  const readerProgressX = Math.round((readerProgressPct / 100) * 360);
 
   return (
     <div className="landing-page-root">
@@ -599,28 +672,45 @@ export function LandingPageView({
         Skip to main content
       </a>
 
-      {/* Sticky Editorial Site Header (MempaWebsite.html) */}
+      {/* Sticky Editorial Site Header */}
       <header className="landing-header">
         <div className="landing-header-inner">
-          <a href="#top" onClick={(e) => scrollToSection('top', e)} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem', textDecoration: 'none' }}>
+          <a
+            href="#top"
+            onClick={(e) => scrollToSection('top', e)}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem', textDecoration: 'none' }}
+          >
             <MempaBookmarkLogo size={26} />
-            <span style={{ fontFamily: 'var(--font-serif)', fontSize: '1.35rem', fontWeight: 600, color: 'var(--brand-forest)', letterSpacing: '-0.02em' }}>
+            <span
+              style={{
+                fontFamily: 'var(--font-serif)',
+                fontSize: '1.35rem',
+                fontWeight: 600,
+                color: 'var(--brand-forest)',
+                letterSpacing: '-0.02em',
+              }}
+            >
               mempa
             </span>
           </a>
 
-          <nav aria-label="Website" className="landing-nav-links">
-            <a href="#highlights" onClick={(e) => scrollToSection('highlights', e)}>Highlights</a>
-            <a href="#voice-companion" onClick={(e) => scrollToSection('voice-companion', e)}>Voice Companion</a>
-            <a href="#memory-system" onClick={(e) => scrollToSection('memory-system', e)}>My Memory</a>
-            <a href="#restraint" onClick={(e) => scrollToSection('restraint', e)}>Philosophy</a>
+          <nav aria-label="Primary" className="landing-nav-links">
+            <a href="#why-mempa" onClick={(e) => scrollToSection('why-mempa', e)}>Why Mempa</a>
+            <a href="#highlights" onClick={(e) => scrollToSection('highlights', e)}>Habit Shifts</a>
+            <a href="#memory-system" onClick={(e) => scrollToSection('memory-system', e)}>Personalization</a>
+            <a href="#voice-companion" onClick={(e) => scrollToSection('voice-companion', e)}>7 Languages</a>
           </nav>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              style={{ borderRadius: '9999px', paddingInline: '1rem', background: 'var(--brand-coral)', borderColor: 'var(--brand-coral)' }}
+              style={{
+                borderRadius: '9999px',
+                paddingInline: '1rem',
+                background: 'var(--brand-coral)',
+                borderColor: 'var(--brand-coral)',
+              }}
               onClick={() => scrollToSignIn('Continue with Google below to open Mempa.')}
             >
               <GoogleLogoSvg />
@@ -631,34 +721,38 @@ export function LandingPageView({
       </header>
 
       <main id="top">
-        {/* 1. HERO SECTION (Paper-Grain + 12-Col Split) */}
-        <section aria-labelledby="hero-heading" className="stitch-paper-grain" style={{ borderBlockEnd: '1px solid var(--border-hairline)' }}>
-          <div className="landing-container" style={{ paddingBlock: '3rem 4rem' }}>
+        {/* 1. HERO SECTION — VOICE-FIRST AI READING AGENT */}
+        <section
+          aria-labelledby="hero-heading"
+          className="stitch-paper-grain"
+          style={{ borderBlockEnd: '1px solid var(--border-hairline)' }}
+        >
+          <div className="landing-container" style={{ paddingBlock: '3rem 3.75rem' }}>
             <div className="landing-hero">
-              {/* Left: Editorial Thesis */}
+              {/* Left: Agentic & Behavioral Thesis */}
               <div className="landing-hero-copy">
                 <div className="stitch-eyebrow-pill">
                   <span className="mempa-dot-coral" aria-hidden="true" />
                   <span className="font-mono-sm" style={{ color: 'var(--ink-secondary)', letterSpacing: '0.07em' }}>
-                    FINISH WHAT YOU START · REMEMBER WHAT YOU READ
+                    VOICE-FIRST AI READING AGENT · BUILT TO CHANGE HABITS
                   </span>
                 </div>
 
                 <h1 id="hero-heading" className="landing-hero-h1">
-                  Stop hoarding links.{' '}
+                  An AI reading agent that{' '}
                   <em style={{ fontStyle: 'italic', fontWeight: 400, color: 'var(--brand-forest)' }}>
-                    Finish
+                    operates
                   </em>{' '}
-                  what you read. Remember it months later.
+                  your desk, keeps you honest, and helps you finish.
                 </h1>
 
                 <p className="landing-hero-sub">
-                  Mempa is your always-on voice reading companion. It clears your unread backlog,
-                  keeps your reading commitments realistic, and turns passive reading into ideas you
-                  actually recall and apply.
+                  Most AI tools summarize articles you never read. Mempa is an always-on voice agent
+                  with live workspace tools: it clears backlog overwhelm, builds non-destructive
+                  checkpoints, catches procrastination early, and learns how you actually finish books.
                 </p>
 
-                {/* Google Sign-In Box */}
+                {/* Google Sign-In + Demo Login Box */}
                 <div
                   id="mempa-signin-box"
                   className={`landing-auth-box ${signInHighlight ? 'signin-pulse' : ''}`}
@@ -687,6 +781,7 @@ export function LandingPageView({
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
+                          aria-expanded={demoLoginOpen}
                           style={{ paddingInline: 0, fontSize: '0.82rem', color: 'var(--brand-coral)', fontWeight: 600 }}
                           onClick={() => {
                             setAuthError(null);
@@ -694,7 +789,7 @@ export function LandingPageView({
                           }}
                         >
                           <span>{demoLoginOpen ? 'Hide demo sign-in' : 'Sign in with demo account'}</span>
-                          <ArrowRight size={14} />
+                          <ArrowRight size={14} aria-hidden="true" />
                         </button>
                         {isLocalhostOrigin() && (
                           <button
@@ -704,7 +799,7 @@ export function LandingPageView({
                             onClick={onEnterLocalPreview}
                           >
                             <span>Testing on localhost? Continue without Google</span>
-                            <ArrowRight size={14} />
+                            <ArrowRight size={14} aria-hidden="true" />
                           </button>
                         )}
                       </div>
@@ -718,11 +813,12 @@ export function LandingPageView({
                         onClick={onEnterLocalPreview}
                       >
                         <span>Open Today’s Desk</span>
-                        <ArrowRight size={15} />
+                        <ArrowRight size={15} aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         className="btn btn-soft"
+                        aria-expanded={demoLoginOpen}
                         style={{ borderRadius: '8px', padding: '0.62rem 1rem' }}
                         onClick={() => {
                           setAuthError(null);
@@ -750,12 +846,16 @@ export function LandingPageView({
                         maxInlineSize: '460px',
                       }}
                     >
+                      <label htmlFor={demoUserId} className="lp-sr-only">
+                        Demo username
+                      </label>
                       <input
+                        id={demoUserId}
                         type="text"
+                        required
                         value={demoUsername}
                         onChange={(e) => setDemoUsername(e.target.value)}
                         placeholder="Username"
-                        aria-label="Demo username"
                         autoComplete="username"
                         style={{
                           flex: '1 1 120px',
@@ -768,12 +868,16 @@ export function LandingPageView({
                           fontSize: '0.84rem',
                         }}
                       />
+                      <label htmlFor={demoPassId} className="lp-sr-only">
+                        Demo password
+                      </label>
                       <input
+                        id={demoPassId}
                         type="password"
+                        required
                         value={demoPassword}
                         onChange={(e) => setDemoPassword(e.target.value)}
                         placeholder="Password"
-                        aria-label="Demo password"
                         autoComplete="current-password"
                         style={{
                           flex: '1 1 120px',
@@ -810,37 +914,42 @@ export function LandingPageView({
                         fontSize: '0.82rem',
                       }}
                     >
-                      <AlertCircle size={15} style={{ color: 'var(--brand-coral)', flexShrink: 0, marginBlockStart: '2px' }} />
+                      <AlertCircle
+                        size={15}
+                        aria-hidden="true"
+                        style={{ color: 'var(--brand-coral)', flexShrink: 0, marginBlockStart: '2px' }}
+                      />
                       <span>{authError}</span>
                     </div>
                   )}
                 </div>
 
-                <div className="stitch-impact-strip" aria-label="Direct impact on reading habits">
+                {/* 3 Direct Behavioral Impact Outcomes */}
+                <div className="stitch-impact-strip" aria-label="Measurable behavioral impact">
                   <div>
-                    <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>01 · BACKLOG</span>
-                    <strong>47 saved tabs → 1 calm read today</strong>
+                    <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>01 · VOICE AGENT</span>
+                    <strong>16 live tools — operates the app while you talk</strong>
                   </div>
                   <div>
-                    <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>02 · FOLLOW-THROUGH</span>
-                    <strong>Dropped at Ch. 2 → Finished without guilt</strong>
+                    <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>02 · ACCOUNTABILITY</span>
+                    <strong>3× pushed deadline → Split &amp; finished cleanly</strong>
                   </div>
                   <div>
-                    <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>03 · RETENTION</span>
-                    <strong>Forgotten in a week → Recalled &amp; applied</strong>
+                    <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>03 · PERSONALIZATION</span>
+                    <strong>Learns when you stall &amp; adapts Today’s desk</strong>
                   </div>
                 </div>
               </div>
 
-              {/* Right: Defining Forest-Ink Voice Companion Stage + Layered Marginalia Slip */}
-              <div style={{ position: 'relative', paddingBlockEnd: '1.75rem' }}>
+              {/* Right: Defining Forest-Ink Voice Agent Stage + Layered Personalization Slip */}
+              <div style={{ position: 'relative', paddingBlockEnd: '0.5rem' }}>
                 <div className="stitch-forest-stage">
                   {/* Top Bar */}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
                       <span className="mempa-dot-coral" aria-hidden="true" />
-                      <span className="font-mono-sm" style={{ color: '#d5fae2', letterSpacing: '0.07em' }}>
-                        MEMPA · VOICE COMPANION
+                      <span className="font-mono-sm" style={{ color: '#d5fae2', letterSpacing: '0.06em' }}>
+                        MEMPA · VOICE AGENT
                       </span>
                     </span>
                     <button
@@ -848,49 +957,69 @@ export function LandingPageView({
                       className="stitch-sim-btn"
                       onClick={handleToggleHeroSim}
                     >
-                      {simRunning ? <Square size={12} /> : <Play size={12} />}
+                      {simRunning ? <Square size={12} aria-hidden="true" /> : <Play size={12} aria-hidden="true" />}
                       <span>{simRunning ? 'Stop Demo' : 'Simulate Voice'}</span>
                     </button>
                   </div>
 
                   {/* State Switcher Pills */}
-                  <div role="group" aria-label="Preview companion state" className="mempa-state-pills" style={{ alignSelf: 'flex-start' }}>
+                  <div role="group" aria-label="Preview agent voice state" className="mempa-state-pills" style={{ alignSelf: 'flex-start' }}>
                     {(['listening', 'thinking', 'speaking'] as const).map((st) => (
                       <button
                         key={st}
                         type="button"
+                        aria-pressed={heroState === st}
                         className={`mempa-state-pill ${heroState === st ? 'active' : ''}`}
                         onClick={() => applyHeroPreset(st)}
                       >
-                        {st === 'listening' ? 'Listening' : st === 'thinking' ? 'Thinking' : 'Speaking'}
+                        {st === 'listening' ? 'Listening' : st === 'thinking' ? 'Tool-Calling' : 'Speaking'}
                       </button>
                     ))}
                   </div>
 
-                  {/* Spoken-Ribbon + Subtle Listening Facial Feature */}
+                  {/* Presence Ribbon + Live Tool Execution Pill */}
                   <div className="stitch-presence-well">
                     <MempaPresenceRibbon state={heroState} />
                     <span className="font-mono-sm" style={{ color: '#d5fae2', textAlign: 'center', letterSpacing: '0.05em' }}>
                       {heroCaption}
                     </span>
+                    <span className="lp-tool-pill" aria-live="polite">
+                      {heroToolBadge}
+                    </span>
                   </div>
 
                   {/* Conversational Exchange */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }} aria-live="polite">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '0.5rem' }}>
                       <span className="font-mono-sm" style={{ color: '#fd6f49' }}>{heroTag}</span>
                       <span className="font-mono-sm" style={{ color: 'rgba(213,250,226,0.72)' }}>VOICE</span>
                     </div>
-                    <blockquote style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.14rem', lineHeight: 1.42, color: '#fcf9f4' }}>
+                    <blockquote
+                      style={{
+                        margin: 0,
+                        fontFamily: 'var(--font-serif)',
+                        fontSize: '1.1rem',
+                        lineHeight: 1.42,
+                        color: '#fcf9f4',
+                      }}
+                    >
                       {heroQuote}
                     </blockquote>
                   </div>
 
                   {/* Margin-Tick Reading Progress Ruler */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', paddingBlockStart: '0.55rem', borderBlockStart: '1px solid rgba(213,250,226,0.16)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'var(--font-mono)', fontSize: '0.7rem', color: '#d5fae2' }}>
-                      <span>THE DAWN OF EVERYTHING</span>
-                      <span>{heroMins} / 25 MIN TODAY</span>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.35rem',
+                      paddingBlockStart: '0.55rem',
+                      borderBlockStart: '1px solid rgba(213,250,226,0.16)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: '#d5fae2', gap: '0.5rem' }}>
+                      <span>{heroRulerLabel}</span>
+                      <span>{heroRulerRight}</span>
                     </div>
                     <svg viewBox="0 0 300 14" style={{ inlineSize: '100%', blockSize: '14px', overflow: 'visible' }} aria-hidden="true">
                       <line x1="0" y1="7" x2="300" y2="7" stroke="#D5FAE2" strokeOpacity="0.28" strokeWidth="1" />
@@ -903,18 +1032,26 @@ export function LandingPageView({
                   </div>
                 </div>
 
-                {/* Layered Marginalia Slip overlapping bottom edge */}
+                {/* Layered Marginalia Slip below stage (zero overlap) */}
                 <div className="stitch-marginalia-slip">
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.12rem' }}>
                     <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase' }}>
-                      YOUR SPOKEN NOTE · CONNECTED
+                      PERSONALIZATION APPLIED · CHECKPOINT OFFER
                     </span>
                     <span style={{ fontSize: '0.84rem', color: 'var(--ink-primary)' }}>
-                      “Environment beats willpower when energy is low.”
+                      “Short 15-min checkpoints match your 86% evening finish rate.”
                     </span>
                   </div>
-                  <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--brand-forest)', flexShrink: 0 }} onClick={handleSeeInMemory}>
-                    See in Memory →
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ color: 'var(--brand-forest)', flexShrink: 0 }}
+                    onClick={() => {
+                      setMemPillar('patterns');
+                      scrollToSection('memory-system');
+                    }}
+                  >
+                    See Memory →
                   </button>
                 </div>
               </div>
@@ -922,45 +1059,112 @@ export function LandingPageView({
           </div>
         </section>
 
-        {/* 2. THREE USER STORIES: VISUAL STORYTELLING & INTERACTIVE PLAYGROUNDS */}
-        <section id="highlights" aria-labelledby="highlights-heading" className="landing-container" style={{ paddingBlock: '4rem', borderBlockEnd: '1px solid var(--border-hairline)', display: 'flex', flexDirection: 'column', gap: '4rem' }}>
-          {/* Editorial Manifesto Header */}
-          <div className="stitch-manifesto-grid">
+        {/* 2. WHY MEMPA IS NOVEL — CONTRASTING GENERIC AI READERS VS. MEMPA */}
+        <section
+          id="why-mempa"
+          aria-labelledby="novelty-heading"
+          className="landing-container"
+          style={{ paddingBlock: '3.75rem', borderBlockEnd: '1px solid var(--border-hairline)', display: 'flex', flexDirection: 'column', gap: '2rem' }}
+        >
+          <div className="stitch-manifesto-grid" style={{ paddingBlockEnd: '1.5rem' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
               <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
-                BEFORE &amp; AFTER MEMPA
+                WHY MEMPA IS DIFFERENT
               </span>
-              <h2 id="highlights-heading" className="landing-h2" style={{ fontSize: 'clamp(1.65rem, 3vw, 2.35rem)' }}>
-                Saving isn’t reading. Highlighting isn’t remembering. Mempa fixes both.
+              <h2 id="novelty-heading" className="landing-h2" style={{ fontSize: 'clamp(1.65rem, 3vw, 2.3rem)' }}>
+                Not a summarizer. Not a bookmark bin. A behavioral AI reading agent.
               </h2>
             </div>
             <p style={{ margin: 0, fontSize: '0.94rem', color: 'var(--ink-secondary)', lineHeight: 1.6 }}>
-              Most reading apps help you save more. Mempa closes the loop — from unread backlog to
-              finished chapters to ideas you actually use.
+              AI summaries let you skip reading; bookmark apps let you hoard it. Mempa’s breakthrough
+              is combining a tool-calling voice agent with behavioral memory that changes what you actually finish.
             </p>
           </div>
 
-          {/* STORY 01 · LETTING GO (Text Left + Interactive Backlog Reset Playground Right) */}
+          <div className="lp-novelty-grid">
+            <article className="lp-novelty-card">
+              <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>01 · AGENT-OPERATED APP</span>
+              <h3>Voice acts across the workspace — not trapped in a sidebar chat</h3>
+              <p className="lp-contrast-old" style={{ margin: 0 }}>
+                <strong>Typical AI tools:</strong> Static chatbox asking “summarize this PDF” while you click through cluttered menus.
+              </p>
+              <p className="lp-contrast-new" style={{ margin: 0 }}>
+                <strong>Mempa:</strong> Speaks live across Today, Library, and Reader with 16 tools — opening books, highlighting exact sentences verbatim, creating Checkpoints, and stopping instantly when you barge in.
+              </p>
+            </article>
+
+            <article className="lp-novelty-card">
+              <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>02 · HONEST ACCOUNTABILITY</span>
+              <h3>Detects procrastination quietly and steps in before you quit</h3>
+              <p className="lp-contrast-old" style={{ margin: 0 }}>
+                <strong>Typical habit trackers:</strong> Passive reminders or streak guilt that you mute the first busy week.
+              </p>
+              <p className="lp-contrast-new" style={{ margin: 0 }}>
+                <strong>Mempa:</strong> Silently tracks repeated target slips, turns kindly strict on the 3rd push, offers non-destructive Checkpoints over long books, and asks aloud at 100% whether you truly finished.
+              </p>
+            </article>
+
+            <article className="lp-novelty-card">
+              <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>03 · PERSONALIZATION MEMORY</span>
+              <h3>Learns how you finish — then reshapes your desk automatically</h3>
+              <p className="lp-contrast-old" style={{ margin: 0 }}>
+                <strong>Typical note vaults:</strong> Hundreds of orphaned highlights and pretty graphs you never revisit.
+              </p>
+              <p className="lp-contrast-new" style={{ margin: 0 }}>
+                <strong>Mempa:</strong> Maintains a clean 3-pillar Personalization Profile (Priorities, Finish vs. Drop-Off patterns, Ways of Working) that automatically ranks Today, pre-fills Backlog Reset, and tailors every check-in.
+              </p>
+            </article>
+          </div>
+        </section>
+
+        {/* 3. THREE BEHAVIORAL SHIFTS: INTERACTIVE PLAYGROUNDS */}
+        <section
+          id="highlights"
+          aria-labelledby="highlights-heading"
+          className="landing-container"
+          style={{ paddingBlock: '4rem', borderBlockEnd: '1px solid var(--border-hairline)', display: 'flex', flexDirection: 'column', gap: '4rem' }}
+        >
+          <div className="stitch-manifesto-grid">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+              <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+                MEASURABLE IMPACT ON READING HABITS
+              </span>
+              <h2 id="highlights-heading" className="landing-h2" style={{ fontSize: 'clamp(1.65rem, 3vw, 2.3rem)' }}>
+                Three moments where reading breaks down — and how Mempa intervenes.
+              </h2>
+            </div>
+            <p style={{ margin: 0, fontSize: '0.94rem', color: 'var(--ink-secondary)', lineHeight: 1.6 }}>
+              Try each live interaction below to see how Mempa’s voice agent and behavioral memory
+              work inside the real application.
+            </p>
+          </div>
+
+          {/* HABIT SHIFT 01 · BACKLOG RESET GUIDED BY PERSONALIZATION */}
           <article className="stitch-story-row">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
                 <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', letterSpacing: '0.07em' }}>
-                  HABIT SHIFT 01 · BREAK OVERLOAD
+                  HABIT SHIFT 01 · END BACKLOG PARALYSIS
                 </span>
                 <span style={{ flex: 1, blockSize: '1px', background: 'var(--border-hairline)' }} aria-hidden="true" />
               </div>
-              <h3 className="landing-h2">Cut a 47-item backlog down to what matters today.</h3>
+              <h3 className="landing-h2">Cut 47 overdue links down to one priority-matched read.</h3>
               <p className="landing-lead">
-                Every time you add a book, article, or PDF, Mempa asks if you’re truly committing to
-                it now — or parks it in Waiting so your daily desk stays light and doable.
+                Mempa reads your active priorities and drop-off history to flag what deserves your
+                evening — and gives you permission to let go of old tabs without guilt.
               </p>
               <div className="stitch-quote-callout">
-                “You saved this six months ago during a busy sprint. Still want it on your desk, or
-                shall we let it rest?”
+                “You saved this six months ago during a busy sprint and it doesn’t match your Q2
+                goals. Want me to archive it cleanly so your desk stays focused?”
               </div>
               <div>
-                <button type="button" className="btn btn-ghost btn-sm" style={{ paddingInline: 0, color: 'var(--brand-forest)', fontWeight: 600 }} onClick={() => scrollToSignIn('Sign in with Google to run Backlog Reset on your library.')}>
-                  Try Backlog Reset <ArrowRight size={14} />
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ paddingInline: 0, color: 'var(--brand-forest)', fontWeight: 600 }}
+                  onClick={() => scrollToSignIn('Sign in to run Backlog Reset on your reading list.')}
+                >
+                  Try Backlog Reset <ArrowRight size={14} aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -971,7 +1175,7 @@ export function LandingPageView({
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
                   <span className="mempa-dot-coral" aria-hidden="true" />
                   <span className="font-mono-sm" style={{ color: 'var(--brand-forest)' }}>
-                    INTERACTIVE · BACKLOG RESET
+                    INTERACTIVE · PRIORITY-RANKED BACKLOG RESET
                   </span>
                 </span>
                 <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>{savedTotal} SAVED</span>
@@ -980,12 +1184,17 @@ export function LandingPageView({
               <div className={`stitch-triage-card ${triageExiting ? 'exiting' : ''}`}>
                 {triageIdx < TRIAGE_ITEMS.length ? (
                   <>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                        <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>
-                          {TRIAGE_ITEMS[triageIdx].meta}
-                        </span>
-                        <h4 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.22rem', fontWeight: 600 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem', flex: 1, minInlineSize: '200px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                          <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>
+                            {TRIAGE_ITEMS[triageIdx].meta}
+                          </span>
+                          <span className={`lp-priority-pill ${TRIAGE_ITEMS[triageIdx].signalKind}`}>
+                            {TRIAGE_ITEMS[triageIdx].signalLabel}
+                          </span>
+                        </div>
+                        <h4 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.2rem', fontWeight: 600 }}>
                           {TRIAGE_ITEMS[triageIdx].title}
                         </h4>
                         <span style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
@@ -995,7 +1204,11 @@ export function LandingPageView({
                       <span className="memory-cat-pill">{triageIdx + 1} / {TRIAGE_ITEMS.length}</span>
                     </div>
 
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', paddingBlockStart: '0.65rem', borderBlockStart: '1px solid var(--border-hairline)' }}>
+                    <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--brand-forest)', background: 'var(--bg-surface-low)', padding: '0.48rem 0.65rem', borderRadius: '6px' }}>
+                      <strong>Mempa:</strong> {TRIAGE_ITEMS[triageIdx].mempaHint}
+                    </p>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', paddingBlockStart: '0.6rem', borderBlockStart: '1px solid var(--border-hairline)' }}>
                       <button type="button" className="btn btn-primary btn-sm" onClick={() => handleTriageChoice('Read Now')}>
                         Read Now
                       </button>
@@ -1012,18 +1225,21 @@ export function LandingPageView({
                   </>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <span className="font-mono-sm" style={{ color: 'var(--brand-forest)' }}>GROUP CLEARED</span>
-                    <h4 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.22rem', fontWeight: 600 }}>
-                      Your reading desk feels light again.
+                    <span className="font-mono-sm" style={{ color: 'var(--brand-forest)' }}>DESK CLEARED</span>
+                    <h4 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.2rem', fontWeight: 600 }}>
+                      Your reading desk feels calm and doable again.
                     </h4>
                     <span style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
-                      4 items triaged without guilt. Ready for a calm session.
+                      Priority items promoted to Today; low-value clutter let go without guilt.
                     </span>
                   </div>
                 )}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+              <div
+                aria-live="polite"
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}
+              >
                 <span>{triageFeedback}</span>
                 {triageIdx >= TRIAGE_ITEMS.length && (
                   <button
@@ -1033,7 +1249,7 @@ export function LandingPageView({
                     onClick={() => {
                       setTriageIdx(0);
                       setSavedTotal(47);
-                      setTriageFeedback('Tap any choice above to see Mempa clear the deck.');
+                      setTriageFeedback('Tap any choice above — Mempa ranks each item using your Personalization Profile.');
                     }}
                   >
                     Replay 4 items ↺
@@ -1043,85 +1259,163 @@ export function LandingPageView({
             </div>
           </article>
 
-          {/* STORY 02 · QUIET FOCUS (Interactive Quiet Reader Left + Text Right) */}
+          {/* HABIT SHIFT 02 · VOICE AGENT INSIDE A DISTRACTION-FREE READER */}
           <article className="stitch-story-row reverse">
-            {/* Interactive Quiet Reader + Overlapping Library Collection Peek */}
-            <div style={{ position: 'relative', paddingBlockEnd: '2rem' }}>
-              <div className="stitch-triage-card" style={{ gap: '0.9rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', paddingBlockEnd: '0.55rem', borderBlockEnd: '1px solid var(--border-hairline)' }}>
-                  <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>INTERACTIVE · QUIET READER</span>
-                  <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>{readerMin} / 25 MIN TODAY</span>
+            {/* Interactive Agent-Operated Quiet Reader + Collapsible Library Tree */}
+            <div style={{ position: 'relative', paddingBlockEnd: '1.25rem' }}>
+              <div className="stitch-triage-card" style={{ gap: '0.85rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem', paddingBlockEnd: '0.55rem', borderBlockEnd: '1px solid var(--border-hairline)' }}>
+                  <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>INTERACTIVE · AGENT-OPERATED READER</span>
+                  <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>
+                    {readerMode === 'lastpage' ? '100% · LAST PAGE' : `${readerProgressPct}% · CH. 1 OF 12`}
+                  </span>
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <h4 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.22rem', fontWeight: 600 }}>
-                    The Dawn of Everything
+                {/* Live Voice-Command Action Selector */}
+                <div role="group" aria-label="Try live voice agent reader actions" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                  <button
+                    type="button"
+                    aria-pressed={readerMode === 'checkpoints'}
+                    className={`btn btn-sm ${readerMode === 'checkpoints' ? 'btn-primary' : 'btn-soft'}`}
+                    onClick={() => setReaderMode('checkpoints')}
+                  >
+                    <Layers size={13} aria-hidden="true" />
+                    <span>“Split into checkpoints”</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={readerMode === 'highlight'}
+                    className={`btn btn-sm ${readerMode === 'highlight' ? 'btn-primary' : 'btn-soft'}`}
+                    onClick={() => setReaderMode('highlight')}
+                  >
+                    <Highlighter size={13} aria-hidden="true" />
+                    <span>“Highlight that line”</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={readerMode === 'lastpage'}
+                    className={`btn btn-sm ${readerMode === 'lastpage' ? 'btn-primary' : 'btn-soft'}`}
+                    onClick={() => {
+                      setReaderMode('lastpage');
+                      setCompletionReply('pending');
+                    }}
+                  >
+                    <CheckCircle2 size={13} aria-hidden="true" />
+                    <span>Reach last page (100%)</span>
+                  </button>
+                </div>
+
+                {/* Non-Destructive Checkpoints Strip (shown when checkpoints mode active) */}
+                {readerMode === 'checkpoints' && (
+                  <div className="lp-cp-strip" aria-live="polite">
+                    <span className="font-mono-sm" style={{ color: 'var(--brand-forest)', marginInlineEnd: '0.15rem' }}>
+                      1/4:
+                    </span>
+                    <span className="lp-cp-chip active">CP 1 · Ch. 1–2</span>
+                    <span className="lp-cp-chip">CP 2 · Ch. 3–5</span>
+                    <span className="lp-cp-chip">CP 3 · Ch. 6–8</span>
+                    <span className="lp-cp-chip">CP 4 · Ch. 9–12</span>
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.32rem' }}>
+                  <h4 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.18rem', fontWeight: 600 }}>
+                    Designing Data-Intensive Applications
                   </h4>
-                  <p style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.02rem', color: 'var(--ink-secondary)', lineHeight: 1.6 }}>
-                    “If we want to understand how human societies organised themselves before states,
-                    we have to look at seasonal rhythm rather than permanent hierarchy…”
+                  <p style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1rem', color: 'var(--ink-secondary)', lineHeight: 1.6 }}>
+                    “Reliability doesn’t mean faults never happen;{' '}
+                    {readerMode === 'highlight' ? (
+                      <mark className="lp-demo-mark">
+                        it means designing systems that anticipate faults and recover cleanly before users feel them.
+                      </mark>
+                    ) : (
+                      'it means designing systems that anticipate faults and recover cleanly before users feel them.'
+                    )}
+                    ”
                   </p>
                 </div>
 
-                {/* Interactive Margin-Tick Progress Ruler */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                  <svg viewBox="0 0 360 14" style={{ inlineSize: '100%', blockSize: '14px', overflow: 'visible' }} aria-hidden="true">
-                    <line x1="0" y1="7" x2="360" y2="7" stroke="#C1C8C2" strokeWidth="1" />
-                    <line x1="0" y1="7" x2={readerProgressX} y2="7" stroke="#032517" strokeWidth="2" />
-                    <line x1="0" y1="3" x2="0" y2="11" stroke="#032517" strokeWidth="1" />
-                    <line x1="180" y1="4" x2="180" y2="10" stroke="#032517" strokeWidth="1" />
-                    <line x1="360" y1="3" x2="360" y2="11" stroke="#C1C8C2" strokeWidth="1" />
-                    <circle cx={readerProgressX} cy="7" r="4.5" fill="#E05A36" />
-                  </svg>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-                    <div style={{ display: 'inline-flex', gap: '0.25rem' }} role="group" aria-label="Jump reading time">
-                      {[5, 12, 18, 25].map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          className={`btn btn-sm ${readerMin === m ? 'btn-soft' : 'btn-ghost'}`}
-                          style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', padding: '0.15rem 0.45rem' }}
-                          onClick={() => setReaderMin(m)}
-                        >
-                          {m}m
-                        </button>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      style={{ borderRadius: '9999px', background: 'var(--brand-coral)', color: '#fff', borderColor: 'var(--brand-coral)' }}
-                      onClick={() => setReaderDrawerOpen((v) => !v)}
-                    >
-                      {readerDrawerOpen ? 'Hide Mempa' : 'Talk to Mempa'}
-                    </button>
-                  </div>
-                </div>
+                {/* Progress Ruler */}
+                <svg viewBox="0 0 360 14" style={{ inlineSize: '100%', blockSize: '14px', overflow: 'visible' }} aria-hidden="true">
+                  <line x1="0" y1="7" x2="360" y2="7" stroke="#C1C8C2" strokeWidth="1" />
+                  <line x1="0" y1="7" x2={readerProgressX} y2="7" stroke="#032517" strokeWidth="2" />
+                  <line x1="0" y1="3" x2="0" y2="11" stroke="#032517" strokeWidth="1" />
+                  <line x1="180" y1="4" x2="180" y2="10" stroke="#032517" strokeWidth="1" />
+                  <line x1="360" y1="3" x2="360" y2="11" stroke="#C1C8C2" strokeWidth="1" />
+                  <circle cx={readerProgressX} cy="7" r="4.5" fill="#E05A36" />
+                </svg>
 
-                {readerDrawerOpen && (
-                  <div style={{ background: '#032517', color: '#fcf9f4', borderRadius: '8px', padding: '0.85rem 1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', flex: 1, minInlineSize: '200px' }}>
-                      <MempaPresenceRibbon state="speaking" compact />
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.1rem' }}>
-                        <span className="font-mono-sm" style={{ color: '#fd6f49' }}>MEMPA · SUMMONED</span>
-                        <span style={{ fontSize: '0.84rem' }}>
-                          {readerMin >= 25
-                            ? '“25 minutes complete! Want to capture one spoken reflection before closing?”'
-                            : '“Want to save that seasonal-rhythm point as a Personal note?”'}
-                        </span>
-                      </div>
+                {/* Live Agent Dock Response */}
+                <div
+                  aria-live="polite"
+                  style={{
+                    background: '#032517',
+                    color: '#fcf9f4',
+                    borderRadius: '8px',
+                    padding: '0.85rem 1rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.6rem',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+                    <MempaPresenceRibbon state="speaking" compact />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.12rem' }}>
+                      <span className="font-mono-sm" style={{ color: '#fd6f49' }}>
+                        {readerMode === 'checkpoints'
+                          ? 'MEMPA · NON-DESTRUCTIVE CHECKPOINTS ADDED'
+                          : readerMode === 'highlight'
+                            ? 'MEMPA · VERBATIM HIGHLIGHT SAVED'
+                            : completionReply === 'read'
+                              ? 'MEMPA · MARKED AS READ & CLEARED FROM QUEUE'
+                              : completionReply === 'partial'
+                                ? 'MEMPA · HONEST 40% PROGRESS LOGGED'
+                                : 'MEMPA · PROACTIVE LAST-PAGE CHECK-IN'}
+                      </span>
+                      <span style={{ fontSize: '0.84rem', lineHeight: 1.45 }}>
+                        {readerMode === 'checkpoints'
+                          ? '“Split into 4 reachable milestones while keeping all 12 original chapters completely intact.”'
+                          : readerMode === 'highlight'
+                            ? '“Highlighted the exact sentence on fault-recovery cleanly inside the page — no copy-paste needed.”'
+                            : completionReply === 'read'
+                              ? '“Marked as read and removed from Continue Reading. Want to capture one spoken takeaway?”'
+                              : completionReply === 'partial'
+                                ? '“Got it — logged 40% honestly so we never inflate your reading progress. Shall we resume tomorrow?”'
+                                : '“You reached the last page — should I mark this book as read, or how far did you actually read?”'}
+                      </span>
                     </div>
                   </div>
-                )}
+
+                  {readerMode === 'lastpage' && completionReply === 'pending' && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', paddingInlineStart: '0.2rem' }}>
+                      <button
+                        type="button"
+                        className="stitch-sim-btn"
+                        onClick={() => setCompletionReply('read')}
+                      >
+                        Yes, mark as read
+                      </button>
+                      <button
+                        type="button"
+                        className="stitch-lang-chip"
+                        style={{ fontSize: '0.74rem', padding: '0.26rem 0.68rem' }}
+                        onClick={() => setCompletionReply('partial')}
+                      >
+                        Not finished — log 40%
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              {/* Overlapping Library Collection Peek */}
+              {/* Overlapping Nested Library Collections Peek */}
               <div className="stitch-lib-peek">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>LIBRARY · COLLECTIONS</span>
+                  <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>LIBRARY · NESTED COLLECTIONS</span>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
+                    aria-expanded={libExpanded}
                     style={{ fontSize: '0.72rem', padding: '0.1rem 0.3rem', color: 'var(--brand-forest)' }}
                     onClick={() => setLibExpanded((v) => !v)}
                   >
@@ -1129,17 +1423,17 @@ export function LandingPageView({
                   </button>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', fontWeight: 600, color: 'var(--brand-forest)' }}>
-                  <span>Psychology</span>
-                  <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>12</span>
+                  <span>Technology</span>
+                  <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>9</span>
                 </div>
                 {libExpanded && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.18rem', paddingInlineStart: '0.65rem', fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span>↳ Behavioural Psychology</span>
+                      <span>↳ Artificial Intelligence</span>
                       <span className="font-mono-sm">5</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span>↳ Cognitive Psychology</span>
+                      <span>↳ Distributed Systems</span>
                       <span className="font-mono-sm">4</span>
                     </div>
                   </div>
@@ -1150,111 +1444,164 @@ export function LandingPageView({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
                 <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', letterSpacing: '0.07em' }}>
-                  HABIT SHIFT 02 · STAY CONSISTENT
+                  HABIT SHIFT 02 · READER-CENTRIC, AGENT-POWERED
                 </span>
                 <span style={{ flex: 1, blockSize: '1px', background: 'var(--border-hairline)' }} aria-hidden="true" />
               </div>
-              <h3 className="landing-h2">15 quiet minutes. One spoken thought before you close.</h3>
+              <h3 className="landing-h2">Quiet typography on screen. A capable AI agent underneath.</h3>
               <p className="landing-lead">
-                No noisy feeds or broken-streak shame. Open right where you left off, read
-                distraction-free, and talk out what stood out — interrupting Mempa naturally anytime.
+                Zero learning curve: read distraction-free and simply tell Mempa what to do. Ask it
+                to highlight an exact line, break a 400-page book into non-destructive checkpoints,
+                or jump to Today without dropping your live voice session. And when you hit 100%,
+                Mempa proactively asks aloud whether you truly finished — never faking completion.
               </p>
               <div>
-                <button type="button" className="btn btn-ghost btn-sm" style={{ paddingInline: 0, color: 'var(--brand-forest)', fontWeight: 600 }} onClick={() => scrollToSignIn('Sign in with Google to open the distraction-free Reader.')}>
-                  Open Reader <ArrowRight size={14} />
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ paddingInline: 0, color: 'var(--brand-forest)', fontWeight: 600 }}
+                  onClick={() => scrollToSignIn('Sign in to open the distraction-free Reader with Mempa.')}
+                >
+                  Open Reader <ArrowRight size={14} aria-hidden="true" />
                 </button>
               </div>
             </div>
           </article>
 
-          {/* STORY 03 · LIVING MEMORY */}
+          {/* HABIT SHIFT 03 · 3-PILLAR PERSONALIZATION MEMORY & PROACTIVE ACCOUNTABILITY */}
           <article id="memory-system" className="stitch-story-row">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
                 <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', letterSpacing: '0.07em' }}>
-                  HABIT SHIFT 03 · ACTUALLY REMEMBER
+                  HABIT SHIFT 03 · BEHAVIORAL PERSONALIZATION
                 </span>
                 <span style={{ flex: 1, blockSize: '1px', background: 'var(--border-hairline)' }} aria-hidden="true" />
               </div>
-              <h3 className="landing-h2">Turn fleeting highlights into ideas you recall and apply.</h3>
+              <h3 className="landing-h2">Memory built to help you finish — not just store old quotes.</h3>
               <p className="landing-lead">
-                When a busy week hits, Mempa reschedules calmly so you never quit — and organises
-                what you’ve Learned, Connected, Evolved, and Applied with exact source provenance.
+                Instead of overwhelming you with note graphs, Mempa builds a transparent 3-pillar
+                Personalization Profile: what matters to you now, when you finish vs. drop off, and
+                how you like to work — then quietly calls out recurring procrastination before you give up.
               </p>
 
               <div className="stitch-playground-box" style={{ gap: '0.45rem' }}>
-                <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>VOICE CHECK-IN · THURSDAY</span>
-                <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--ink-primary)', lineHeight: 1.5 }}>
-                  “You wanted to finish Chapter 4 before Friday. Today’s been packed—shall we do a
-                  calm 10-minute session tonight instead?”
+                <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>
+                  PROCRASTINATION GUARD · 3RD DEADLINE SLIP
+                </span>
+                <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--ink-primary)', lineHeight: 1.52 }}>
+                  “You’ve pushed this target three times while stuck at 8%. Moving the date again
+                  won’t fix it — let’s split it into 4 checkpoints and do 15 minutes tonight, or
+                  archive it honestly.”
                 </p>
               </div>
             </div>
 
-            {/* Interactive My Memory Marginalia Thread */}
+            {/* Interactive 3-Pillar Personalization Profile Card */}
             <div className="stitch-triage-card" style={{ gap: '0.95rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', paddingBlockEnd: '0.55rem', borderBlockEnd: '1px solid var(--border-hairline)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', paddingBlockEnd: '0.55rem', borderBlockEnd: '1px solid var(--border-hairline)' }}>
                 <span className="font-mono-sm" style={{ color: 'var(--brand-forest)' }}>
-                  INTERACTIVE · MY MEMORY THREAD
+                  INTERACTIVE · PERSONALIZATION PROFILE
                 </span>
-                <button type="button" className="btn btn-ghost btn-sm" style={{ fontSize: '0.76rem', color: 'var(--brand-forest)', padding: 0 }} onClick={() => scrollToSignIn('Sign in with Google to open your My Memory vault.')}>
-                  Explore My Memory →
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ fontSize: '0.76rem', color: 'var(--brand-forest)', padding: 0 }}
+                  onClick={() => scrollToSignIn('Sign in to inspect and edit your Personalization Profile.')}
+                >
+                  Open Memory →
                 </button>
               </div>
 
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }} role="group" aria-label="Filter memory category">
-                {(['learned', 'personal', 'connected', 'evolving', 'applied'] as const).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    className={`commitment-chip ${memCat === cat ? 'selected' : ''}`}
-                    style={{ padding: '0.28rem 0.72rem', fontSize: '0.78rem' }}
-                    onClick={() => setMemCat(cat)}
-                  >
-                    {cat.charAt(0).toUpperCase() + cat.slice(1)}
-                  </button>
-                ))}
+              <div className="lp-tablist" role="tablist" aria-label="Personalization memory pillars">
+                {PILLAR_ORDER.map((pillarKey, idx) => {
+                  const selected = memPillar === pillarKey;
+                  return (
+                    <button
+                      key={pillarKey}
+                      id={`lp-tab-${pillarKey}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      tabIndex={selected ? 0 : -1}
+                      className="lp-tab"
+                      onClick={() => setMemPillar(pillarKey)}
+                      onKeyDown={(e) => handlePillarKeyDown(e, idx)}
+                    >
+                      {PERSONALIZATION_PILLARS[pillarKey].tabLabel}
+                    </button>
+                  );
+                })}
               </div>
 
-              <div style={{ borderInlineStart: '2px solid var(--coral-accent)', paddingInlineStart: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
-                  <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>{activeMem.tag}</span>
-                  <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>{activeMem.time}</span>
+              <div
+                role="tabpanel"
+                aria-labelledby={`lp-tab-${memPillar}`}
+                style={{
+                  borderInlineStart: '2.5px solid var(--coral-accent)',
+                  paddingInlineStart: '0.9rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.6rem',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>{activePillar.eyebrow}</span>
+                  <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>{activePillar.updated}</span>
                 </div>
-                <p style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.14rem', lineHeight: 1.48, color: 'var(--ink-primary)' }}>
-                  {activeMem.quote}
+                <p style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.12rem', lineHeight: 1.48, color: 'var(--ink-primary)' }}>
+                  {activePillar.insight}
+                </p>
+                <p style={{ margin: 0, fontSize: '0.84rem', lineHeight: 1.5, color: 'var(--ink-secondary)' }}>
+                  <strong style={{ color: 'var(--brand-forest)' }}>How Mempa uses this:</strong> {activePillar.usedFor}
                 </p>
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem', fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
-                  <span className="memory-cat-pill">{activeMem.a}</span>
+                  <span className="memory-cat-pill">{activePillar.sourceA}</span>
                   <svg viewBox="0 0 44 12" style={{ inlineSize: '40px', blockSize: '12px' }} aria-hidden="true">
                     <path d="M2 6 Q22 1 42 6" fill="none" stroke="#E05A36" strokeWidth="1.5" strokeDasharray="4 3" />
                   </svg>
-                  <span className="memory-cat-pill">{activeMem.b}</span>
+                  <span className="memory-cat-pill">{activePillar.sourceB}</span>
                 </div>
               </div>
             </div>
           </article>
         </section>
 
-        {/* 3. VOICE-FIRST & MULTILINGUAL COMPANION SHOWCASE (7 LANGUAGES) */}
-        <section id="voice-companion" aria-labelledby="voice-heading" className="landing-container" style={{ paddingBlock: '3.5rem', borderBlockEnd: '1px solid var(--border-hairline)' }}>
+        {/* 4. MULTILINGUAL VOICE AGENT SHOWCASE (7 LANGUAGES + LIVE BULBUL AUDIO) */}
+        <section
+          id="voice-companion"
+          aria-labelledby="voice-heading"
+          className="landing-container"
+          style={{ paddingBlock: '3.5rem', borderBlockEnd: '1px solid var(--border-hairline)' }}
+        >
           <div className="stitch-multilingual-band">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
               <span className="font-mono-sm" style={{ color: '#fd6f49', letterSpacing: '0.07em' }}>
-                TALK TO MEMPA · 7 LANGUAGES
+                POWERED BY SARVAM AI · 7 LANGUAGES
               </span>
-              <h2 id="voice-heading" style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: 'clamp(1.6rem, 2.6vw, 2.1rem)', fontWeight: 600, color: '#fcf9f4', lineHeight: 1.2 }}>
-                Speak naturally. Interrupt anytime. Switch to typing in a quiet room.
+              <h2
+                id="voice-heading"
+                style={{
+                  margin: 0,
+                  fontFamily: 'var(--font-serif)',
+                  fontSize: 'clamp(1.6rem, 2.6vw, 2.1rem)',
+                  fontWeight: 600,
+                  color: '#fcf9f4',
+                  lineHeight: 1.2,
+                }}
+              >
+                Speak in English or code-mix freely. Interrupt mid-sentence.
               </h2>
               <p style={{ margin: 0, fontSize: '0.94rem', color: '#d5fae2', lineHeight: 1.58 }}>
-                Talk in English or code-mix across Hindi, Kannada, Tamil, Telugu, Bengali, and
-                Malayalam. Mempa remembers what you said and cites your own words.
+                Powered by Saaras speech recognition, Sarvam reasoning, and Bulbul voice synthesis.
+                Give commands in English, Hinglish, Hindi, Kannada, Tamil, Telugu, Bengali, or
+                Malayalam — Mempa acts on your library and stays live as you move across pages.
               </p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }} role="group" aria-label="Sample companion languages">
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }} role="group" aria-label="Sample agent languages">
                 {SITE_LANG_CHIPS.map((c) => (
                   <button
                     key={c.key}
                     type="button"
+                    aria-pressed={siteLang === c.key}
                     className={`stitch-lang-chip ${siteLang === c.key ? 'active' : ''}`}
                     onClick={() => {
                       stopAllDemoAudio();
@@ -1269,7 +1616,7 @@ export function LandingPageView({
 
             <div className="stitch-lang-transcript-card">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <span className="font-mono-sm" style={{ color: '#fd6f49' }}>MEMPA · LIVE TRANSCRIPT</span>
+                <span className="font-mono-sm" style={{ color: '#fd6f49' }}>MEMPA · LIVE VOICE AGENT</span>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem' }}>
                   <span className="font-mono-sm" style={{ color: '#d5fae2' }}>{activeLangQuote.badge}</span>
                   <button
@@ -1278,17 +1625,25 @@ export function LandingPageView({
                     style={{ padding: '0.24rem 0.65rem', fontSize: '0.74rem' }}
                     onClick={handlePlayLangSample}
                   >
-                    {langAudioPlaying ? <Square size={11} /> : <Volume2 size={12} />}
+                    {langAudioPlaying ? <Square size={11} aria-hidden="true" /> : <Volume2 size={12} aria-hidden="true" />}
                     <span>{langAudioPlaying ? 'Stop' : 'Listen'}</span>
                   </button>
                 </div>
               </div>
-              <p style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.16rem', lineHeight: 1.5, color: '#fcf9f4' }}>
+              <p
+                lang={activeLangQuote.bcp47}
+                style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.14rem', lineHeight: 1.52, color: '#fcf9f4' }}
+              >
                 {activeLangQuote.text}
               </p>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', paddingBlockStart: '0.55rem', borderBlockStart: '1px solid rgba(213,250,226,0.18)' }}>
-                <span className="font-mono-sm" style={{ color: '#d5fae2' }}>REMEMBERS PROMISES · CITES SOURCES</span>
-                <button type="button" className="btn btn-ghost btn-sm" style={{ color: '#fd6f49', padding: 0 }} onClick={() => scrollToSignIn('Sign in with Google to start talking with Mempa.')}>
+                <span className="font-mono-sm" style={{ color: '#d5fae2' }}>{activeLangQuote.action}</span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ color: '#fd6f49', padding: 0 }}
+                  onClick={() => scrollToSignIn('Sign in to start talking with Mempa.')}
+                >
                   Open Talk to Mempa →
                 </button>
               </div>
@@ -1296,28 +1651,48 @@ export function LandingPageView({
           </div>
         </section>
 
-        {/* 4. EDITORIAL COLOPHON & CALM PRIMARY CTA */}
+        {/* 5. EDITORIAL COLOPHON & CALM PRIMARY CTA */}
         <section id="restraint" aria-labelledby="closing-heading" className="stitch-paper-grain">
-          <div className="landing-container" style={{ maxInlineSize: '780px', paddingBlock: '4rem', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem' }}>
+          <div
+            className="landing-container"
+            style={{
+              maxInlineSize: '780px',
+              paddingBlock: '4rem',
+              textAlign: 'center',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '1rem',
+            }}
+          >
             <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', letterSpacing: '0.07em' }}>
-              ONE HABIT SHIFT · ZERO GUILT
+              LESS COLLECTING · MORE FINISHING · REAL MEMORY
             </span>
             <h2 id="closing-heading" className="landing-h2" style={{ fontSize: 'clamp(1.75rem, 3vw, 2.35rem)' }}>
-              Read less noise. Finish what matters. Keep the ideas.
+              Give your reading list an AI agent that actually gets it read.
             </h2>
             <p className="landing-lead" style={{ maxInlineSize: '560px' }}>
-              Sign in with Google to turn your reading list into a calm, consistent daily habit —
-              backed by an always-on voice companion that remembers.
+              Sign in with Google to turn saved tabs into a calm, honest reading habit — or jump
+              straight into the interactive demo account to test Mempa live.
             </p>
-            <div style={{ paddingBlockStart: '0.35rem' }}>
+            <div style={{ paddingBlockStart: '0.35rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.6rem' }}>
               {configured && googleClientId ? (
                 <div ref={closingGsiRef} />
               ) : (
                 <button type="button" className="btn btn-primary" onClick={onEnterLocalPreview}>
                   <span>Open Today’s Desk</span>
-                  <ArrowRight size={15} />
+                  <ArrowRight size={15} aria-hidden="true" />
                 </button>
               )}
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ color: 'var(--brand-coral)', fontWeight: 600 }}
+                onClick={() => scrollToSignIn('Enter your demo username and password above.', true)}
+              >
+                <span>Sign in with demo account</span>
+                <ArrowRight size={14} aria-hidden="true" />
+              </button>
             </div>
           </div>
         </section>
@@ -1332,14 +1707,14 @@ export function LandingPageView({
             </span>
             <span aria-hidden="true" style={{ color: 'var(--border-strong)' }}>·</span>
             <span style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
-              Conversational reading companion
+              Voice-first AI reading agent
             </span>
           </div>
           <nav aria-label="Footer" style={{ display: 'flex', flexWrap: 'wrap', gap: '1.1rem', fontSize: '0.84rem' }}>
-            <a href="#highlights" onClick={(e) => scrollToSection('highlights', e)} style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>Highlights</a>
-            <a href="#voice-companion" onClick={(e) => scrollToSection('voice-companion', e)} style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>Voice Companion</a>
-            <a href="#memory-system" onClick={(e) => scrollToSection('memory-system', e)} style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>My Memory</a>
-            <a href="#restraint" onClick={(e) => scrollToSection('restraint', e)} style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>Philosophy</a>
+            <a href="#why-mempa" onClick={(e) => scrollToSection('why-mempa', e)} style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>Why Mempa</a>
+            <a href="#highlights" onClick={(e) => scrollToSection('highlights', e)} style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>Habit Shifts</a>
+            <a href="#memory-system" onClick={(e) => scrollToSection('memory-system', e)} style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>Personalization</a>
+            <a href="#voice-companion" onClick={(e) => scrollToSection('voice-companion', e)} style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>7 Languages</a>
           </nav>
         </div>
       </footer>
