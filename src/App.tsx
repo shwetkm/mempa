@@ -57,7 +57,7 @@ import {
   todayKey,
 } from './lib/gamification';
 import { isBookDueNow, RECALL_PASS_THRESHOLD } from './lib/srs';
-import { EditorialLeftNav } from './components/EditorialLeftNav';
+import { PrimaryNavShell } from './components/PrimaryNavShell';
 import { TodayView } from './components/TodayView';
 import { BookshelfView } from './components/BookshelfView';
 import { ReaderView } from './components/ReaderView';
@@ -78,10 +78,29 @@ type CalmNotice = {
 
 export default function App() {
   const [state, setState] = useState<MempaReadState>(() => loadMempaState());
-  const [activeTab, setActiveTab] = useState<NavTab>('today');
+  const [activeTab, setActiveTab] = useState<NavTab>(() => {
+    if (typeof window === 'undefined') return 'today';
+    const hash = window.location.hash.replace(/^#\/?/, '').trim();
+    if (hash === 'library') return 'library';
+    if (hash === 'memory') return 'memory';
+    if (hash === 'talk' || hash === 'assistant') return 'talk';
+    if (hash.startsWith('read/')) {
+      const id = decodeURIComponent(hash.slice(5));
+      const initial = loadMempaState();
+      if (initial.books.some((b) => b.id === id)) return 'reader';
+    }
+    return 'today';
+  });
   const [selectedCollectionId, setSelectedCollectionId] = useState<string>('all');
   const [activeBookId, setActiveBookId] = useState<string>(() => {
     const initial = loadMempaState();
+    if (typeof window !== 'undefined') {
+      const hash = window.location.hash.replace(/^#\/?/, '').trim();
+      if (hash.startsWith('read/')) {
+        const id = decodeURIComponent(hash.slice(5));
+        if (initial.books.some((b) => b.id === id)) return id;
+      }
+    }
     const recent = [...initial.books].sort(
       (a, b) => Date.parse(b.lastOpenedAt || '') - Date.parse(a.lastOpenedAt || ''),
     )[0];
@@ -89,7 +108,13 @@ export default function App() {
   });
   const [autoListen, setAutoListen] = useState(false);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
-  const [assistantSubTab, setAssistantSubTab] = useState<AssistantSubTab>('chat');
+  const [assistantSubTab, setAssistantSubTab] = useState<AssistantSubTab>(() => {
+    if (typeof window !== 'undefined') {
+      const hash = window.location.hash.replace(/^#\/?/, '').trim();
+      if (hash === 'memory') return 'ideas';
+    }
+    return 'chat';
+  });
   const [assistantFocusBookId, setAssistantFocusBookId] = useState<string | null>(null);
   const [readerJumpTarget, setReaderJumpTarget] = useState<ReaderJumpTarget | null>(null);
 
@@ -142,6 +167,47 @@ export default function App() {
       if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current);
     };
   }, []);
+
+  // Sync URL hash with active destination so refresh & browser Back/Forward preserve context
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const applyHash = () => {
+      const hash = window.location.hash.replace(/^#\/?/, '').trim();
+      if (!hash) return;
+      if (hash === 'today') setActiveTab('today');
+      else if (hash === 'library') setActiveTab('library');
+      else if (hash === 'memory') {
+        setAssistantSubTab('ideas');
+        setActiveTab('memory');
+      } else if (hash === 'talk' || hash === 'assistant') {
+        setAssistantSubTab('chat');
+        setActiveTab('talk');
+      } else if (hash.startsWith('read/')) {
+        const id = decodeURIComponent(hash.slice(5));
+        if (state.books.some((b) => b.id === id)) {
+          setActiveBookId(id);
+          setActiveTab('reader');
+        }
+      }
+    };
+    applyHash();
+    window.addEventListener('hashchange', applyHash);
+    return () => window.removeEventListener('hashchange', applyHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const targetHash =
+      activeTab === 'reader' && activeBookId
+        ? `#/read/${encodeURIComponent(activeBookId)}`
+        : activeTab === 'assistant'
+          ? '#/talk'
+          : `#/${activeTab}`;
+    if (window.location.hash !== targetHash) {
+      window.history.replaceState(null, '', targetHash);
+    }
+  }, [activeTab, activeBookId]);
 
   // Quiet-hours-aware browser notification reminder scheduler (strictly opt-in)
   useEffect(() => {
@@ -532,6 +598,18 @@ export default function App() {
     return id;
   };
 
+  const handleRenameCollection = (collectionId: string, newName: string) => {
+    const cleaned = newName.trim().slice(0, 60);
+    if (!cleaned) return;
+    setState((prev) => ({
+      ...prev,
+      collections: (prev.collections || []).map((c) =>
+        c.id === collectionId ? { ...c, name: cleaned } : c,
+      ),
+    }));
+    enqueueNotice(`Renamed collection to “${cleaned}”`);
+  };
+
   const handleMoveCollection = (collectionId: string, newParentId: string | null) => {
     const blocked = getDescendantCollectionIds(collections, collectionId);
     if (newParentId && blocked.has(newParentId)) return; // prevent cycles
@@ -604,6 +682,7 @@ export default function App() {
     patch: {
       sourceType?: SourceType;
       bookMetadata?: BookMetadata;
+      planned?: boolean;
       archived?: boolean;
       finished?: boolean;
       progressPct?: number;
@@ -625,6 +704,7 @@ export default function App() {
           ...(patch.bookMetadata !== undefined
             ? { bookMetadata: { ...(b.bookMetadata || {}), ...patch.bookMetadata } }
             : {}),
+          ...(patch.planned !== undefined ? { planned: patch.planned } : {}),
           ...(patch.archived !== undefined
             ? {
                 archived: nextArchived,
@@ -1905,24 +1985,32 @@ export default function App() {
   };
 
   return (
-    <div className={`app-shell-rail ${activeTab === 'reader' ? 'reader-focus' : ''}`}>
+    <div className="app-shell-v2">
       {activeTab !== 'reader' && (
-        <EditorialLeftNav
+        <PrimaryNavShell
           activeTab={activeTab}
-          selectedCollectionId={selectedCollectionId}
-          collections={collections}
-          books={state.books}
-          activeBook={activeBook}
           languagePreferences={state.languagePreferences}
           dueCount={dueCount}
           appTheme={appTheme}
           onSelectTab={(tab) => {
+            if (tab === 'memory') setAssistantSubTab('ideas');
+            if (tab === 'talk') setAssistantSubTab('chat');
             setActiveTab(tab);
           }}
-          onSelectCollection={setSelectedCollectionId}
-          onCreateCollection={handleCreateCollection}
-          onDeleteCollection={handleDeleteCollection}
-          onOpenPersonalize={() => setOnboardingModal({ open: true, mode: 'personalize' })}
+          onChangePreferredLanguage={(code) =>
+            setState((prev) => ({
+              ...prev,
+              languagePreferences: {
+                ...(prev.languagePreferences || {
+                  preferredExplanationLanguage: 'en-IN',
+                  preferredExplanationStyle: 'code-mixed',
+                  preferredAudioLanguage: 'en-IN',
+                  preferredTtsSpeaker: 'simran_en_customer',
+                }),
+                preferredExplanationLanguage: code,
+              },
+            }))
+          }
           onOpenAddBook={(mode) => setAddBookState({ open: true, mode, targetBookId: 'new' })}
           onToggleAppTheme={handleToggleAppTheme}
           onOpenSettings={() => setSettingsOpen(true)}
@@ -1979,6 +2067,10 @@ export default function App() {
               onSaveWeeklyReflection={handleSaveWeeklyReflection}
               onOpenBook={handleOpenBook}
               onOpenLibrary={() => setActiveTab('library')}
+              onOpenTalk={() => {
+                setAssistantSubTab('chat');
+                setActiveTab('talk');
+              }}
               onStartRecall={(b) => setRecallBookId(b.id)}
               onSnoozeRecall={handleSnoozeRecall}
               onOpenReviewMore={handleOpenReviewMore}
@@ -2006,8 +2098,13 @@ export default function App() {
               goal={state.goal}
               onSelectCollection={setSelectedCollectionId}
               onCreateCollection={handleCreateCollection}
+              onRenameCollection={handleRenameCollection}
               onMoveCollection={handleMoveCollection}
               onDeleteCollection={handleDeleteCollection}
+              onOpenTalk={() => {
+                setAssistantSubTab('chat');
+                setActiveTab('talk');
+              }}
               onMoveBookToCollection={handleMoveBookToCollection}
               onToggleBookCollection={handleToggleBookCollection}
               onUpdateBookMeta={handleUpdateBookMeta}
@@ -2079,7 +2176,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'assistant' && (
+          {(activeTab === 'assistant' || activeTab === 'talk' || activeTab === 'memory') && (
             <AssistantView
               books={state.books}
               recalls={state.recalls}

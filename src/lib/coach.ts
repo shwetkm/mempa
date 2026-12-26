@@ -110,17 +110,20 @@ export function getReadingStatus(book: Book): ReadingStatus {
   if (book.progressPct > 0 || (book.currentPage ?? 0) > 0 || (book.lastPdfPage ?? 0) > 1) {
     return 'reading';
   }
+  if (book.planned) return 'planned';
   return 'to_read';
 }
 
 export function getReadingStatusLabel(status: ReadingStatus): string {
   switch (status) {
     case 'to_read':
-      return 'To read';
+      return 'Waiting';
+    case 'planned':
+      return 'Planned';
     case 'reading':
-      return 'Reading';
+      return 'Reading Now';
     case 'finished':
-      return 'Finished';
+      return 'Completed';
     case 'archived':
       return 'Archived';
   }

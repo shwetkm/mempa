@@ -54,6 +54,11 @@ import {
 } from '../lib/indicTypography';
 import { OrganicThreadMark, ThoughtTrailSpine } from './BrandMarks';
 import { LittleNudge, SomethingConnects, ThoughtWorthKeeping } from './AiMoments';
+import {
+  MarginTickRuler,
+  MempaCompanionStage,
+  type CompanionVoiceState,
+} from './MempaCompanionVisuals';
 
 type TodayViewProps = {
   goal: ReadingGoal;
@@ -71,6 +76,7 @@ type TodayViewProps = {
   onSaveWeeklyReflection?: (entry: Omit<WeeklyReflectionEntry, 'id' | 'weekKey' | 'createdAt'>) => void;
   onOpenBook: (bookId: string, autoListen?: boolean) => void;
   onOpenLibrary?: () => void;
+  onOpenTalk?: () => void;
   onStartRecall: (book: Book) => void;
   onSnoozeRecall: (bookId: string, days: number) => void;
   onOpenReviewMore: () => void;
@@ -133,6 +139,7 @@ export function TodayView({
   onSaveWeeklyReflection,
   onOpenBook,
   onOpenLibrary,
+  onOpenTalk,
   onStartRecall,
   onSnoozeRecall,
   onOpenReviewMore,
@@ -156,6 +163,9 @@ export function TodayView({
   const [loadingMatch, setLoadingMatch] = useState(false);
   const [refreshingHook, setRefreshingHook] = useState(false);
   const [snoozeOpen, setSnoozeOpen] = useState(false);
+  const [companionVoiceState, setCompanionVoiceState] = useState<CompanionVoiceState>('speaking');
+  const [companionDraft, setCompanionDraft] = useState('');
+  const [companionCustomReply, setCompanionCustomReply] = useState<string | null>(null);
 
   const activeLibrary = useMemo(() => books.filter((b) => !b.archived), [books]);
 
@@ -451,12 +461,39 @@ export function TodayView({
 
   const hasThoughtTrail = Boolean(latestThought || singleDueBook);
 
+  const shelfCounts = useMemo(() => {
+    let readingNow = 0;
+    let planned = 0;
+    let waiting = 0;
+    let completed = 0;
+    for (const b of activeLibrary) {
+      const st = getReadingStatus(b);
+      if (st === 'reading') readingNow += 1;
+      else if (st === 'planned') planned += 1;
+      else if (st === 'finished') completed += 1;
+      else waiting += 1;
+    }
+    return { active: readingNow + planned, readingNow, planned, waiting, completed };
+  }, [activeLibrary]);
+
+  const companionQuote = companionCustomReply
+    ? companionCustomReply
+    : activeReadingItem
+      ? `You have ~${Math.max(3, Math.min(goal.dailyGoalMinutes, activeReadingItem.minutesLeft || goal.dailyGoalMinutes))} quiet minutes on “${activeReadingItem.title}” — shall we pick up at ${resumeLocation}?`
+      : companionBridge
+        ? `Your shelf is calm. Whenever you’re ready, “${companionBridge.book.title}” fits a ${goal.dailyGoalMinutes}-minute reading session.`
+        : 'Add a book, article, or research paper to begin — we can take it one calm session at a time.';
+
+  const companionRememberedMeta = activeReadingItem
+    ? `REMEMBERED · ${rhythm.daysReadThisWeek} OF 7 DAYS READ THIS WEEK · ${activeReadingItem.highlights.length} HIGHLIGHTS SAVED`
+    : `REMEMBERED · DAILY INTENTION ${goal.dailyGoalMinutes} MIN · ${shelfCounts.completed} COMPLETED`;
+
   return (
-    <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem' }}>
+    <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem', paddingBlockEnd: '5rem' }}>
       {isSampleShelf && (
         <div className="sample-banner">
           <span>
-            <strong>Sample library active</strong> — explore reading, contextual discussion, and synthesis, or start with your own books and articles.
+            <strong>Sample library active</strong> — explore reading, voice companion check-ins, and memory, or start with your own content.
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenAddBook('physical')}>
@@ -486,46 +523,155 @@ export function TodayView({
         </div>
       )}
 
-      {/* Asymmetric 12-Col Editorial Grid (7 cols left / 5 cols right) */}
-      <section className="today-editorial-grid">
-        {/* LEFT 7 COLS: Multilingual Greeting + Warm Continue Reading Card + Organic Thought Trail */}
-        <div className="today-left-col">
-          {/* Dynamic Multilingual Greeting (implicitly derived from user preferences/books/locale) */}
-          <div className="today-greeting-block">
-            <div className="today-greeting-meta">
-              <span className={`today-salutation ${activeGreeting.scriptClass}`}>
-                {activeGreeting.salutation} · {todayDateLabel}
-              </span>
-              <div className="today-script-switcher" role="group" aria-label="Greeting language">
-                {greetingLocales.map((loc) => {
-                  const cfg = GREETING_STRINGS[loc];
-                  const isActive = greetingLocale === loc;
-                  return (
-                    <button
-                      key={loc}
-                      type="button"
-                      className={`today-script-btn ${isActive ? 'active' : ''} ${cfg.scriptClass}`}
-                      aria-pressed={isActive}
-                      onClick={() => {
-                        setGreetingLocale(loc);
-                        setGreetingManuallyPicked(true);
-                      }}
-                    >
-                      {cfg.shortLabel}
-                    </button>
-                  );
-                })}
-              </div>
+      {/* Editorial Greeting + Quiet Marginalia Shelf Note (Primary Stitch Today.html) */}
+      <section
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'flex-end',
+          justifyContent: 'space-between',
+          gap: '1.25rem',
+          paddingBlockEnd: '1.25rem',
+          borderBlockEnd: '1px solid var(--border-hairline)',
+        }}
+      >
+        <div className="today-greeting-block" style={{ maxInlineSize: '680px', flex: '1 1 360px' }}>
+          <div className="today-greeting-meta">
+            <span className={`today-salutation ${activeGreeting.scriptClass}`}>
+              {activeGreeting.salutation} · {todayDateLabel}
+            </span>
+            <div className="today-script-switcher" role="group" aria-label="Greeting language">
+              {greetingLocales.map((loc) => {
+                const cfg = GREETING_STRINGS[loc];
+                const isActive = greetingLocale === loc;
+                return (
+                  <button
+                    key={loc}
+                    type="button"
+                    className={`today-script-btn ${isActive ? 'active' : ''} ${cfg.scriptClass}`}
+                    aria-pressed={isActive}
+                    onClick={() => {
+                      setGreetingLocale(loc);
+                      setGreetingManuallyPicked(true);
+                    }}
+                  >
+                    {cfg.shortLabel}
+                  </button>
+                );
+              })}
             </div>
-
-            <h1 className={`today-display-h1 ${activeGreeting.scriptClass}`}>
-              {activeGreeting.headline}
-            </h1>
           </div>
 
-          {/* Nudge 1: Warm surface-low Continue Reading Card */}
+          <h1
+            className={`today-display-h1 ${activeGreeting.scriptClass}`}
+            style={{ fontFamily: activeGreeting.scriptClass ? undefined : 'var(--font-serif)', fontWeight: 600 }}
+          >
+            {activeGreeting.headline}
+          </h1>
+        </div>
+
+        <aside className="today-marginalia-shelf" aria-label="Shelf summary">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.12rem' }}>
+            <span className="font-mono-sm" style={{ color: 'var(--ink-muted)', textTransform: 'uppercase' }}>
+              YOUR SHELF
+            </span>
+            <span style={{ fontSize: '0.88rem', color: 'var(--ink-primary)', fontVariantNumeric: 'tabular-nums' }}>
+              <strong style={{ color: 'var(--brand-coral)' }}>{shelfCounts.active}</strong> active ·{' '}
+              <strong>{shelfCounts.waiting}</strong> waiting ·{' '}
+              <strong style={{ color: 'var(--brand-forest)' }}>{shelfCounts.completed}</strong> completed
+            </span>
+          </div>
+          {onOpenLibrary && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ color: 'var(--brand-coral)', fontWeight: 600, fontSize: '0.78rem' }}
+              onClick={onOpenLibrary}
+            >
+              Open Library
+            </button>
+          )}
+        </aside>
+      </section>
+
+      {/* Deep Forest-Ink Mempa Voice Companion Stage (MEMPA · WITH YOU TODAY) */}
+      <MempaCompanionStage
+        kicker="MEMPA · WITH YOU TODAY"
+        quote={companionQuote}
+        rememberedMeta={companionRememberedMeta}
+        voiceState={companionVoiceState}
+        onVoiceStateChange={setCompanionVoiceState}
+        transcriptLines={
+          latestThought
+            ? [
+                { speaker: 'YOU', text: latestThought.excerpt.slice(0, 120) },
+                {
+                  speaker: 'MEMPA',
+                  text: activeReadingItem
+                    ? `Ready for a calm ${goal.dailyGoalMinutes}-minute session on ${activeReadingItem.title}, or would later feel lighter?`
+                    : 'Whenever you feel like it, we can pick one quiet read from your Library.',
+                },
+              ]
+            : undefined
+        }
+        quickActions={
+          <>
+            {activeReadingItem && (
+              <button
+                type="button"
+                className="mempa-stage-chip primary"
+                onClick={() => onOpenBook(activeReadingItem.id, false)}
+              >
+                <BookOpen size={13} /> Open {resumeLocation.slice(0, 26)}
+              </button>
+            )}
+            <button
+              type="button"
+              className="mempa-stage-chip"
+              onClick={() => {
+                onToggleSkipToday();
+                setCompanionCustomReply(
+                  rhythm.skippedToday
+                    ? `Welcome back — your ${goal.dailyGoalMinutes}-minute intention is active again whenever you’re ready.`
+                    : 'No problem at all — today is marked light and guilt-free. We’ll pick up smoothly tomorrow.',
+                );
+              }}
+            >
+              {rhythm.skippedToday ? 'Resume today’s plan' : 'Make today lighter'}
+            </button>
+            <button
+              type="button"
+              className="mempa-stage-chip"
+              onClick={() => (onOpenTalk ? onOpenTalk() : activeReadingItem && onOpenAssistantForBook(activeReadingItem.id))}
+            >
+              Talk to Mempa
+            </button>
+          </>
+        }
+        draft={companionDraft}
+        onDraftChange={setCompanionDraft}
+        onSubmitDraft={() => {
+          if (!companionDraft.trim()) return;
+          setCompanionDraft('');
+          if (onOpenTalk) onOpenTalk();
+          else if (activeReadingItem) onOpenAssistantForBook(activeReadingItem.id);
+        }}
+        onStartSpeak={() => {
+          setCompanionVoiceState((prev) => (prev === 'listening' ? 'thinking' : 'listening'));
+          if (activeReadingItem && companionVoiceState === 'listening') {
+            onStartRecall(activeReadingItem);
+          }
+        }}
+        onInterrupt={() => setCompanionVoiceState('idle')}
+      />
+
+      {/* Asymmetric 12-Col Editorial Grid (7 cols left: Today's Commitment Hero + Thought Trail / 5 cols right: Connections) */}
+      <section className="today-editorial-grid">
+        {/* LEFT 7 COLS: Today's Commitment Hero + Marginalia Worth Remembering */}
+        <div className="today-left-col">
+          {/* Today's Commitment Hero Card */}
           {activeReadingItem ? (
-            <div className="today-continue-card">
+            <div className="today-commitment-hero">
               <button
                 type="button"
                 aria-label={`Continue reading ${activeReadingItem.title}`}
@@ -552,9 +698,9 @@ export function TodayView({
                         className={detectIndicScriptClass(activeReadingItem.title)}
                         style={{
                           fontFamily: 'var(--font-serif)',
-                          fontSize: '0.88rem',
+                          fontSize: '0.9rem',
                           lineHeight: 1.25,
-                          fontWeight: 500,
+                          fontWeight: 600,
                           display: '-webkit-box',
                           WebkitLineClamp: 3,
                           WebkitBoxOrient: 'vertical',
@@ -571,11 +717,11 @@ export function TodayView({
                 )}
               </button>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem', flex: 1, minInlineSize: 0 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', flex: 1, minInlineSize: 0 }}>
                 <div className="today-continue-eyebrow">
-                  <span className="ai-dot ai-dot-forest" aria-hidden="true" />
-                  <span>
-                    Continue reading · {activeBookLangLabel} · {resumeLocation}
+                  <span className="mempa-coral-dot" aria-hidden="true" />
+                  <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase' }}>
+                    TODAY’S COMMITMENT · {goal.dailyGoalMinutes} MIN · {activeBookLangLabel}
                   </span>
                 </div>
 
@@ -583,9 +729,9 @@ export function TodayView({
                   className={detectIndicScriptClass(activeReadingItem.title)}
                   style={{
                     margin: 0,
-                    fontFamily: 'var(--font-sans)',
-                    fontSize: '1.3rem',
-                    lineHeight: 1.3,
+                    fontFamily: 'var(--font-serif)',
+                    fontSize: '1.52rem',
+                    lineHeight: 1.24,
                     fontWeight: 600,
                     color: 'var(--ink-primary)',
                   }}
@@ -599,23 +745,20 @@ export function TodayView({
                     alignItems: 'center',
                     gap: '0.55rem',
                     flexWrap: 'wrap',
-                    fontSize: '0.82rem',
+                    fontSize: '0.84rem',
                     color: 'var(--ink-secondary)',
                   }}
                 >
                   <span>{activeReadingItem.author}</span>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>
-                    {activeReadingItem.progressPct}% · {formatTimeEstimate(activeReadingItem.minutesLeft, goal.dailyGoalMinutes)}
-                  </span>
+                  <span>{resumeLocation}</span>
                 </div>
 
-                <div className="today-progress-track" aria-hidden="true">
-                  <div
-                    className="today-progress-fill"
-                    style={{ width: `${Math.max(4, activeReadingItem.progressPct)}%` }}
-                  />
-                </div>
+                {/* Primary Stitch Margin-Tick Reading Progress Ruler */}
+                <MarginTickRuler
+                  pct={activeReadingItem.progressPct}
+                  label={`${activeReadingItem.progressPct}% · ${formatTimeEstimate(activeReadingItem.minutesLeft, goal.dailyGoalMinutes)}`}
+                />
 
                 {activeReadingItem.curiosityHook && (
                   <div className="today-hook-row">

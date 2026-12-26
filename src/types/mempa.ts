@@ -1,4 +1,4 @@
-export type NavTab = 'today' | 'library' | 'reader' | 'assistant';
+export type NavTab = 'today' | 'library' | 'memory' | 'talk' | 'reader' | 'assistant';
 export type BookshelfLayout = 'cards' | 'moodboard' | 'list';
 export type ReaderTheme = 'paper' | 'sepia' | 'night';
 export type AppTheme = 'daylight' | 'candlelight';
@@ -17,7 +17,7 @@ export type SourceType =
   | 'textbook_pdf'
   | 'physical_book';
 
-export type ReadingStatus = 'to_read' | 'reading' | 'finished' | 'archived';
+export type ReadingStatus = 'to_read' | 'planned' | 'reading' | 'finished' | 'archived';
 
 export type CoachStyle = 'gentle' | 'balanced' | 'accountable';
 
@@ -465,6 +465,7 @@ export type Book = {
   lastScrollPct?: number;
   lastBlockId?: string;
   finished?: boolean;
+  planned?: boolean;
   archived?: boolean;
   archivedAt?: string;
   finishedRewarded?: boolean;

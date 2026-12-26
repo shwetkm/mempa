@@ -47,6 +47,7 @@ type ItemDetailDrawerProps = {
     patch: {
       sourceType?: SourceType;
       bookMetadata?: BookMetadata;
+      planned?: boolean;
       archived?: boolean;
       finished?: boolean;
       progressPct?: number;
@@ -144,15 +145,18 @@ export function ItemDetailDrawer({
 
   const handleStatusChange = (nextStatus: ReadingStatus) => {
     if (nextStatus === 'archived') {
-      onUpdateBookMeta(book.id, { archived: true });
+      onUpdateBookMeta(book.id, { archived: true, planned: false });
     } else if (nextStatus === 'finished') {
-      onUpdateBookMeta(book.id, { archived: false, finished: true, progressPct: 100 });
+      onUpdateBookMeta(book.id, { archived: false, finished: true, planned: false, progressPct: 100 });
+    } else if (nextStatus === 'planned') {
+      onUpdateBookMeta(book.id, { archived: false, finished: false, planned: true, progressPct: 0, currentPage: 0 });
     } else if (nextStatus === 'to_read') {
-      onUpdateBookMeta(book.id, { archived: false, finished: false, progressPct: 0, currentPage: 0 });
+      onUpdateBookMeta(book.id, { archived: false, finished: false, planned: false, progressPct: 0, currentPage: 0 });
     } else {
       onUpdateBookMeta(book.id, {
         archived: false,
         finished: false,
+        planned: false,
         progressPct: book.progressPct > 0 && book.progressPct < 100 ? book.progressPct : 10,
       });
     }
@@ -279,9 +283,10 @@ export function ItemDetailDrawer({
                   onChange={(e) => handleStatusChange(e.target.value as ReadingStatus)}
                   style={{ padding: '0.46rem 0.6rem', borderRadius: '9px', border: '1px solid var(--border-strong)', background: 'var(--bg-card)', fontSize: '0.82rem' }}
                 >
-                  <option value="to_read">To read</option>
-                  <option value="reading">Reading</option>
-                  <option value="finished">Finished</option>
+                  <option value="reading">Reading Now</option>
+                  <option value="planned">Planned</option>
+                  <option value="to_read">Waiting</option>
+                  <option value="finished">Completed</option>
                   <option value="archived">Archived</option>
                 </select>
                 <span style={{ fontSize: '0.72rem', fontWeight: 400, color: 'var(--ink-muted)' }}>

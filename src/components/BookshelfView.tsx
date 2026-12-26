@@ -26,6 +26,7 @@ import {
   MessageSquareText,
   Mic,
   MoreHorizontal,
+  Pencil,
   Plus,
   Search,
   Tag,
@@ -67,6 +68,11 @@ import { addTagToList, collectLibraryTags, getAllTagsForBook, removeTagFromList 
 import { rankBooksSemantically } from '../lib/semanticSearch';
 import { detectIndicScriptClass, LANG_SHORT_NATIVE } from '../lib/indicTypography';
 import { OrganicThreadMark } from './BrandMarks';
+import {
+  MarginTickRuler,
+  MempaCompanionStage,
+  type CompanionVoiceState,
+} from './MempaCompanionVisuals';
 
 type BookshelfViewProps = {
   books: Book[];
@@ -84,8 +90,10 @@ type BookshelfViewProps = {
     tone?: Book['coverTone'],
     defaultReadingMode?: ReadingMode,
   ) => string;
+  onRenameCollection?: (collectionId: string, newName: string) => void;
   onMoveCollection: (collectionId: string, newParentId: string | null) => void;
   onDeleteCollection?: (collectionId: string) => void;
+  onOpenTalk?: () => void;
   onMoveBookToCollection: (bookId: string, collectionId: string | null) => void;
   onToggleBookCollection: (bookId: string, collectionId: string) => void;
   onUpdateBookMeta: (
@@ -93,6 +101,7 @@ type BookshelfViewProps = {
     patch: {
       sourceType?: SourceType;
       bookMetadata?: BookMetadata;
+      planned?: boolean;
       archived?: boolean;
       finished?: boolean;
       progressPct?: number;
@@ -170,8 +179,10 @@ export function BookshelfView({
   goal,
   onSelectCollection,
   onCreateCollection,
+  onRenameCollection,
   onMoveCollection,
   onDeleteCollection,
+  onOpenTalk,
   onToggleBookCollection,
   onUpdateBookMeta,
   onUpdateBookTags,
@@ -193,10 +204,13 @@ export function BookshelfView({
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmDeleteColId, setConfirmDeleteColId] = useState<string | null>(null);
+  const [renamingColId, setRenamingColId] = useState<string | null>(null);
+  const [renameColDraft, setRenameColDraft] = useState('');
   const [detailBookId, setDetailBookId] = useState<string | null>(null);
+  const [libVoiceState, setLibVoiceState] = useState<CompanionVoiceState>('speaking');
+  const [libCompanionDraft, setLibCompanionDraft] = useState('');
 
-  // Collapsible Collections Folder Rail (inherits nested tree from former Sidebar.tsx)
-  const [collectionsOpen, setCollectionsOpen] = useState(false);
+  // Nested Collections Folder Rail (always visible on desktop)
   const [collapsedColIds, setCollapsedColIds] = useState<Set<string>>(() => new Set());
   const [addingSubCol, setAddingSubCol] = useState(false);
   const [subColName, setSubColName] = useState('');
@@ -213,6 +227,40 @@ export function BookshelfView({
   const validColIds = useMemo(() => new Set(collections.map((c) => c.id)), [collections]);
   const activeBooks = useMemo(() => books.filter((b) => !b.archived), [books]);
   const archivedCount = useMemo(() => books.filter((b) => Boolean(b.archived)).length, [books]);
+
+  const statusCounts = useMemo(() => {
+    let reading = 0;
+    let planned = 0;
+    let waiting = 0;
+    let finished = 0;
+    for (const b of activeBooks) {
+      const s = getReadingStatus(b);
+      if (s === 'reading') reading += 1;
+      else if (s === 'planned') planned += 1;
+      else if (s === 'finished') finished += 1;
+      else waiting += 1;
+    }
+    return { reading, planned, waiting, finished };
+  }, [activeBooks]);
+
+  const handleSetBookStatus = (book: Book, nextStatus: ReadingStatus) => {
+    if (nextStatus === 'archived') {
+      onUpdateBookMeta(book.id, { archived: true, planned: false });
+    } else if (nextStatus === 'finished') {
+      onUpdateBookMeta(book.id, { archived: false, finished: true, planned: false, progressPct: 100 });
+    } else if (nextStatus === 'planned') {
+      onUpdateBookMeta(book.id, { archived: false, finished: false, planned: true, progressPct: 0, currentPage: 0 });
+    } else if (nextStatus === 'to_read') {
+      onUpdateBookMeta(book.id, { archived: false, finished: false, planned: false, progressPct: 0, currentPage: 0 });
+    } else {
+      onUpdateBookMeta(book.id, {
+        archived: false,
+        finished: false,
+        planned: false,
+        progressPct: book.progressPct > 0 && book.progressPct < 100 ? book.progressPct : 10,
+      });
+    }
+  };
 
   const distinctLanguages = useMemo(() => {
     const langs = new Set<string>();
@@ -423,8 +471,40 @@ export function BookshelfView({
 
   const renderItemActionMenu = (book: Book) => {
     const colIds = getBookCollectionIds(book).filter((cid) => validColIds.has(cid));
+    const currentStatus = getReadingStatus(book);
     return (
-      <div className="reader-popover reader-popover-right" role="menu" style={{ minInlineSize: '230px' }}>
+      <div className="reader-popover reader-popover-right" role="menu" style={{ minInlineSize: '238px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', padding: '0.15rem 0.25rem' }}>
+          <span style={{ fontSize: '0.66rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)' }}>
+            Reading State
+          </span>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.2rem' }}>
+            {(
+              [
+                ['reading', 'Reading Now'],
+                ['planned', 'Planned'],
+                ['to_read', 'Waiting'],
+                ['finished', 'Completed'],
+              ] as const
+            ).map(([st, label]) => (
+              <button
+                key={st}
+                type="button"
+                className={`btn btn-sm ${currentStatus === st ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ fontSize: '0.69rem', padding: '0.14rem 0.42rem' }}
+                onClick={() => {
+                  handleSetBookStatus(book, st);
+                  setOpenMenuId(null);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ borderBlockStart: '1px solid var(--border-hairline)', marginBlock: '0.15rem' }} />
+
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', padding: '0.15rem 0.25rem' }}>
           <span style={{ fontSize: '0.66rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)' }}>
             Collections (multi-select)
@@ -616,76 +696,117 @@ export function BookshelfView({
     const isActive = selectedCollectionId === collection.id;
     const hasChildren = children.length > 0;
     const isCollapsed = collapsedColIds.has(collection.id);
+    const isRenaming = renamingColId === collection.id;
 
     return (
       <div key={collection.id}>
         <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.25rem',
-            paddingInlineStart: `${depth * 14}px`,
-            paddingBlock: '0.15rem',
-          }}
+          className="rail-col-row"
+          style={{ paddingInlineStart: `${depth * 13}px` }}
         >
           {hasChildren ? (
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
-              style={{ padding: '0.12rem' }}
+              className="rail-tree-caret"
               aria-label={isCollapsed ? `Expand ${collection.name}` : `Collapse ${collection.name}`}
               onClick={() => toggleColExpand(collection.id)}
             >
               {isCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
             </button>
           ) : (
-            <span style={{ inlineSize: '18px', flexShrink: 0 }} />
+            <span style={{ inlineSize: '16px', flexShrink: 0 }} />
           )}
 
-          <button
-            type="button"
-            className={`btn btn-ghost btn-sm ${isActive ? 'active' : ''}`}
-            style={{
-              flex: 1,
-              justifyContent: 'flex-start',
-              padding: '0.26rem 0.5rem',
-              background: isActive ? 'var(--bg-card)' : undefined,
-              color: isActive ? 'var(--brand-forest)' : 'var(--ink-primary)',
-              fontWeight: isActive ? 600 : 500,
-              fontSize: '0.8rem',
-            }}
-            onClick={() => onSelectCollection(collection.id)}
-          >
-            <span className="book-dot" style={{ background: TONE_DOT[collection.tone], inlineSize: '7px', blockSize: '7px' }} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, textAlign: 'left' }}>
-              {collection.name}
-            </span>
-            <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>{totalCount}</span>
-          </button>
+          {isRenaming ? (
+            <input
+              type="text"
+              autoFocus
+              value={renameColDraft}
+              onChange={(e) => setRenameColDraft(e.target.value)}
+              onBlur={() => {
+                if (renameColDraft.trim() && onRenameCollection) {
+                  onRenameCollection(collection.id, renameColDraft.trim());
+                }
+                setRenamingColId(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && renameColDraft.trim() && onRenameCollection) {
+                  onRenameCollection(collection.id, renameColDraft.trim());
+                  setRenamingColId(null);
+                }
+                if (e.key === 'Escape') setRenamingColId(null);
+              }}
+              aria-label={`Rename ${collection.name}`}
+              className="rail-creator-input"
+              style={{ flex: 1, minInlineSize: 0 }}
+            />
+          ) : (
+            <button
+              type="button"
+              className={`rail-col-btn ${isActive ? 'active' : ''}`}
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => onSelectCollection(collection.id)}
+            >
+              <span className="rail-col-dot" style={{ background: TONE_DOT[collection.tone] }} aria-hidden="true" />
+              <span className="rail-col-name">{collection.name}</span>
+              <span className="rail-col-count">{totalCount}</span>
+            </button>
+          )}
 
-          {onDeleteCollection && (
+          {!isRenaming && (
             confirmDeleteColId === collection.id ? (
               <button
                 type="button"
                 className="btn btn-sm"
-                style={{ background: 'var(--brand-coral)', color: '#fff', borderColor: 'var(--brand-coral)', padding: '0.14rem 0.4rem', fontSize: '0.68rem' }}
+                style={{ background: 'var(--brand-coral)', color: '#fff', borderColor: 'var(--brand-coral)', padding: '0.12rem 0.36rem', fontSize: '0.66rem', flexShrink: 0 }}
                 onClick={() => {
-                  onDeleteCollection(collection.id);
+                  onDeleteCollection?.(collection.id);
                   setConfirmDeleteColId(null);
                 }}
               >
                 Remove
               </button>
             ) : (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                style={{ padding: '0.18rem', color: 'var(--ink-muted)' }}
-                aria-label={`Remove folder ${collection.name}`}
-                onClick={() => setConfirmDeleteColId(collection.id)}
-              >
-                <Trash2 size={12} />
-              </button>
+              <div className="rail-col-hover-actions">
+                {onRenameCollection && (
+                  <button
+                    type="button"
+                    className="rail-col-mini-btn"
+                    title={`Rename ${collection.name}`}
+                    aria-label={`Rename ${collection.name}`}
+                    onClick={() => {
+                      setRenamingColId(collection.id);
+                      setRenameColDraft(collection.name);
+                    }}
+                  >
+                    <Pencil size={11} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="rail-col-mini-btn"
+                  title={`Add sub-collection inside ${collection.name}`}
+                  aria-label={`Add sub-collection inside ${collection.name}`}
+                  onClick={() => {
+                    setSubColParentId(collection.id);
+                    setSubColName('');
+                    setAddingSubCol(true);
+                  }}
+                >
+                  <Plus size={11} />
+                </button>
+                {onDeleteCollection && (
+                  <button
+                    type="button"
+                    className="rail-col-mini-btn"
+                    title={`Remove ${collection.name}`}
+                    aria-label={`Remove ${collection.name}`}
+                    onClick={() => setConfirmDeleteColId(collection.id)}
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                )}
+              </div>
             )
           )}
         </div>
@@ -695,206 +816,110 @@ export function BookshelfView({
   };
 
   return (
-    <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-      {/* Editorial Masthead + Multilingual Hybrid Search (Stitch DirALibrary.html) */}
-      <section className="library-masthead">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
-          <span className="today-salutation">
-            Curiosity Shelf · {distinctLanguages.length} {distinctLanguages.length === 1 ? 'language' : 'languages'} · {activeBooks.length} {activeBooks.length === 1 ? 'source' : 'sources'}
+    <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', paddingBlockEnd: '5rem' }}>
+      {/* Editorial Masthead + 4-State Reading Overview + Add Content (Primary Stitch Library.html) */}
+      <section className="library-masthead" style={{ paddingBlockEnd: '1.15rem', borderBlockEnd: '1px solid var(--border-hairline)' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem', maxInlineSize: '560px' }}>
+          <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+            PERSONAL COLLECTION · {distinctLanguages.length} {distinctLanguages.length === 1 ? 'LANGUAGE' : 'LANGUAGES'}
           </span>
-          <h1 className="today-display-h1">Your Multilingual Library</h1>
+          <h1 className="today-display-h1" style={{ fontFamily: 'var(--font-serif)', fontWeight: 600 }}>
+            Your Reading Library
+          </h1>
+          <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+            Everything you have saved — organized by collections and what you are committed to finish.
+          </p>
         </div>
 
-        <div className="library-search-box">
-          <Search size={16} className="library-search-icon" aria-hidden="true" />
-          <input
-            type="search"
-            className="library-search-input"
-            placeholder="Search in English, ಕನ್ನಡ, हिन्दी, தமிழ், notes…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="Search library titles, authors, topics, and notes"
-          />
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.85rem' }}>
+          <div className="library-status-overview" aria-label="Reading status overview">
+            <div className="library-status-stat">
+              <span style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)' }}>Reading Now</span>
+              <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', fontWeight: 600 }}>{statusCounts.reading}</span>
+            </div>
+            <span className="library-status-divider" aria-hidden="true" />
+            <div className="library-status-stat">
+              <span style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)' }}>Planned</span>
+              <span className="font-mono-sm" style={{ color: 'var(--brand-forest)', fontWeight: 600 }}>{statusCounts.planned}</span>
+            </div>
+            <span className="library-status-divider" aria-hidden="true" />
+            <div className="library-status-stat">
+              <span style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)' }}>Waiting</span>
+              <span className="font-mono-sm" style={{ color: 'var(--ink-primary)', fontWeight: 600 }}>{statusCounts.waiting}</span>
+            </div>
+            <span className="library-status-divider" aria-hidden="true" />
+            <div className="library-status-stat">
+              <span style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)' }}>Completed</span>
+              <span className="font-mono-sm" style={{ color: 'var(--ink-muted)', fontWeight: 600 }}>{statusCounts.finished}</span>
+            </div>
+          </div>
+
+          <button type="button" className="btn btn-primary" onClick={() => onOpenAddBook('physical')}>
+            <Plus size={15} /> Add Content
+          </button>
         </div>
       </section>
 
-      {/* Underline Format Tabs + Status, Collections Rail Toggle, Secondary Actions & View Switcher */}
-      <div className="library-controls-bar">
-        <div className="underline-tabs" role="tablist" aria-label="Filter by format">
-          {(
-            [
-              ['all', 'All works'],
-              ['books', 'Books'],
-              ['articles', 'Articles'],
-              ['papers', 'Papers & PDFs'],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={filter === id}
-              className={`underline-tab ${filter === id ? 'active' : ''}`}
-              onClick={() => setFilter(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', paddingBlockEnd: '0.45rem' }}>
-          <button
-            type="button"
-            className={`btn btn-sm ${collectionsOpen || selectedCollectionId !== 'all' ? 'btn-soft' : 'btn-ghost'}`}
-            aria-expanded={collectionsOpen}
-            onClick={() => setCollectionsOpen((v) => !v)}
-          >
-            {collectionsOpen ? <FolderOpen size={13} /> : <Folder size={13} />}
-            <span>
-              {activeCollection
-                ? activeCollection.name
-                : selectedCollectionId === '__unsorted__'
-                  ? `Unsorted (${unsortedCount})`
-                  : `Collections (${collections.length})`}
-            </span>
-          </button>
-
-          <select
-            aria-label="Filter by reading status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-            style={{
-              padding: '0.32rem 0.6rem',
-              borderRadius: 'var(--radius-sm)',
-              border: statusFilter !== 'active' ? '1px solid var(--brand-forest)' : '1px solid var(--border-hairline)',
-              background: statusFilter !== 'active' ? 'var(--bg-sage-soft)' : 'var(--bg-card)',
-              color: statusFilter !== 'active' ? 'var(--brand-forest)' : 'var(--ink-secondary)',
-              fontSize: '0.78rem',
-              fontWeight: 500,
-            }}
-          >
-            <option value="active">All active</option>
-            <option value="to_read">To read</option>
-            <option value="reading">Reading</option>
-            <option value="finished">Finished</option>
-            <option value="archived">Archived{archivedCount > 0 ? ` (${archivedCount})` : ''}</option>
-          </select>
-
-          {activeBooks.length > 0 && (
-            <button
-              type="button"
-              className={`btn btn-sm ${rescueOpen ? 'btn-primary' : 'btn-ghost'}`}
-              onClick={() => {
-                if (rescueOpen) setRescueOpen(false);
-                else void handleRunBacklogRescue(rescueMinutes);
-              }}
-            >
-              <Compass size={13} /> Decide next
-            </button>
-          )}
-
-          {activeBooks.length > 0 && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => onOpenOrganize(selectedCollectionId === '__unsorted__' || unsortedCount > 0)}
-            >
-              <Wand2 size={13} /> Organize
-            </button>
-          )}
-
-          <div
-            style={{
-              display: 'inline-flex',
-              padding: '0.15rem',
-              borderRadius: 'var(--radius-sm)',
-              background: 'var(--bg-surface-low)',
-              border: '1px solid var(--border-hairline)',
-              gap: '0.1rem',
-            }}
-            role="group"
-            aria-label="Library view mode"
-          >
-            <button
-              type="button"
-              className={`today-script-btn ${viewMode === 'curated' ? 'active' : ''}`}
-              onClick={() => setViewMode('curated')}
-              title="Curated cluster view"
-              aria-label="Curated cluster view"
-            >
-              <Layers size={13} />
-            </button>
-            <button
-              type="button"
-              className={`today-script-btn ${viewMode === 'cards' ? 'active' : ''}`}
-              onClick={() => setViewMode('cards')}
-              title="Card grid view"
-              aria-label="Card grid view"
-            >
-              <LayoutGrid size={13} />
-            </button>
-            <button
-              type="button"
-              className={`today-script-btn ${viewMode === 'list' ? 'active' : ''}`}
-              onClick={() => setViewMode('list')}
-              title="Compact list view"
-              aria-label="Compact list view"
-            >
-              <List size={13} />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Collapsible Nested Collections Rail (replaces former Sidebar Collections with full parity) */}
-      {collectionsOpen && (
-        <section className="library-collections-panel" aria-label="Collections">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <nav aria-label="Collection breadcrumb" style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', flexWrap: 'wrap', fontSize: '0.82rem' }}>
+      {/* Deep Forest-Ink Mempa Library Companion Band (Primary Stitch Library.html) */}
+      <MempaCompanionStage
+        kicker="MEMPA · LIBRARY COMPANION"
+        quote={
+          unsortedCount > 0
+            ? `You have ${unsortedCount} uncategorised ${unsortedCount === 1 ? 'item' : 'items'} in your shelf. Want me to help group them into collections or pick one quiet read?`
+            : `Your library has ${statusCounts.reading} in progress and ${statusCounts.waiting} waiting. Less collecting, more reading — want help choosing what deserves focus next?`
+        }
+        rememberedMeta={`${collections.length} COLLECTIONS · ${activeBooks.length} ACTIVE ITEMS · ${archivedCount} ARCHIVED`}
+        voiceState={libVoiceState}
+        onVoiceStateChange={setLibVoiceState}
+        quickActions={
+          <>
+            {unsortedCount > 0 && (
               <button
                 type="button"
-                className="btn btn-ghost btn-sm"
-                style={{
-                  padding: '0.2rem 0.5rem',
-                  fontWeight: selectedCollectionId === 'all' ? 700 : 500,
-                  color: selectedCollectionId === 'all' ? 'var(--brand-forest)' : 'var(--ink-secondary)',
-                }}
-                onClick={() => onSelectCollection('all')}
+                className="mempa-stage-chip primary"
+                onClick={() => onOpenOrganize(true)}
               >
-                All Library ({activeBooks.length})
+                <Wand2 size={13} /> Sort Uncategorised ({unsortedCount})
               </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                style={{
-                  padding: '0.2rem 0.5rem',
-                  fontWeight: selectedCollectionId === '__unsorted__' ? 700 : 500,
-                  color: selectedCollectionId === '__unsorted__' ? 'var(--brand-forest)' : 'var(--ink-secondary)',
-                }}
-                onClick={() => onSelectCollection('__unsorted__')}
-              >
-                <Inbox size={12} /> Unsorted ({unsortedCount})
+            )}
+            <button
+              type="button"
+              className="mempa-stage-chip"
+              onClick={() => void handleRunBacklogRescue(rescueMinutes)}
+            >
+              <Compass size={13} /> Help me decide
+            </button>
+            {onOpenTalk && (
+              <button type="button" className="mempa-stage-chip" onClick={onOpenTalk}>
+                Talk to Mempa
               </button>
-              {breadcrumb.map((crumb) => (
-                <span key={crumb.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
-                  <ChevronRight size={12} color="var(--ink-muted)" />
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    style={{ padding: '0.2rem 0.45rem', fontWeight: 600, color: 'var(--ink-primary)' }}
-                    onClick={() => onSelectCollection(crumb.id)}
-                  >
-                    <span className="book-dot" style={{ background: TONE_DOT[crumb.tone], inlineSize: '7px', blockSize: '7px' }} />
-                    {crumb.name}
-                  </button>
-                </span>
-              ))}
-            </nav>
+            )}
+          </>
+        }
+        draft={libCompanionDraft}
+        onDraftChange={setLibCompanionDraft}
+        onSubmitDraft={() => {
+          if (!libCompanionDraft.trim()) return;
+          setQuery(libCompanionDraft.trim());
+          setLibCompanionDraft('');
+        }}
+        onStartSpeak={() => setLibVoiceState((s) => (s === 'listening' ? 'thinking' : 'listening'))}
+        onInterrupt={() => setLibVoiceState('idle')}
+        placeholder="Ask Mempa to find or organize something in your library…"
+      />
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+      {/* 2-Column Workspace: Always-Visible Nested Collections Sidebar (Left) + Main Reading Shelf (Right) */}
+      <div className="library-v2-workspace">
+        {/* LEFT: ALWAYS-VISIBLE NESTED COLLECTIONS SIDEBAR */}
+        <aside className="library-collections-sidebar" aria-label="Nested collections">
+          <div className="rail-section-header">
+            <span className="rail-section-label">Collections</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.15rem' }}>
               <button
                 type="button"
-                className="btn btn-sm"
+                className="rail-col-mini-btn"
+                title="Add collection"
+                aria-label="Add collection"
                 onClick={() => {
                   setAddingSubCol((v) => {
                     const next = !v;
@@ -907,32 +932,92 @@ export function BookshelfView({
                   });
                 }}
               >
-                <FolderPlus size={13} /> {activeCollection ? 'Sub-collection' : 'New Collection'}
+                <FolderPlus size={14} />
               </button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenPersonalize} title="Personalize library folders">
-                <OrganicThreadMark state="connected" size="sm" /> Personalize
-              </button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCollectionsOpen(false)} aria-label="Close collections panel">
-                <X size={14} />
+              <button
+                type="button"
+                className="rail-col-mini-btn"
+                title="Personalize collections"
+                aria-label="Personalize collections"
+                onClick={onOpenPersonalize}
+              >
+                <OrganicThreadMark state="connected" size="sm" />
               </button>
             </div>
           </div>
 
+          {addingSubCol && (
+            <div className="rail-creator-box">
+              <input
+                type="text"
+                autoFocus
+                placeholder="Collection name…"
+                value={subColName}
+                onChange={(e) => setSubColName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleCreateNestedCol();
+                  if (e.key === 'Escape') setAddingSubCol(false);
+                }}
+                className="rail-creator-input"
+              />
+              <select
+                aria-label="Nest inside parent collection"
+                value={subColParentId}
+                onChange={(e) => setSubColParentId(e.target.value)}
+                className="rail-creator-select"
+              >
+                <option value="">Top-level collection</option>
+                {collectionOptions.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    Inside: {opt.label}
+                  </option>
+                ))}
+              </select>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.3rem' }}>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ fontSize: '0.72rem', padding: '0.16rem 0.45rem' }} onClick={() => setAddingSubCol(false)}>
+                  Cancel
+                </button>
+                <button type="button" className="btn btn-primary btn-sm" style={{ fontSize: '0.72rem', padding: '0.16rem 0.52rem' }} disabled={!subColName.trim()} onClick={handleCreateNestedCol}>
+                  Create
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="rail-collections-list">
+            <button
+              type="button"
+              className={`rail-col-btn ${selectedCollectionId === 'all' ? 'active' : ''}`}
+              onClick={() => onSelectCollection('all')}
+            >
+              <FolderOpen size={13} aria-hidden="true" style={{ opacity: 0.72 }} />
+              <span className="rail-col-name">All saved reading</span>
+              <span className="rail-col-count">{activeBooks.length}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`rail-col-btn ${selectedCollectionId === '__unsorted__' ? 'active' : ''}`}
+              onClick={() => onSelectCollection('__unsorted__')}
+            >
+              <Inbox size={13} aria-hidden="true" style={{ opacity: 0.72 }} />
+              <span className="rail-col-name">Uncategorised</span>
+              <span className="rail-col-count">{unsortedCount}</span>
+            </button>
+
+            {collectionTree.map((node) => renderCollectionTreeNode(node))}
+          </div>
+
           {activeCollection && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
-              <span>Nest “{activeCollection.name}” inside:</span>
+            <div style={{ borderBlockStart: '1px solid var(--border-hairline)', paddingBlockStart: '0.6rem', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+              <span style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                Move “{activeCollection.name}” under:
+              </span>
               <select
                 aria-label={`Change parent collection for ${activeCollection.name}`}
                 value={activeCollection.parentId && validColIds.has(activeCollection.parentId) ? activeCollection.parentId : ''}
                 onChange={(e) => onMoveCollection(activeCollection.id, e.target.value || null)}
-                style={{
-                  padding: '0.2rem 0.48rem',
-                  borderRadius: '7px',
-                  border: '1px solid var(--border-hairline)',
-                  background: 'var(--bg-card)',
-                  color: 'var(--ink-primary)',
-                  fontSize: '0.74rem',
-                }}
+                className="rail-creator-select"
               >
                 <option value="">Top-level</option>
                 {collectionOptions
@@ -945,75 +1030,158 @@ export function BookshelfView({
               </select>
             </div>
           )}
+        </aside>
 
-          {addingSubCol && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                flexWrap: 'wrap',
-                padding: '0.55rem 0.7rem',
-                borderRadius: 'var(--radius-sm)',
-                background: 'var(--bg-card)',
-                border: '1px solid var(--border-hairline)',
-              }}
-            >
-              <input
-                type="text"
-                autoFocus
-                placeholder="Collection name…"
-                value={subColName}
-                onChange={(e) => setSubColName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleCreateNestedCol();
-                  if (e.key === 'Escape') setAddingSubCol(false);
-                }}
-                style={{
-                  flex: '1 1 180px',
-                  padding: '0.36rem 0.6rem',
-                  borderRadius: '8px',
-                  border: '1px solid var(--brand-forest)',
-                  background: 'var(--bg-paper)',
-                  color: 'var(--ink-primary)',
-                  fontSize: '0.82rem',
-                }}
-              />
-              <select
-                aria-label="Nest inside parent collection"
-                value={subColParentId}
-                onChange={(e) => setSubColParentId(e.target.value)}
-                style={{
-                  padding: '0.36rem 0.55rem',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border-strong)',
-                  background: 'var(--bg-paper)',
-                  color: 'var(--ink-primary)',
-                  fontSize: '0.78rem',
-                  maxInlineSize: '220px',
-                }}
+        {/* RIGHT: MAIN SHELF — Breadcrumbs + Separate Reading States + Format Filters + Search + Items */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem', minInlineSize: 0 }}>
+          {/* Collection Breadcrumb + Multilingual Search */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
+            <nav aria-label="Collection breadcrumb" style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', flexWrap: 'wrap', fontSize: '0.84rem' }}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ padding: '0.18rem 0.45rem', fontWeight: selectedCollectionId === 'all' ? 700 : 500, color: selectedCollectionId === 'all' ? 'var(--brand-forest)' : 'var(--ink-secondary)' }}
+                onClick={() => onSelectCollection('all')}
               >
-                <option value="">Top-level collection</option>
-                {collectionOptions.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    Inside: {opt.label}
-                  </option>
-                ))}
-              </select>
-              <button type="button" className="btn btn-primary btn-sm" onClick={handleCreateNestedCol}>
-                Create
+                Library
               </button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAddingSubCol(false)} aria-label="Cancel">
-                <X size={13} />
-              </button>
-            </div>
-          )}
+              {selectedCollectionId === '__unsorted__' && (
+                <>
+                  <ChevronRight size={13} color="var(--ink-muted)" />
+                  <span style={{ fontWeight: 600, color: 'var(--ink-primary)' }}>Uncategorised</span>
+                </>
+              )}
+              {breadcrumb.map((crumb) => (
+                <span key={crumb.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                  <ChevronRight size={13} color="var(--ink-muted)" />
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ padding: '0.18rem 0.4rem', fontWeight: 600, color: 'var(--ink-primary)' }}
+                    onClick={() => onSelectCollection(crumb.id)}
+                  >
+                    <span className="rail-col-dot" style={{ background: TONE_DOT[crumb.tone] }} />
+                    {crumb.name}
+                  </button>
+                </span>
+              ))}
+            </nav>
 
-          <div className="library-collections-grid">
-            {collectionTree.map((node) => renderCollectionTreeNode(node))}
+            <div className="library-search-box" style={{ flex: '0 1 290px' }}>
+              <Search size={15} className="library-search-icon" aria-hidden="true" />
+              <input
+                type="search"
+                className="library-search-input"
+                placeholder="Search titles, authors, notes…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                aria-label="Search library titles, authors, topics, and notes"
+              />
+            </div>
           </div>
-        </section>
-      )}
+
+          {/* Reading Status Filter Strip (Strictly Separate from Collections!) */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.35rem' }} role="group" aria-label="Filter by reading status">
+            {(
+              [
+                ['active', `All active (${activeBooks.length})`],
+                ['reading', `Reading Now (${statusCounts.reading})`],
+                ['planned', `Planned (${statusCounts.planned})`],
+                ['to_read', `Waiting (${statusCounts.waiting})`],
+                ['finished', `Completed (${statusCounts.finished})`],
+                ['archived', `Archived (${archivedCount})`],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={statusFilter === id}
+                className={`btn btn-sm ${statusFilter === id ? 'btn-primary' : ''}`}
+                style={{ fontSize: '0.76rem', borderRadius: '999px', padding: '0.24rem 0.72rem' }}
+                onClick={() => setStatusFilter(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {/* Underline Format Tabs + Secondary Actions & View Switcher */}
+          <div className="library-controls-bar">
+            <div className="underline-tabs" role="tablist" aria-label="Filter by format">
+              {(
+                [
+                  ['all', 'All works'],
+                  ['books', 'Books'],
+                  ['articles', 'Articles'],
+                  ['papers', 'Papers & PDFs'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === id}
+                  className={`underline-tab ${filter === id ? 'active' : ''}`}
+                  onClick={() => setFilter(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', paddingBlockEnd: '0.45rem' }}>
+              {activeBooks.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => onOpenOrganize(selectedCollectionId === '__unsorted__' || unsortedCount > 0)}
+                >
+                  <Wand2 size={13} /> Smart Organize
+                </button>
+              )}
+
+              <div
+                style={{
+                  display: 'inline-flex',
+                  padding: '0.15rem',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--bg-surface-low)',
+                  border: '1px solid var(--border-hairline)',
+                  gap: '0.1rem',
+                }}
+                role="group"
+                aria-label="Library view mode"
+              >
+                <button
+                  type="button"
+                  className={`today-script-btn ${viewMode === 'curated' ? 'active' : ''}`}
+                  onClick={() => setViewMode('curated')}
+                  title="Curated cluster view"
+                  aria-label="Curated cluster view"
+                >
+                  <Layers size={13} />
+                </button>
+                <button
+                  type="button"
+                  className={`today-script-btn ${viewMode === 'cards' ? 'active' : ''}`}
+                  onClick={() => setViewMode('cards')}
+                  title="Card grid view"
+                  aria-label="Card grid view"
+                >
+                  <LayoutGrid size={13} />
+                </button>
+                <button
+                  type="button"
+                  className={`today-script-btn ${viewMode === 'list' ? 'active' : ''}`}
+                  onClick={() => setViewMode('list')}
+                  title="Compact list view"
+                  aria-label="Compact list view"
+                >
+                  <List size={13} />
+                </button>
+              </div>
+            </div>
+          </div>
 
       {/* On-Demand Backlog Rescue Drawer */}
       {rescueOpen && (
@@ -1502,9 +1670,7 @@ export function BookshelfView({
                     )}
                   </div>
 
-                  <div className="today-progress-track">
-                    <div className="today-progress-fill" style={{ width: `${status === 'finished' ? 100 : book.progressPct}%` }} />
-                  </div>
+                  <MarginTickRuler pct={status === 'finished' ? 100 : book.progressPct} compact />
 
                   <div className="book-card-actions" style={{ position: 'relative' }}>
                     <button
@@ -1574,6 +1740,10 @@ export function BookshelfView({
           })}
         </div>
       )}
+
+      {/* Close right column & 2-col Library workspace */}
+        </div>
+      </div>
 
       {/* Item Detail Drawer */}
       <ItemDetailDrawer
