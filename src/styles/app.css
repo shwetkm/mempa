@@ -6491,6 +6491,22 @@ html[data-theme='dark'] .commitment-chip.selected {
   gap: 0.85rem;
 }
 
+.landing-page-root [id] {
+  scroll-margin-top: 84px;
+}
+
+.landing-auth-box {
+  border-radius: 12px;
+  transition: box-shadow 220ms ease, background-color 220ms ease;
+}
+
+.landing-auth-box.signin-pulse {
+  padding: 0.65rem 0.85rem;
+  margin-inline: -0.85rem;
+  background: rgba(171, 53, 19, 0.06);
+  box-shadow: 0 0 0 2px rgba(171, 53, 19, 0.42);
+}
+
 @media (max-width: 960px) {
   .stitch-manifesto-grid,
   .stitch-story-row,

@@ -175,6 +175,8 @@ export function LandingPageView({
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [gsiReady, setGsiReady] = useState(false);
+  const [signInHighlight, setSignInHighlight] = useState(false);
+  const [signInPromptHint, setSignInPromptHint] = useState<string | null>(null);
 
   // 1. Hero Voice Companion Simulation State
   const [heroState, setHeroState] = useState<CompanionVoiceState>('listening');
@@ -350,8 +352,50 @@ export function LandingPageView({
     }, 220);
   };
 
-  const scrollToSignIn = () => {
-    document.getElementById('mempa-signin-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const applyHeroPreset = (st: CompanionVoiceState) => {
+    clearSimTimers();
+    setSimRunning(false);
+    setHeroState(st);
+    if (st === 'listening') {
+      setHeroTag('MEMPA · RECALLING LAST TUESDAY');
+      setHeroQuote(
+        '“You mentioned last week that rigid habits always break when travel starts. Chapter 4 has a calmer take on environment—want to talk through it after 10 minutes of reading?”',
+      );
+      setHeroMins(18);
+    } else if (st === 'thinking') {
+      setHeroTag('MEMPA · LINKING NOTES');
+      setHeroQuote('“Finding your Urban Commons note from 3 days ago…”');
+      setHeroMins(20);
+    } else {
+      setHeroTag('MEMPA · MEMORY LINKED');
+      setHeroQuote(
+        '“Yes! You noted that shared spaces rely on informal trust. I connected both sources in My Memory and marked 22 minutes today.”',
+      );
+      setHeroMins(22);
+    }
+  };
+
+  const scrollToSection = (sectionId: string, e?: React.MouseEvent) => {
+    if (e) e.preventDefault();
+    const el = document.getElementById(sectionId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const handleSeeInMemory = () => {
+    setMemCat('connected');
+    scrollToSection('memory-system');
+  };
+
+  const scrollToSignIn = (hint?: string) => {
+    const el = document.getElementById('mempa-signin-box');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    setSignInPromptHint(hint || 'Sign in with Google to open your Mempa desk.');
+    setSignInHighlight(true);
+    window.setTimeout(() => setSignInHighlight(false), 1800);
   };
 
   const heroCaption =
@@ -374,7 +418,7 @@ export function LandingPageView({
       {/* Sticky Editorial Site Header (MempaWebsite.html) */}
       <header className="landing-header">
         <div className="landing-header-inner">
-          <a href="#top" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem', textDecoration: 'none' }}>
+          <a href="#top" onClick={(e) => scrollToSection('top', e)} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem', textDecoration: 'none' }}>
             <MempaBookmarkLogo size={26} />
             <span style={{ fontFamily: 'var(--font-serif)', fontSize: '1.35rem', fontWeight: 600, color: 'var(--brand-forest)', letterSpacing: '-0.02em' }}>
               mempa
@@ -382,10 +426,10 @@ export function LandingPageView({
           </a>
 
           <nav aria-label="Website" className="landing-nav-links">
-            <a href="#highlights">Highlights</a>
-            <a href="#voice-companion">Voice Companion</a>
-            <a href="#memory-system">My Memory</a>
-            <a href="#restraint">Philosophy</a>
+            <a href="#highlights" onClick={(e) => scrollToSection('highlights', e)}>Highlights</a>
+            <a href="#voice-companion" onClick={(e) => scrollToSection('voice-companion', e)}>Voice Companion</a>
+            <a href="#memory-system" onClick={(e) => scrollToSection('memory-system', e)}>My Memory</a>
+            <a href="#restraint" onClick={(e) => scrollToSection('restraint', e)}>Philosophy</a>
           </nav>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
@@ -393,7 +437,7 @@ export function LandingPageView({
               type="button"
               className="btn btn-primary btn-sm"
               style={{ borderRadius: '9999px', paddingInline: '1rem', background: 'var(--brand-coral)', borderColor: 'var(--brand-coral)' }}
-              onClick={scrollToSignIn}
+              onClick={() => scrollToSignIn('Continue with Google below to open Mempa.')}
             >
               <GoogleLogoSvg />
               <span>Sign in with Google</span>
@@ -431,18 +475,28 @@ export function LandingPageView({
                 </p>
 
                 {/* Google Sign-In Box */}
-                <div id="mempa-signin-box" className="landing-auth-box">
+                <div
+                  id="mempa-signin-box"
+                  className={`landing-auth-box ${signInHighlight ? 'signin-pulse' : ''}`}
+                >
                   {configured && googleClientId ? (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem' }}>
-                      <div ref={heroGsiRef} aria-label="Sign in with Google" />
-                      {!gsiReady && !authError && (
-                        <span style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
-                          Loading Google Sign-In…
-                        </span>
-                      )}
-                      {signingIn && (
-                        <span style={{ fontSize: '0.82rem', color: 'var(--brand-forest)', fontWeight: 500 }}>
-                          Verifying Google account…
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.45rem' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem' }}>
+                        <div ref={heroGsiRef} aria-label="Sign in with Google" />
+                        {!gsiReady && !authError && (
+                          <span style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+                            Loading Google Sign-In…
+                          </span>
+                        )}
+                        {signingIn && (
+                          <span style={{ fontSize: '0.82rem', color: 'var(--brand-forest)', fontWeight: 500 }}>
+                            Verifying Google account…
+                          </span>
+                        )}
+                      </div>
+                      {signInPromptHint && (
+                        <span style={{ fontSize: '0.8rem', color: 'var(--brand-forest)', fontWeight: 500 }}>
+                          {signInPromptHint}
                         </span>
                       )}
                     </div>
@@ -524,11 +578,7 @@ export function LandingPageView({
                         key={st}
                         type="button"
                         className={`mempa-state-pill ${heroState === st ? 'active' : ''}`}
-                        onClick={() => {
-                          clearSimTimers();
-                          setSimRunning(false);
-                          setHeroState(st);
-                        }}
+                        onClick={() => applyHeroPreset(st)}
                       >
                         {st === 'listening' ? 'Listening' : st === 'thinking' ? 'Thinking' : 'Speaking'}
                       </button>
@@ -581,7 +631,7 @@ export function LandingPageView({
                       “Environment beats willpower when energy is low.”
                     </span>
                   </div>
-                  <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--brand-forest)', flexShrink: 0 }} onClick={scrollToSignIn}>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--brand-forest)', flexShrink: 0 }} onClick={handleSeeInMemory}>
                     See in Memory →
                   </button>
                 </div>
@@ -627,7 +677,7 @@ export function LandingPageView({
                 shall we let it rest?”
               </div>
               <div>
-                <button type="button" className="btn btn-ghost btn-sm" style={{ paddingInline: 0, color: 'var(--brand-forest)', fontWeight: 600 }} onClick={scrollToSignIn}>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ paddingInline: 0, color: 'var(--brand-forest)', fontWeight: 600 }} onClick={() => scrollToSignIn('Sign in with Google to run Backlog Reset on your library.')}>
                   Try Backlog Reset <ArrowRight size={14} />
                 </button>
               </div>
@@ -828,7 +878,7 @@ export function LandingPageView({
                 distraction-free, and talk out what stood out — interrupting Mempa naturally anytime.
               </p>
               <div>
-                <button type="button" className="btn btn-ghost btn-sm" style={{ paddingInline: 0, color: 'var(--brand-forest)', fontWeight: 600 }} onClick={scrollToSignIn}>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ paddingInline: 0, color: 'var(--brand-forest)', fontWeight: 600 }} onClick={() => scrollToSignIn('Sign in with Google to open the distraction-free Reader.')}>
                   Open Reader <ArrowRight size={14} />
                 </button>
               </div>
@@ -865,7 +915,7 @@ export function LandingPageView({
                 <span className="font-mono-sm" style={{ color: 'var(--brand-forest)' }}>
                   INTERACTIVE · MY MEMORY THREAD
                 </span>
-                <button type="button" className="btn btn-ghost btn-sm" style={{ fontSize: '0.76rem', color: 'var(--brand-forest)', padding: 0 }} onClick={scrollToSignIn}>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ fontSize: '0.76rem', color: 'var(--brand-forest)', padding: 0 }} onClick={() => scrollToSignIn('Sign in with Google to open your My Memory vault.')}>
                   Explore My Memory →
                 </button>
               </div>
@@ -942,7 +992,7 @@ export function LandingPageView({
               </p>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', paddingBlockStart: '0.55rem', borderBlockStart: '1px solid rgba(213,250,226,0.18)' }}>
                 <span className="font-mono-sm" style={{ color: '#d5fae2' }}>REMEMBERS PROMISES · CITES SOURCES</span>
-                <button type="button" className="btn btn-ghost btn-sm" style={{ color: '#fd6f49', padding: 0 }} onClick={scrollToSignIn}>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ color: '#fd6f49', padding: 0 }} onClick={() => scrollToSignIn('Sign in with Google to start talking with Mempa.')}>
                   Open Talk to Mempa →
                 </button>
               </div>
@@ -990,10 +1040,10 @@ export function LandingPageView({
             </span>
           </div>
           <nav aria-label="Footer" style={{ display: 'flex', flexWrap: 'wrap', gap: '1.1rem', fontSize: '0.84rem' }}>
-            <a href="#highlights" style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>Highlights</a>
-            <a href="#voice-companion" style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>Voice Companion</a>
-            <a href="#memory-system" style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>My Memory</a>
-            <a href="#restraint" style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>Philosophy</a>
+            <a href="#highlights" onClick={(e) => scrollToSection('highlights', e)} style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>Highlights</a>
+            <a href="#voice-companion" onClick={(e) => scrollToSection('voice-companion', e)} style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>Voice Companion</a>
+            <a href="#memory-system" onClick={(e) => scrollToSection('memory-system', e)} style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>My Memory</a>
+            <a href="#restraint" onClick={(e) => scrollToSection('restraint', e)} style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>Philosophy</a>
           </nav>
         </div>
       </footer>

@@ -257,7 +257,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !authSession.authenticated) return;
     const targetHash =
       activeTab === 'reader' && activeBookId
         ? `#/read/${encodeURIComponent(activeBookId)}`
@@ -267,7 +267,7 @@ export default function App() {
     if (window.location.hash !== targetHash) {
       window.history.replaceState(null, '', targetHash);
     }
-  }, [activeTab, activeBookId]);
+  }, [activeTab, activeBookId, authSession.authenticated]);
 
   // Quiet-hours-aware browser notification reminder scheduler (strictly opt-in)
   useEffect(() => {
