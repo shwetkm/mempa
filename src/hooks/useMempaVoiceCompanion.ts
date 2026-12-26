@@ -109,6 +109,7 @@ type UseMempaVoiceCompanionArgs = {
     appTheme: AppTheme;
   };
   turns: VoiceCompanionTurn[];
+  pastSessions?: Array<{ id: string; title: string; updatedAt: string; summary: string }>;
   onAppendTurns: (newTurns: VoiceCompanionTurn[]) => void;
   onExecuteToolCalls?: (
     calls: VoiceAgentToolCall[],
@@ -145,6 +146,7 @@ export function useMempaVoiceCompanion({
   currentActiveBook = null,
   agentPreferences,
   turns,
+  pastSessions = [],
   onAppendTurns,
   onExecuteToolCalls,
   onVoiceMinimize,
@@ -176,6 +178,8 @@ export function useMempaVoiceCompanion({
   alwaysOnRef.current = alwaysOnActive && !micMuted;
   const turnsRef = useRef(turns);
   turnsRef.current = turns;
+  const pastSessionsRef = useRef(pastSessions);
+  pastSessionsRef.current = pastSessions;
   const currentSurfaceRef = useRef<VoiceCompanionSurface>(currentSurface);
   currentSurfaceRef.current = currentSurface;
   const currentActiveBookRef = useRef<Book | null>(currentActiveBook);
@@ -452,6 +456,7 @@ export function useMempaVoiceCompanion({
           commitments,
           memories: structuredMemories,
           recalls,
+          pastSessions: pastSessionsRef.current,
           preferences: {
             dailyGoalMinutes: agentPreferences?.dailyGoalMinutes ?? 15,
             minutesToday: agentPreferences?.minutesToday ?? 0,

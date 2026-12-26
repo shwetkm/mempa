@@ -3,6 +3,7 @@ import { createDemoState } from '../data/demoLibrary';
 import { DEFAULT_COACH_PREFERENCES, getBookCollectionIds, inferSourceType } from './coach';
 import { createFreshDailyQuests, syncStreakAndQuests, todayKey } from './gamification';
 import { RECALL_PASS_THRESHOLD } from './srs';
+import { hydrateVoiceSessions } from './voiceSessions';
 
 const DEFAULT_LANGUAGE_PREFS = {
   preferredExplanationLanguage: 'en-IN' as const,
@@ -236,11 +237,23 @@ export function loadMempaState(): MempaReadState {
             (c) => c && typeof c.id === 'string' && evidenceBackedBooks.some((b) => b.id === c.bookId),
           )
         : [],
-      voiceCompanionTurns: Array.isArray(parsed.voiceCompanionTurns)
-        ? parsed.voiceCompanionTurns
-            .filter((t) => t && typeof t.text === 'string' && !/^\s*\{\s*"toolCalls"/.test(t.text))
-            .slice(-60)
-        : [],
+      ...(() => {
+        const legacyTurns = Array.isArray(parsed.voiceCompanionTurns)
+          ? parsed.voiceCompanionTurns
+              .filter((t) => t && typeof t.text === 'string' && !/^\s*\{\s*"toolCalls"/.test(t.text))
+              .slice(-60)
+          : [];
+        const hydrated = hydrateVoiceSessions({
+          rawSessions: parsed.voiceChatSessions,
+          legacyTurns,
+          rawActiveId: parsed.activeVoiceSessionId,
+        });
+        return {
+          voiceChatSessions: hydrated.voiceChatSessions,
+          activeVoiceSessionId: hydrated.activeVoiceSessionId,
+          voiceCompanionTurns: hydrated.activeTurns,
+        };
+      })(),
       structuredMemories: Array.isArray(parsed.structuredMemories) ? parsed.structuredMemories : [],
       accountabilityCheckIns: Array.isArray(parsed.accountabilityCheckIns) ? parsed.accountabilityCheckIns.slice(0, 80) : [],
       coachPreferences: {

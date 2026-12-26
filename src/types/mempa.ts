@@ -102,6 +102,15 @@ export type VoiceCompanionTurn = {
   createdAt: string;
 };
 
+export type VoiceChatSession = {
+  id: string;
+  title: string;
+  startedAt: string;
+  updatedAt: string;
+  summary?: string;
+  turns: VoiceCompanionTurn[];
+};
+
 export type StructuredMemoryCategory = 'learned' | 'personal' | 'connected' | 'evolving' | 'applied';
 export type StructuredMemoryOrigin = 'user_said' | 'observed_activity' | 'system_inferred';
 export type EpistemicStage = 'saved' | 'read' | 'understood' | 'recalled' | 'applied';
@@ -731,6 +740,8 @@ export type MempaReadState = {
   readingSessions?: ReadingSessionRecord[];
   readingCommitments?: ReadingCommitment[];
   voiceCompanionTurns?: VoiceCompanionTurn[];
+  voiceChatSessions?: VoiceChatSession[];
+  activeVoiceSessionId?: string | null;
   structuredMemories?: StructuredMemoryItem[];
   accountabilityCheckIns?: AccountabilityCheckInRecord[];
   coachPreferences?: CoachPreferences;

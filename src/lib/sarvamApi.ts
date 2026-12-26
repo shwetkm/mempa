@@ -1181,6 +1181,7 @@ export async function runVoiceAgentTurn(params: {
   commitments: ReadingCommitment[];
   memories: StructuredMemoryItem[];
   recalls?: RecallSession[];
+  pastSessions?: Array<{ id: string; title: string; updatedAt: string; summary: string }>;
   preferences: {
     dailyGoalMinutes: number;
     minutesToday: number;
@@ -1291,6 +1292,7 @@ export async function runVoiceAgentTurn(params: {
       bookTitle: r.bookTitle,
       memoryCrystal: r.memoryCrystal,
     })),
+    pastSessions: (params.pastSessions || []).slice(0, 6),
     preferences: params.preferences,
     responseLanguage: params.responseLanguage,
   });

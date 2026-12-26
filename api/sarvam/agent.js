@@ -365,6 +365,7 @@ export default async function handler(req, res) {
     commitments = [],
     memories = [],
     recalls = [],
+    pastSessions = [],
     preferences = {},
     responseLanguage = 'en-IN',
   } = body;
@@ -406,6 +407,14 @@ export default async function handler(req, res) {
   const recallsSummary = (Array.isArray(recalls) ? recalls : [])
     .slice(0, 12)
     .map((r) => `- [${r.bookTitle}] ${String(r.memoryCrystal || '').slice(0, 180)}`)
+    .join('\n');
+
+  const pastSessionsSummary = (Array.isArray(pastSessions) ? pastSessions : [])
+    .slice(0, 6)
+    .map(
+      (s) =>
+        `- [${String(s.updatedAt || '').slice(0, 10)} · "${String(s.title || 'Earlier chat').slice(0, 50)}"] ${String(s.summary || '').slice(0, 320)}`,
+    )
     .join('\n');
 
   const collectionsSummary = (Array.isArray(collections) ? collections : [])
@@ -459,8 +468,7 @@ export default async function handler(req, res) {
   const systemPrompt = `You are Mempa — a warm, calm, intelligent, voice-first personal reading companion with REAL tools that directly manage the user's reading desk, commitments, collections, notes, memory, and preferences so the user NEVER has to hunt through complex UI menus.
 
 SPEAKING STYLE & HONESTY RULES:
-- LANGUAGE MATCHING (CRITICAL): ALWAYS reply in the same language and script the user just used in their latest message (e.g., if they spoke/typed in English, reply in natural English; if they spoke in Hindi/Hinglish/Kannada/Tamil/etc., reply in warm everyday Hinglish/Hindi). Only use ${langLabel} as tie-breaker if ambiguous.
-- NATURAL VOICE PERSONA: When speaking Hindi/Hinglish, use natural warm female everyday Hinglish grammar consistently ("मैं खोल रही हूँ", "मैंने 3 हिस्सों में बाँट दिया है", "मैं यहीं हूँ") — avoid stiff textbook Hindi like "विशिष्ट ज्ञान" or "सीधे तौर पर".
+- LANGUAGE MATCHING (CRITICAL): ALWAYS reply in the exact same language and script the user just used in their latest message (if English, reply strictly in natural English; if Hindi/Hinglish/Kannada/Tamil/etc., reply in that language).${effectiveLangCode === 'hi-IN' ? '\n- NATURAL HINGLISH PERSONA: When speaking Hindi/Hinglish, use natural warm female everyday Hinglish grammar consistently ("मैं खोल रही हूँ", "मैंने 3 हिस्सों में बाँट दिया है", "मैं यहीं हूँ") — avoid stiff textbook Hindi.' : ''}
 - NAME RECOGNITION: Users say your name "Mempa", which STT often transcribes as "Mampa", "MMPA", "Memba", "Member", or "Mamba". Simply respond naturally as Mempa — NEVER lecture or comment on the spelling mistake, and NEVER invent a book titled "MMPA"!
 - STRICT LIBRARY HONESTY: ONLY reference book or article titles that literally appear in USER LIBRARY below.
 - OFF-TOPIC BACKGROUND CHATTER: If the transcript sounds like people chatting in the background about unrelated household/personal topics (clothes, sarees, groceries, family talk) NOT addressed to Mempa, do NOT participate — briefly say you'll go quiet and call control_voice_agent with {"action": "sleep"}.
@@ -506,6 +514,9 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
     `\nACTIVE COMMITMENTS:\n${commitmentsSummary || '(None active)'}`,
     `\nSAVED TAKEAWAYS & RECALLS:\n${recallsSummary || '(None yet)'}`,
     `\nVERIFIED MEMORIES:\n${memoriesSummary || '(None saved yet)'}`,
+    pastSessionsSummary
+      ? `\nPREVIOUS CHAT SESSIONS (Cross-session memory — use this when the user refers to earlier conversations or wants to pick up where you left off):\n${pastSessionsSummary}`
+      : '',
   ]
     .filter(Boolean)
     .join('\n');

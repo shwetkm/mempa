@@ -3,9 +3,11 @@ import {
   ArrowUp,
   BookOpen,
   Check,
+  History,
   Maximize2,
   Mic,
   MicOff,
+  Plus,
   Square,
   Volume2,
   VolumeX,
@@ -14,6 +16,7 @@ import {
 import type {
   Book,
   NavTab,
+  VoiceChatSession,
   VoiceCompanionSurface,
   VoiceCompanionTurn,
 } from '../types/mempa';
@@ -27,6 +30,10 @@ type FloatingVoiceDockProps = {
   justAddedBook?: Book | null;
   onClearJustAdded?: () => void;
   turns: VoiceCompanionTurn[];
+  sessions?: VoiceChatSession[];
+  activeSessionId?: string | null;
+  onNewSession?: () => void;
+  onSelectSession?: (sessionId: string) => void;
   voiceState: CompanionVoiceState;
   alwaysOnActive: boolean;
   micMuted: boolean;
@@ -92,6 +99,10 @@ export function FloatingVoiceDock({
   justAddedBook,
   onClearJustAdded,
   turns,
+  sessions = [],
+  activeSessionId = null,
+  onNewSession,
+  onSelectSession,
   voiceState,
   alwaysOnActive,
   micMuted,
@@ -110,9 +121,11 @@ export function FloatingVoiceDock({
   onNavigateTab,
 }: FloatingVoiceDockProps) {
   const [draft, setDraft] = useState('');
+  const [historyOpen, setHistoryOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const isLive = alwaysOnActive && !micMuted;
-  const recentTurns = turns.slice(-5);
+  const recentTurns = turns.slice(-8);
+  const pastSessions = sessions.filter((s) => s.turns.length > 0);
   const prompts = getContextualPrompts(surface, focusBook, justAddedBook);
 
   useEffect(() => {
@@ -132,7 +145,7 @@ export function FloatingVoiceDock({
 
   if (!open) {
     return (
-      <div className="floating-voice-pill-wrap" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+      <div className="floating-voice-pill-wrap" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
         <button
           type="button"
           className={`floating-voice-pill ${isLive ? 'live' : ''}`}
@@ -148,15 +161,21 @@ export function FloatingVoiceDock({
             }}
             aria-hidden="true"
           />
-          <Mic size={15} aria-hidden="true" />
-          <span>
-            {voiceState === 'speaking'
-              ? 'Mempa speaking…'
-              : voiceState === 'thinking'
-                ? 'Thinking…'
-                : isLive
-                  ? 'Listening…'
-                  : 'Ask Mempa'}
+          {isLive || voiceState === 'speaking' || voiceState === 'thinking' ? (
+            <MempaPresenceRibbon state={voiceState === 'idle' ? 'listening' : voiceState} compact />
+          ) : (
+            <Mic size={15} aria-hidden="true" />
+          )}
+          <span style={{ maxInlineSize: '185px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {livePartialTranscript
+              ? `“${livePartialTranscript}…”`
+              : voiceState === 'speaking'
+                ? 'Mempa speaking…'
+                : voiceState === 'thinking'
+                  ? 'Thinking…'
+                  : isLive
+                    ? 'Mempa live · Listening'
+                    : 'Ask Mempa'}
           </span>
         </button>
 
@@ -205,6 +224,31 @@ export function FloatingVoiceDock({
         </div>
 
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+          {onNewSession && (
+            <button
+              type="button"
+              className="floating-voice-icon-btn"
+              onClick={() => {
+                onNewSession();
+                setHistoryOpen(false);
+              }}
+              title="New chat session (Mempa still remembers earlier chats)"
+              aria-label="New chat session"
+            >
+              <Plus size={14} />
+            </button>
+          )}
+          {pastSessions.length > 0 && onSelectSession && (
+            <button
+              type="button"
+              className="floating-voice-icon-btn"
+              onClick={() => setHistoryOpen((v) => !v)}
+              title="Past chat sessions"
+              aria-label="Past chat sessions"
+            >
+              <History size={14} />
+            </button>
+          )}
           <button
             type="button"
             className="floating-voice-icon-btn"
@@ -287,6 +331,30 @@ export function FloatingVoiceDock({
 
       {/* Scrollable Transcript + Tool Receipts */}
       <div ref={scrollRef} className="floating-voice-body">
+        {historyOpen && pastSessions.length > 0 && onSelectSession && (
+          <div className="floating-voice-history-panel">
+            <span className="font-mono-sm" style={{ color: 'var(--brand-forest)' }}>
+              PAST SESSIONS (MEMPA REMEMBERS ALL)
+            </span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', maxBlockSize: '130px', overflowY: 'auto' }}>
+              {pastSessions.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`floating-voice-session-item ${s.id === activeSessionId ? 'active' : ''}`}
+                  onClick={() => {
+                    onSelectSession(s.id);
+                    setHistoryOpen(false);
+                  }}
+                >
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.title}</span>
+                  <span className="font-mono-sm" style={{ opacity: 0.7 }}>{s.turns.length}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {justAddedBook && (
           <div className="floating-voice-bubble mempa">
             <p style={{ margin: 0 }}>

@@ -6916,6 +6916,75 @@ html[data-theme='dark'] .commitment-chip.selected {
   color: var(--brand-coral);
 }
 
+.voice-sessions-drawer {
+  inline-size: 100%;
+  background: rgba(252, 249, 244, 0.08);
+  border: 1px solid rgba(213, 250, 226, 0.16);
+  border-radius: 10px;
+  padding: 0.65rem 0.75rem;
+}
+
+.voice-session-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 7px;
+  padding: 0.25rem 0.35rem;
+  background: rgba(252, 249, 244, 0.05);
+}
+
+.voice-session-row.active {
+  background: rgba(171, 53, 19, 0.32);
+  border: 1px solid rgba(253, 111, 73, 0.45);
+}
+
+.voice-session-row-btn {
+  flex: 1;
+  min-inline-size: 0;
+  border: none;
+  background: transparent;
+  color: #fcf9f4;
+  font-size: 0.8rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  cursor: pointer;
+  text-align: left;
+  padding: 0.18rem 0.2rem;
+}
+
+.floating-voice-history-panel {
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 0.6rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.floating-voice-session-item {
+  border: none;
+  background: var(--bg-surface-low);
+  color: var(--ink-primary);
+  border-radius: 7px;
+  padding: 0.38rem 0.55rem;
+  font-size: 0.78rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.floating-voice-session-item.active {
+  background: rgba(11, 59, 46, 0.12);
+  color: var(--brand-forest);
+  font-weight: 600;
+}
+
 .floating-voice-sheet {
   position: fixed;
   inset-block-end: 1.25rem;

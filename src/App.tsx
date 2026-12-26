@@ -36,6 +36,7 @@ import type {
   StructuredMemoryItem,
   SupportedLanguageCode,
   UserMemory,
+  VoiceChatSession,
   VoiceCompanionSurface,
   VoiceCompanionTurn,
   WeeklyReflectionEntry,
@@ -95,6 +96,14 @@ const MyMemoryView = lazy(() =>
 );
 import { useMempaVoiceCompanion } from './hooks/useMempaVoiceCompanion';
 import { getActiveCommitmentForBook, localDateIso, splitBookIntoSections } from './lib/commitments';
+import {
+  buildPastSessionsContext,
+  buildSessionSummary,
+  createVoiceChatSession,
+  deriveSessionTitle,
+  MAX_TURNS_PER_SESSION,
+  MAX_VOICE_SESSIONS,
+} from './lib/voiceSessions';
 import { enforceEpistemicHonesty } from './lib/memoryEngine';
 import type { AccountabilityCheckInPrompt } from './lib/accountability';
 import { AddBookDialog, type ImportSourceTab } from './components/AddBookDialog';
@@ -2200,16 +2209,106 @@ export default function App() {
     }));
   };
 
-  // Persistent Voice Companion (Saaras STT + Sarvam 105B + Bulbul TTS)
+  // Persistent Chat Sessions (isolated current thread + cross-session agent memory)
+  const voiceChatSessions: VoiceChatSession[] = state.voiceChatSessions || [];
+  const activeVoiceSession =
+    voiceChatSessions.find((s) => s.id === state.activeVoiceSessionId) ||
+    voiceChatSessions[0] ||
+    null;
+  const activeVoiceTurns: VoiceCompanionTurn[] =
+    activeVoiceSession ? activeVoiceSession.turns : state.voiceCompanionTurns || [];
+  const pastVoiceSessionsContext = buildPastSessionsContext(
+    voiceChatSessions,
+    activeVoiceSession?.id,
+  );
+
   const handleAppendVoiceTurns = (newTurns: VoiceCompanionTurn[]) => {
-    setState((prev) => ({
-      ...prev,
-      voiceCompanionTurns: [...(prev.voiceCompanionTurns || []), ...newTurns].slice(-60),
-    }));
+    const now = new Date().toISOString();
+    setState((prev) => {
+      const existingSessions = [...(prev.voiceChatSessions || [])];
+      let targetId = prev.activeVoiceSessionId || existingSessions[0]?.id;
+      let targetIdx = existingSessions.findIndex((s) => s.id === targetId);
+      if (targetIdx === -1) {
+        const created = createVoiceChatSession();
+        existingSessions.unshift(created);
+        targetId = created.id;
+        targetIdx = 0;
+      }
+      const current = existingSessions[targetIdx];
+      const mergedTurns = [...current.turns, ...newTurns].slice(-MAX_TURNS_PER_SESSION);
+      const updatedSession: VoiceChatSession = {
+        ...current,
+        title:
+          current.title === 'New conversation' || current.turns.length === 0
+            ? deriveSessionTitle(mergedTurns, current.title)
+            : current.title,
+        updatedAt: now,
+        summary: buildSessionSummary(mergedTurns),
+        turns: mergedTurns,
+      };
+      const rest = existingSessions.filter((_, idx) => idx !== targetIdx);
+      const nextSessions = [updatedSession, ...rest].slice(0, MAX_VOICE_SESSIONS);
+      return {
+        ...prev,
+        voiceChatSessions: nextSessions,
+        activeVoiceSessionId: updatedSession.id,
+        voiceCompanionTurns: mergedTurns,
+      };
+    });
+  };
+
+  const handleStartNewVoiceSession = () => {
+    setState((prev) => {
+      const existing = (prev.voiceChatSessions || []).filter((s) => s.turns.length > 0);
+      const fresh = createVoiceChatSession();
+      return {
+        ...prev,
+        voiceChatSessions: [fresh, ...existing].slice(0, MAX_VOICE_SESSIONS),
+        activeVoiceSessionId: fresh.id,
+        voiceCompanionTurns: [],
+      };
+    });
+  };
+
+  const handleSelectVoiceSession = (sessionId: string) => {
+    setState((prev) => {
+      const target = (prev.voiceChatSessions || []).find((s) => s.id === sessionId);
+      if (!target) return prev;
+      return {
+        ...prev,
+        activeVoiceSessionId: target.id,
+        voiceCompanionTurns: target.turns,
+      };
+    });
+  };
+
+  const handleDeleteVoiceSession = (sessionId: string) => {
+    setState((prev) => {
+      const remaining = (prev.voiceChatSessions || []).filter((s) => s.id !== sessionId);
+      if (remaining.length === 0) {
+        const fresh = createVoiceChatSession();
+        return {
+          ...prev,
+          voiceChatSessions: [fresh],
+          activeVoiceSessionId: fresh.id,
+          voiceCompanionTurns: [],
+        };
+      }
+      const nextActive =
+        prev.activeVoiceSessionId === sessionId
+          ? remaining[0]
+          : remaining.find((s) => s.id === prev.activeVoiceSessionId) || remaining[0];
+      return {
+        ...prev,
+        voiceChatSessions: remaining,
+        activeVoiceSessionId: nextActive.id,
+        voiceCompanionTurns: nextActive.turns,
+      };
+    });
   };
 
   const handleClearVoiceTurns = () => {
-    setState((prev) => ({ ...prev, voiceCompanionTurns: [] }));
+    handleStartNewVoiceSession();
   };
 
   // Structured Persistent Memory CRUD (Milestone 4: create, edit/correct, confirm, delete)
@@ -2411,7 +2510,8 @@ export default function App() {
       skippedToday: weeklyRhythm.skippedToday,
       appTheme,
     },
-    turns: state.voiceCompanionTurns || [],
+    turns: activeVoiceTurns,
+    pastSessions: pastVoiceSessionsContext,
     onAppendTurns: handleAppendVoiceTurns,
     onVoiceMinimize: () => setVoiceDockOpen(false),
     onExecuteToolCalls: (calls, focusBook) => {
@@ -2422,8 +2522,20 @@ export default function App() {
         memories: state.structuredMemories || [],
         currentSurface: currentVoiceSurface,
         focusBook,
-        onOpenBook: (bookId) => handleOpenBook(bookId, false),
-        onNavigateTab: (tab) => setActiveTab(tab),
+        onOpenBook: (bookId) => {
+          handleOpenBook(bookId, false);
+          // If navigating from Talk while live, keep the voice agent clearly visible in the UI
+          if (activeTab === 'talk' && voiceCompanion.alwaysOnActive) {
+            setVoiceDockOpen(true);
+          }
+        },
+        onNavigateTab: (tab) => {
+          const wasOnTalk = activeTab === 'talk';
+          setActiveTab(tab);
+          if (wasOnTalk && tab !== 'talk') {
+            setVoiceDockOpen(true);
+          }
+        },
         onControlVoiceAgent: (action) => {
           if (action === 'minimize') {
             setVoiceDockOpen(false);
@@ -2725,7 +2837,7 @@ export default function App() {
               micMuted={voiceCompanion.micMuted}
               voiceError={voiceCompanion.errorMsg}
               canRetryVoice={voiceCompanion.canRetry}
-              recentVoiceTurns={(state.voiceCompanionTurns || []).slice(-2)}
+              recentVoiceTurns={activeVoiceTurns.slice(-2)}
               onStartVoice={() =>
                 void voiceCompanion.startListening({
                   surface: 'today',
@@ -2872,7 +2984,12 @@ export default function App() {
             <TalkToMempaView
               books={state.books}
               commitments={state.readingCommitments || []}
-              turns={state.voiceCompanionTurns || []}
+              turns={activeVoiceTurns}
+              sessions={voiceChatSessions}
+              activeSessionId={activeVoiceSession?.id || null}
+              onNewSession={handleStartNewVoiceSession}
+              onSelectSession={handleSelectVoiceSession}
+              onDeleteSession={handleDeleteVoiceSession}
               structuredMemories={state.structuredMemories || []}
               onAddMemory={handleAddStructuredMemory}
               onUpdateMemory={handleUpdateStructuredMemory}
@@ -3163,7 +3280,11 @@ export default function App() {
             justAddedBookId ? state.books.find((b) => b.id === justAddedBookId) || null : null
           }
           onClearJustAdded={() => setJustAddedBookId(null)}
-          turns={state.voiceCompanionTurns || []}
+          turns={activeVoiceTurns}
+          sessions={voiceChatSessions}
+          activeSessionId={activeVoiceSession?.id || null}
+          onNewSession={handleStartNewVoiceSession}
+          onSelectSession={handleSelectVoiceSession}
           voiceState={voiceCompanion.voiceState}
           alwaysOnActive={voiceCompanion.alwaysOnActive}
           micMuted={voiceCompanion.micMuted}
