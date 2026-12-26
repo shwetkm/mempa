@@ -763,7 +763,7 @@ RULES FOR TOOL CALLS:
 - NEVER call open_book on pure conceptual questions (e.g. asking about derived insights or how Memory works) — ONLY call open_book when the user explicitly asks to open/read a specific book/part!
 - When the user explicitly asks you to derive AND store/save an insight, call save_derived_insight IMMEDIATELY in this turn — do NOT ask permission first!
 - NEVER repeat the previous tool call when the user interrupts or says "नहीं नहीं" / "no no" / "wait" / "रुको" — pause, listen to their correction, and answer directly.
-- NEVER call open_book if the requested book is ALREADY the CURRENTLY OPEN item on CURRENT SCREEN = "reader" (unless switching chapterIndex/chapterTitle)!
+- ALWAYS call open_book with the new bookId when the user asks to open or switch to a DIFFERENT book/article while on CURRENT SCREEN = "reader"! ONLY skip open_book if the requested book is ALREADY the CURRENTLY OPEN item (and no chapterIndex/chapterTitle change was requested).
 - NEVER call control_voice_agent ("sleep"/"mute"/"minimize") unless the user EXPLICITLY asks you to sleep, mute, be quiet, stop listening, or minimize the dialog box!
 - NEVER call set_reading_commitment again when an active commitment ALREADY exists for THAT SAME book and the user is only asking a follow-up question. If the user is reading a DIFFERENT open book and asks to set a reminder/plan for "this" ("इसका"), ALWAYS create the commitment for CURRENTLY OPEN / FOCUSED ITEM!
 - When the user asks to see their commitments or where commitments appear ("मेरे reading commitments दिखाओ" / "commitment कहाँ दिखेंगे?" / "show my plans"), ALWAYS call navigate_to {"tab": "today"} (if CURRENT SCREEN is not already "today") so they immediately see YOUR READING PLANS on screen!
@@ -1076,19 +1076,29 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
     }
 
     if (
-      surface !== 'reader' &&
       !userIsInterruptingNo &&
       !sanitizedTools.some((tc) => tc.tool === 'open_book' || tc.tool === 'navigate_to') &&
       (userWantsToOpenOrSwitchBook ||
-        /(open कर दिया|खोल दिया|open कर रही|खोल रही|\bopening\s+["“]?[A-Z])/i.test(cleanedReply))
+        /(open कर दिया|खोल दिया|open कर रही|खोल रही|\b(?:i'?ve|i have|already|just)?\s*opened\b|\bopening\s+["“]?[A-Z]|\bswitched to\b)/i.test(
+          cleanedReply,
+        ))
     ) {
       const recentContextText = [
         message,
         cleanedReply,
         ...priorTurns.slice(-2).map((t) => t.content),
       ].join(' ');
-      const rescuedBook = findMatchingBook(recentContextText, books, activeBook);
-      if (rescuedBook) {
+      // When already in Reader, only rescue a DIFFERENT book so we switch cleanly without re-opening the current one
+      const candidateBooks =
+        surface === 'reader' && activeBook?.id
+          ? (Array.isArray(books) ? books : []).filter((b) => b.id !== activeBook.id)
+          : books;
+      const rescuedBook = findMatchingBook(
+        recentContextText,
+        candidateBooks,
+        surface === 'reader' ? null : activeBook,
+      );
+      if (rescuedBook && rescuedBook.id !== activeBook?.id) {
         sanitizedTools.push({ tool: 'open_book', args: { bookId: rescuedBook.id } });
       }
     }
