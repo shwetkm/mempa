@@ -1172,11 +1172,88 @@ export async function gradeSingleRecallWithPrism(params: {
   return data;
 }
 
+export type SemanticMemoryHit = {
+  id: string;
+  kind: 'insight' | 'memory' | 'takeaway' | 'highlight' | 'note' | 'book';
+  title: string;
+  text: string;
+  theme?: string;
+  sourceBookId?: string;
+  sourceBookTitle?: string;
+  similarity: number;
+};
+
+export async function searchMemorySemantically(params: {
+  query: string;
+  books: Book[];
+  collections: Collection[];
+  memories: StructuredMemoryItem[];
+  derivedInsights: DerivedInsight[];
+  recalls: RecallSession[];
+  limit?: number;
+}): Promise<{
+  engine: string;
+  latencyMs: number;
+  hits: SemanticMemoryHit[];
+}> {
+  const colNameById = new Map(params.collections.map((c) => [c.id, c.name]));
+  const data = await callGateway<{
+    engine: string;
+    latencyMs: number;
+    hits: SemanticMemoryHit[];
+  }>('memory-search', {
+    query: params.query,
+    limit: params.limit ?? 10,
+    books: params.books.slice(0, 120).map((b) => {
+      const colIds = Array.from(
+        new Set([...(b.collectionIds || []), ...(b.collectionId ? [b.collectionId] : [])]),
+      );
+      return {
+        id: b.id,
+        title: b.title,
+        author: b.author,
+        category: b.category,
+        chapterTitle: b.chapterTitle,
+        collectionNames: colIds.map((cid) => colNameById.get(cid)).filter(Boolean),
+        highlights: b.highlights.slice(0, 12),
+        notes: b.notes.filter((n) => !n.deleted).map((n) => n.text).slice(0, 8),
+      };
+    }),
+    memories: params.memories.slice(0, 100).map((m) => ({
+      id: m.id,
+      category: m.category,
+      content: m.content,
+      sourceBookId: m.sourceBookId,
+      sourceBookTitle: m.sourceBookTitle,
+    })),
+    derivedInsights: params.derivedInsights.slice(0, 40).map((d) => ({
+      id: d.id,
+      kind: d.kind,
+      theme: d.theme,
+      title: d.title,
+      insight: d.insight,
+      actionableStep: d.actionableStep,
+      sourceBookIds: d.sourceBookIds,
+      sourceBookTitles: d.sourceBookTitles,
+    })),
+    recalls: params.recalls.slice(0, 50).map((r) => ({
+      id: r.id,
+      bookId: r.bookId,
+      bookTitle: r.bookTitle,
+      memoryCrystal: r.memoryCrystal,
+    })),
+  });
+  return data;
+}
+
 export async function synthesizeDerivedInsights(params: {
   books: Book[];
+  collections?: Collection[];
   memories: StructuredMemoryItem[];
   recalls: RecallSession[];
   existingTitles?: string[];
+  existingThemes?: string[];
+  focusTheme?: string;
   responseLanguage?: SupportedLanguageCode;
 }): Promise<{
   mode: 'live' | 'preview';
@@ -1184,6 +1261,7 @@ export async function synthesizeDerivedInsights(params: {
   latencyMs: number;
   insights: Array<{
     kind: DerivedInsightKind;
+    theme?: string;
     title: string;
     insight: string;
     actionableStep?: string;
@@ -1191,12 +1269,21 @@ export async function synthesizeDerivedInsights(params: {
     sourceBookTitles: string[];
   }>;
 }> {
+  const colNameById = new Map((params.collections || []).map((c) => [c.id, c.name]));
+  const topLevelColNames = (params.collections || [])
+    .filter((c) => !c.parentId)
+    .map((c) => c.name);
+  const combinedThemes = Array.from(
+    new Set([...(params.existingThemes || []), ...topLevelColNames]),
+  ).slice(0, 14);
+
   const data = await callGateway<{
     mode: 'live' | 'preview';
     model: string;
     latencyMs: number;
     insights: Array<{
       kind: DerivedInsightKind;
+      theme?: string;
       title: string;
       insight: string;
       actionableStep?: string;
@@ -1204,23 +1291,32 @@ export async function synthesizeDerivedInsights(params: {
       sourceBookTitles: string[];
     }>;
   }>('insights', {
-    books: params.books.slice(0, 14).map((b) => ({
-      id: b.id,
-      title: b.title,
-      progressPct: b.progressPct,
-      highlights: b.highlights.slice(0, 6),
-      notes: b.notes.filter((n) => !n.deleted).map((n) => n.text).slice(0, 5),
-    })),
-    memories: params.memories.slice(0, 20).map((m) => ({
+    books: params.books.slice(0, 80).map((b) => {
+      const colIds = Array.from(
+        new Set([...(b.collectionIds || []), ...(b.collectionId ? [b.collectionId] : [])]),
+      );
+      return {
+        id: b.id,
+        title: b.title,
+        category: b.category,
+        progressPct: b.progressPct,
+        collectionNames: colIds.map((cid) => colNameById.get(cid)).filter(Boolean),
+        highlights: b.highlights.slice(0, 6),
+        notes: b.notes.filter((n) => !n.deleted).map((n) => n.text).slice(0, 5),
+      };
+    }),
+    memories: params.memories.slice(0, 40).map((m) => ({
       category: m.category,
       content: m.content,
       sourceBookTitle: m.sourceBookTitle,
     })),
-    recalls: params.recalls.slice(0, 10).map((r) => ({
+    recalls: params.recalls.slice(0, 24).map((r) => ({
       bookTitle: r.bookTitle,
       memoryCrystal: r.memoryCrystal,
     })),
     existingTitles: params.existingTitles || [],
+    existingThemes: combinedThemes,
+    focusTheme: params.focusTheme || '',
     responseLanguage: params.responseLanguage || 'en-IN',
   });
 
@@ -1230,7 +1326,7 @@ export async function synthesizeDerivedInsights(params: {
     endpoint: '/api/sarvam/insights',
     latencyMs: data.latencyMs,
     mode: data.mode,
-    summary: `Synthesized ${data.insights.length} durable insight(s)`,
+    summary: `Synthesized ${data.insights.length} themed insight(s)${params.focusTheme ? ` · ${params.focusTheme}` : ''}`,
   });
   return data;
 }
@@ -1329,7 +1425,7 @@ export async function runVoiceAgentTurn(params: {
           };
         })()
       : null,
-    books: params.books.slice(0, 28).map((b) => {
+    books: params.books.slice(0, 120).map((b) => {
       const colIds = Array.from(
         new Set([...(b.collectionIds || []), ...(b.collectionId ? [b.collectionId] : [])]),
       );
@@ -1346,6 +1442,7 @@ export async function runVoiceAgentTurn(params: {
         id: b.id,
         title: b.title,
         author: b.author,
+        category: b.category,
         status,
         progressPct: b.progressPct,
         chapterTitle: b.chapterTitle,
@@ -1357,8 +1454,8 @@ export async function runVoiceAgentTurn(params: {
         })),
         minutesLeft: b.minutesLeft,
         collectionNames: colIds.map((cid) => colNameById.get(cid)).filter(Boolean),
-        highlights: b.highlights.slice(0, 4),
-        notes: b.notes.filter((n) => !n.deleted).map((n) => n.text).slice(0, 4),
+        highlights: b.highlights.slice(0, 8),
+        notes: b.notes.filter((n) => !n.deleted).map((n) => n.text).slice(0, 6),
       };
     }),
     collections: params.collections.map((c) => ({
@@ -1377,23 +1474,27 @@ export async function runVoiceAgentTurn(params: {
       preferredTimeWindow: c.preferredTimeWindow,
       obstacle: c.obstacle,
     })),
-    memories: params.memories.slice(0, 20).map((m) => ({
+    memories: params.memories.slice(0, 100).map((m) => ({
       id: m.id,
       category: m.category,
       origin: m.origin,
       content: m.content,
+      sourceBookId: m.sourceBookId,
       sourceBookTitle: m.sourceBookTitle,
     })),
-    derivedInsights: (params.derivedInsights || []).slice(0, 12).map((d) => ({
+    derivedInsights: (params.derivedInsights || []).slice(0, 40).map((d) => ({
       id: d.id,
       kind: d.kind,
+      theme: d.theme,
       title: d.title,
       insight: d.insight,
       actionableStep: d.actionableStep,
+      sourceBookIds: d.sourceBookIds,
       sourceBookTitles: d.sourceBookTitles,
       applied: Boolean(d.applied),
     })),
-    recalls: (params.recalls || []).slice(0, 12).map((r) => ({
+    recalls: (params.recalls || []).slice(0, 50).map((r) => ({
+      id: r.id,
       bookId: r.bookId,
       bookTitle: r.bookTitle,
       memoryCrystal: r.memoryCrystal,

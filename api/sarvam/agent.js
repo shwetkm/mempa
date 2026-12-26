@@ -5,6 +5,9 @@ import {
   readJsonBody,
   sarvamFetchJson,
 } from '../_lib/sarvamClient.js';
+import { rankWorkspaceKnowledge } from '../_lib/embeddings.js';
+import { getMempaSqlClient, semanticSearchMempa } from '../_lib/mempaDb.js';
+import { getVerifiedSession } from '../_lib/authSession.js';
 
 const LANG_LABELS = {
   'en-IN': 'warm, natural English',
@@ -399,10 +402,72 @@ export default async function handler(req, res) {
       : responseLanguage;
   const langLabel = LANG_LABELS[effectiveLangCode] || LANG_LABELS['en-IN'];
 
-  const orderedBooks = (Array.isArray(books) ? books : []).slice(0, 28);
-  if (activeBook?.id) {
-    orderedBooks.sort((a, b) => (a.id === activeBook.id ? -1 : b.id === activeBook.id ? 1 : 0));
+  // Full-library Hybrid Semantic Retrieval (RAG) BEFORE prompt assembly — eliminates blind spots past 25+ books!
+  const retrievalQuery = [message, activeBook?.title || '', selectedPassage ? String(selectedPassage).slice(0, 240) : '']
+    .filter(Boolean)
+    .join(' ');
+  const localRagHits = rankWorkspaceKnowledge({
+    query: retrievalQuery,
+    books: Array.isArray(books) ? books : [],
+    memories: Array.isArray(memories) ? memories : [],
+    derivedInsights: Array.isArray(derivedInsights) ? derivedInsights : [],
+    recalls: Array.isArray(recalls) ? recalls : [],
+    topK: 10,
+    minScore: 0.1,
+  });
+
+  let pgRagHits = [];
+  try {
+    const authUser = getVerifiedSession(req);
+    const sql = authUser?.sub ? await getMempaSqlClient() : null;
+    if (sql && authUser?.sub && retrievalQuery.length >= 4) {
+      const dbRes = await semanticSearchMempa(sql, {
+        userId: authUser.sub,
+        query: retrievalQuery,
+        limit: 5,
+      });
+      if (Array.isArray(dbRes?.hits)) {
+        pgRagHits = dbRes.hits.map((h) => ({
+          kind: h.chunkKind === 'source_passage' ? 'book' : h.chunkKind || 'note',
+          sourceBookId: h.itemId || undefined,
+          sourceBookTitle: h.sourceTitle || '',
+          text: String(h.contentText || '').slice(0, 240),
+          similarity: Number(h.similarity || 0),
+        }));
+      }
+    }
+  } catch {
+    // Non-blocking fallback to local hybrid RAG
   }
+
+  const combinedRag = [...pgRagHits, ...localRagHits].sort((a, b) => b.similarity - a.similarity);
+  const ragSeen = new Set();
+  const semanticHits = [];
+  for (const h of combinedRag) {
+    const k = String(h.text || '').toLowerCase().replace(/\s+/g, ' ').slice(0, 52);
+    if (!k || ragSeen.has(k)) continue;
+    ragSeen.add(k);
+    semanticHits.push(h);
+    if (semanticHits.length >= 10) break;
+  }
+
+  const semanticMatchesSummary = semanticHits
+    .map(
+      (h) =>
+        `- [${h.kind}${h.theme ? ` · ${h.theme}` : ''}${h.sourceBookId ? ` · bookId="${h.sourceBookId}"` : ''}${h.sourceBookTitle ? ` · "${h.sourceBookTitle}"` : ''}] ${String(h.text || '').slice(0, 240)}`,
+    )
+    .join('\n');
+
+  // Ensure activeBook AND any semantically retrieved older books are ALWAYS visible in USER LIBRARY
+  const ragBookIds = new Set(semanticHits.map((h) => h.sourceBookId).filter(Boolean));
+  const orderedBooks = [...(Array.isArray(books) ? books : [])].sort((a, b) => {
+    if (activeBook?.id && a.id === activeBook.id) return -1;
+    if (activeBook?.id && b.id === activeBook.id) return 1;
+    const aRag = ragBookIds.has(a.id) ? 1 : 0;
+    const bRag = ragBookIds.has(b.id) ? 1 : 0;
+    if (aRag !== bRag) return bRag - aRag;
+    return 0;
+  }).slice(0, 32);
 
   const booksSummary = orderedBooks
     .map((b) => {
@@ -462,10 +527,10 @@ export default async function handler(req, res) {
     .join('\n');
 
   const derivedInsightsSummary = (Array.isArray(derivedInsights) ? derivedInsights : [])
-    .slice(0, 12)
+    .slice(0, 16)
     .map(
       (d) =>
-        `- [${d.kind}${d.applied ? ', APPLIED' : ''}] "${String(d.title || '').slice(0, 90)}": ${String(d.insight || '').slice(0, 220)}${Array.isArray(d.sourceBookTitles) && d.sourceBookTitles.length > 0 ? ` (sources: ${d.sourceBookTitles.join(', ')})` : ''}`,
+        `- [${d.theme ? `${d.theme} · ` : ''}${d.kind}${d.applied ? ', APPLIED' : ''}] "${String(d.title || '').slice(0, 90)}": ${String(d.insight || '').slice(0, 220)}${Array.isArray(d.sourceBookTitles) && d.sourceBookTitles.length > 0 ? ` (sources: ${d.sourceBookTitles.join(', ')})` : ''}`,
     )
     .join('\n');
 
@@ -538,7 +603,7 @@ AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested 
 12. triage_backlog: {"decisions": [{"bookId": "<exact id>", "action": "read_now"|"plan_later"|"waiting"|"archive"}]} — Bulk-tidy multiple unread items.
 13. control_voice_agent: {"action": "sleep"|"mute"|"minimize"} — Put Mempa to sleep / mute the microphone / minimize the voice panel when the user says stop, sleep, mute, be quiet, minimize, chup, so jao, or asks for privacy.
 14. split_into_sections: {"bookId": "<exact id>", "numParts": number (2-10), "minutesPerPart": number?, "createCommitment": boolean?, "preferredTimeWindow": string?} — ACTUALLY splits a long article or book into N bite-sized numbered Parts/Chapters right inside the Reader (e.g. "Part 1 (~5m)", "Part 2 (~5m)", "Part 3 (~5m)") and sets a matching reading plan visible on Today! Use this whenever the user asks to split, divide, or break a long article into smaller parts or sessions!
-15. save_derived_insight: {"kind": "connection"|"playbook"|"pattern"|"question", "title": string (4-9 words), "insight": string (2-3 sharp sentences), "actionableStep": string?, "sourceBookIds": ["<exact bookId>", ...]} — Derives and PERMANENTLY STORES a non-obvious synthesized insight (cross-book connection, actionable real-world playbook, recurring pattern, or sharp open question) at the top of the Memory tab under "Synthesized Insights", linked back to the user's real source books! Use this whenever the user asks you to derive deeper insights from their reading/highlights, connect ideas across books, or store a derived takeaway!
+15. save_derived_insight: {"kind": "connection"|"playbook"|"pattern"|"question", "theme": string (2-4 word Living Theme, e.g. "Decision & Mind", "AI Systems"), "title": string (4-9 words), "insight": string (2-3 sharp sentences), "actionableStep": string?, "sourceBookIds": ["<exact bookId>", ...]} — Derives and PERMANENTLY STORES a non-obvious synthesized insight under a durable Living Theme in Memory, linked back to the user's real source books! Use this whenever the user asks you to derive deeper insights from their reading/highlights, connect ideas across books, or store a derived takeaway!
 
 RULES FOR TOOL CALLS:
 - Always use exact IDs from USER LIBRARY / VERIFIED MEMORIES.
@@ -560,7 +625,10 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
   const stateContext = [
     activeBookBlock,
     selectedPassage ? `\nSELECTED PASSAGE:\n“${String(selectedPassage).slice(0, 1000)}”` : '',
-    `\nUSER LIBRARY (${Array.isArray(books) ? books.length : 0} items):\n${booksSummary || '(Empty library)'}`,
+    semanticMatchesSummary
+      ? `\nSEMANTICALLY RETRIEVED MEMORY MATCHES (Top relevant hits across ALL ${Array.isArray(books) ? books.length : 0} library items, highlights, notes, recalls & insights — ALWAYS consult this when answering questions about older reads or cross-book connections!):\n${semanticMatchesSummary}`
+      : '',
+    `\nUSER LIBRARY (${Array.isArray(books) ? books.length : 0} total items; showing active & most relevant ${orderedBooks.length}):\n${booksSummary || '(Empty library)'}`,
     `\nCOLLECTIONS:\n${collectionsSummary || '(None yet)'}`,
     `\nACTIVE COMMITMENTS:\n${commitmentsSummary || '(None active)'}`,
     `\nSAVED TAKEAWAYS & RECALLS:\n${recallsSummary || '(None yet)'}`,

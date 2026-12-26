@@ -55,6 +55,7 @@ export type VoiceAgentToolHandlers = {
   onAddMemory: (item: Omit<StructuredMemoryItem, 'id' | 'createdAt' | 'updatedAt'>) => void;
   onAddDerivedInsight?: (draft: {
     kind: DerivedInsightKind;
+    theme?: string;
     title: string;
     insight: string;
     actionableStep?: string;
@@ -687,8 +688,13 @@ export function executeVoiceAgentTools(
           typeof args.actionableStep === 'string' && args.actionableStep.trim()
             ? args.actionableStep.trim().slice(0, 340)
             : undefined;
+        const theme =
+          typeof args.theme === 'string' && args.theme.trim()
+            ? args.theme.trim().slice(0, 48)
+            : undefined;
         h.onAddDerivedInsight({
           kind,
+          theme,
           title,
           insight,
           actionableStep,

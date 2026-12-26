@@ -6897,6 +6897,80 @@ html[data-theme='dark'] .commitment-chip.selected {
   color: var(--on-primary, #ffffff);
 }
 
+/* Phase 1 Memory Scaling: Living Theme Groups & Semantic Search Panel */
+.memory-semantic-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 1rem 1.15rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-sage-soft, rgba(11, 59, 46, 0.06));
+  border: 1px solid rgba(11, 59, 46, 0.22);
+}
+
+.memory-semantic-hit {
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 0.72rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.memory-theme-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-paper, #fcf9f4);
+  border: 1px solid var(--border-hairline);
+}
+
+.memory-theme-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.memory-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  border: none;
+  background: transparent;
+  padding: 0.15rem 0;
+  color: var(--ink-primary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.memory-theme-name {
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.memory-archive-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: none;
+  background: transparent;
+  padding: 0.15rem 0;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.memory-archive-toggle:hover {
+  color: var(--ink-primary);
+}
+
 .memory-quick-capture {
   display: flex;
   align-items: center;

@@ -13,15 +13,16 @@
 export const EMBEDDING_DIM = 768;
 
 const CONCEPT_GROUPS = [
-  ['bias', 'biases', 'heuristic', 'heuristics', 'wysiwati', 'wysiat', 'wysiaty', 'wysiati', 'illusion', 'overconfidence', 'intuition', 'system1', 'system2', 'cognitive', 'fallacy', 'judgment'],
-  ['antifragile', 'fragile', 'fragility', 'optionality', 'barbell', 'convexity', 'asymmetric', 'volatility', 'uncertainty', 'risk', 'blackswan', 'tail', 'robust'],
-  ['memory', 'recall', 'retrieval', 'spaced', 'repetition', 'retention', 'forgetting', 'remember', 'learning', 'mastery', 'review', 'takeaway'],
-  ['habit', 'habits', 'routine', 'cue', 'ritual', 'rhythm', 'consistency', 'discipline', 'daily', 'focus', 'attention', 'deepwork'],
+  ['bias', 'biases', 'heuristic', 'heuristics', 'shortcut', 'shortcuts', 'wysiwati', 'wysiat', 'wysiaty', 'wysiati', 'illusion', 'overconfidence', 'intuition', 'system1', 'system2', 'cognitive', 'fallacy', 'judgment', 'fluency', 'mental'],
+  ['antifragile', 'fragile', 'fragility', 'optionality', 'barbell', 'convexity', 'asymmetric', 'volatility', 'uncertainty', 'risk', 'blackswan', 'tail', 'robust', 'resilience', 'lindy'],
+  ['memory', 'recall', 'retrieval', 'spaced', 'repetition', 'retention', 'forgetting', 'remember', 'learning', 'mastery', 'review', 'takeaway', 'abhyasa', 'practice'],
+  ['habit', 'habits', 'routine', 'cue', 'ritual', 'rhythm', 'consistency', 'discipline', 'daily', 'focus', 'attention', 'deepwork', 'energy', 'willpower'],
   ['research', 'paper', 'methodology', 'method', 'study', 'dataset', 'sample', 'experiment', 'empirical', 'limitations', 'hypothesis', 'citation', 'threepass', 'academic'],
-  ['strategy', 'decision', 'decisions', 'model', 'mental', 'framework', 'thinking', 'analysis', 'premortem', 'tradeoff', 'assumption', 'assumptions', 'counterargument'],
-  ['story', 'fiction', 'character', 'motivation', 'plot', 'theme', 'symbolism', 'narrative', 'novel', 'literature', 'poetry'],
-  ['product', 'leadership', 'management', 'team', 'startup', 'business', 'growth', 'compound', 'compounding', 'leverage'],
-  ['ai', 'agent', 'agents', 'llm', 'neural', 'embedding', 'vector', 'semantic', 'model', 'software', 'engineering', 'systems'],
+  ['strategy', 'decision', 'decisions', 'model', 'mental', 'framework', 'thinking', 'analysis', 'premortem', 'tradeoff', 'assumption', 'assumptions', 'counterargument', 'principles'],
+  ['story', 'fiction', 'character', 'motivation', 'plot', 'theme', 'symbolism', 'narrative', 'novel', 'literature', 'poetry', 'philosophy', 'ethics', 'wisdom', 'niti', 'chanakya'],
+  ['product', 'leadership', 'management', 'team', 'startup', 'business', 'growth', 'compound', 'compounding', 'leverage', 'wealth', 'capital', 'economics'],
+  ['ai', 'agent', 'agents', 'llm', 'neural', 'embedding', 'vector', 'semantic', 'model', 'software', 'engineering', 'systems', 'recursive', 'selfimprovement', 'benchmark', 'eval', 'coding'],
+  ['agriculture', 'spirulina', 'solar', 'cultivation', 'energy', 'climate', 'sustainability', 'biotech', 'production', 'facility', 'project', 'infrastructure'],
 ];
 
 const SYNONYM_LOOKUP = new Map();
@@ -225,7 +226,7 @@ export function formatPgVectorLiteral(vec) {
 export function buildChunksFromSnapshot(snapshot) {
   const chunks = [];
   const books = Array.isArray(snapshot?.books) ? snapshot.books : [];
-  for (const b of books.slice(0, 40)) {
+  for (const b of books.slice(0, 120)) {
     if (b.archived) continue;
     const baseText = [
       b.title,
@@ -251,7 +252,7 @@ export function buildChunksFromSnapshot(snapshot) {
       });
     }
 
-    for (const [idx, hl] of (b.highlights || []).slice(0, 4).entries()) {
+    for (const [idx, hl] of (b.highlights || []).slice(0, 8).entries()) {
       chunks.push({
         id: `emb-hl-${b.id}-${idx}`,
         itemId: b.id,
@@ -263,7 +264,7 @@ export function buildChunksFromSnapshot(snapshot) {
     }
 
     const notes = (b.notes || []).filter((n) => !n.deleted && n.text);
-    for (const [idx, note] of notes.slice(0, 4).entries()) {
+    for (const [idx, note] of notes.slice(0, 6).entries()) {
       chunks.push({
         id: `emb-note-${b.id}-${idx}`,
         itemId: b.id,
@@ -276,7 +277,7 @@ export function buildChunksFromSnapshot(snapshot) {
   }
 
   const recalls = Array.isArray(snapshot?.recalls) ? snapshot.recalls : [];
-  for (const r of recalls.slice(0, 30)) {
+  for (const r of recalls.slice(0, 50)) {
     const txt = [r.memoryCrystal, r.userApplicationExample, r.transcript].filter(Boolean).join(' — ').slice(0, 800);
     if (!txt) continue;
     chunks.push({
@@ -289,5 +290,196 @@ export function buildChunksFromSnapshot(snapshot) {
     });
   }
 
-  return chunks.slice(0, 120);
+  const structuredMemories = Array.isArray(snapshot?.structuredMemories) ? snapshot.structuredMemories : [];
+  for (const m of structuredMemories.slice(0, 80)) {
+    const txt = String(m.content || '').trim().slice(0, 700);
+    if (!txt) continue;
+    chunks.push({
+      id: `emb-smem-${m.id}`,
+      itemId: m.sourceBookId || null,
+      chunkKind: 'memory',
+      sourceTitle: m.sourceBookTitle || `Memory (${m.category || 'personal'})`,
+      sourceLocation: m.category || 'personal',
+      contentText: txt,
+    });
+  }
+
+  const derivedInsights = Array.isArray(snapshot?.derivedInsights) ? snapshot.derivedInsights : [];
+  for (const d of derivedInsights.slice(0, 50)) {
+    const txt = [d.theme, d.title, d.insight, d.actionableStep].filter(Boolean).join(' — ').slice(0, 900);
+    if (!txt) continue;
+    chunks.push({
+      id: `emb-ins-${d.id}`,
+      itemId: Array.isArray(d.sourceBookIds) ? d.sourceBookIds[0] || null : null,
+      chunkKind: 'insight',
+      sourceTitle: d.title || 'Synthesized Insight',
+      sourceLocation: d.theme || d.kind || 'insight',
+      contentText: txt,
+    });
+  }
+
+  return chunks.slice(0, 400);
+}
+
+/**
+ * Fast, full-library hybrid semantic + lexical retriever (768-dim cosine + concept-cluster + token overlap).
+ * Scales smoothly to 100+ books and thousands of highlights/notes/memories/insights without truncation blind spots.
+ */
+export function rankWorkspaceKnowledge({
+  query,
+  books = [],
+  memories = [],
+  derivedInsights = [],
+  recalls = [],
+  topK = 10,
+  minScore = 0.08,
+}) {
+  const cleanQ = String(query || '').trim();
+  if (!cleanQ) return [];
+
+  const qVec = computeLocalSemanticVector(cleanQ);
+  const qTokens = new Set(tokenizeText(cleanQ).filter((t) => t.length >= 3));
+  const candidates = [];
+
+  for (const d of Array.isArray(derivedInsights) ? derivedInsights : []) {
+    const text = [d.theme, d.title, d.insight, d.actionableStep].filter(Boolean).join(' — ');
+    if (!text.trim()) continue;
+    candidates.push({
+      id: `ins-${d.id || d.title}`,
+      kind: 'insight',
+      title: d.title || 'Derived Insight',
+      text: d.insight || text,
+      theme: d.theme || undefined,
+      sourceBookId: Array.isArray(d.sourceBookIds) ? d.sourceBookIds[0] : undefined,
+      sourceBookTitle: Array.isArray(d.sourceBookTitles) ? d.sourceBookTitles.join(', ') : undefined,
+      searchBody: text,
+      boost: 1.15,
+    });
+  }
+
+  for (const m of Array.isArray(memories) ? memories : []) {
+    const text = String(m.content || '').trim();
+    if (!text) continue;
+    candidates.push({
+      id: `mem-${m.id || text.slice(0, 24)}`,
+      kind: 'memory',
+      title: m.category ? `Memory (${m.category})` : 'Memory',
+      text,
+      sourceBookId: m.sourceBookId || undefined,
+      sourceBookTitle: m.sourceBookTitle || undefined,
+      searchBody: `${m.category || ''} ${m.sourceBookTitle || ''} ${text}`,
+      boost: 1.08,
+    });
+  }
+
+  for (const r of Array.isArray(recalls) ? recalls : []) {
+    const text = String(r.memoryCrystal || r.transcript || '').trim();
+    if (!text) continue;
+    candidates.push({
+      id: `rec-${r.id || r.bookId || text.slice(0, 24)}`,
+      kind: 'takeaway',
+      title: r.bookTitle || 'Takeaway',
+      text,
+      sourceBookId: r.bookId || undefined,
+      sourceBookTitle: r.bookTitle || undefined,
+      searchBody: `${r.bookTitle || ''} ${text}`,
+      boost: 1.06,
+    });
+  }
+
+  for (const b of Array.isArray(books) ? books : []) {
+    const title = String(b.title || '').trim();
+    const cols = Array.isArray(b.collectionNames) ? b.collectionNames.join(' ') : '';
+    const highlights = Array.isArray(b.highlights) ? b.highlights : [];
+    const notes = Array.isArray(b.notes) ? b.notes : [];
+
+    for (let i = 0; i < highlights.length; i += 1) {
+      const hl = String(highlights[i] || '').trim();
+      if (!hl) continue;
+      candidates.push({
+        id: `hl-${b.id}-${i}`,
+        kind: 'highlight',
+        title: title || 'Highlight',
+        text: hl,
+        theme: Array.isArray(b.collectionNames) ? b.collectionNames[0] : b.category || undefined,
+        sourceBookId: b.id,
+        sourceBookTitle: title,
+        searchBody: `${title} ${cols} ${hl}`,
+        boost: 1.04,
+      });
+    }
+
+    for (let i = 0; i < notes.length; i += 1) {
+      const noteText = typeof notes[i] === 'string' ? notes[i] : String(notes[i]?.text || '');
+      if (!noteText.trim()) continue;
+      candidates.push({
+        id: `note-${b.id}-${i}`,
+        kind: 'note',
+        title: title || 'Note',
+        text: noteText.trim(),
+        theme: Array.isArray(b.collectionNames) ? b.collectionNames[0] : b.category || undefined,
+        sourceBookId: b.id,
+        sourceBookTitle: title,
+        searchBody: `${title} ${cols} ${noteText}`,
+        boost: 1.05,
+      });
+    }
+
+    // Book-level record so older titles/authors/topics remain retrievable even without highlights
+    if (title) {
+      const bookSummary = [title, b.author, b.category, cols, b.chapterTitle].filter(Boolean).join(' · ');
+      candidates.push({
+        id: `book-${b.id}`,
+        kind: 'book',
+        title,
+        text: bookSummary,
+        theme: Array.isArray(b.collectionNames) ? b.collectionNames[0] : b.category || undefined,
+        sourceBookId: b.id,
+        sourceBookTitle: title,
+        searchBody: bookSummary,
+        boost: 0.95,
+      });
+    }
+  }
+
+  const scored = [];
+  for (const c of candidates) {
+    const cVec = computeLocalSemanticVector(c.searchBody);
+    const cos = cosineSimilarity(qVec, cVec);
+    let lexHits = 0;
+    if (qTokens.size > 0) {
+      const lowerBody = c.searchBody.toLowerCase();
+      for (const tok of qTokens) {
+        if (lowerBody.includes(tok)) lexHits += 1;
+      }
+    }
+    const lexRatio = qTokens.size > 0 ? lexHits / qTokens.size : 0;
+    const score = (cos * 0.72 + lexRatio * 0.28) * c.boost;
+    if (score >= minScore) {
+      scored.push({
+        id: c.id,
+        kind: c.kind,
+        title: c.title,
+        text: c.text.slice(0, 320),
+        theme: c.theme,
+        sourceBookId: c.sourceBookId,
+        sourceBookTitle: c.sourceBookTitle,
+        similarity: Number(Math.min(0.99, score).toFixed(4)),
+      });
+    }
+  }
+
+  scored.sort((a, b) => b.similarity - a.similarity);
+
+  // Deduplicate near-identical snippets while keeping diversity across books
+  const out = [];
+  const seenText = new Set();
+  for (const hit of scored) {
+    const key = hit.text.toLowerCase().replace(/\s+/g, ' ').slice(0, 56);
+    if (seenText.has(key)) continue;
+    seenText.add(key);
+    out.push(hit);
+    if (out.length >= topK) break;
+  }
+  return out;
 }

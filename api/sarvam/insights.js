@@ -5,10 +5,21 @@ import {
   readJsonBody,
   sarvamFetchJson,
 } from '../_lib/sarvamClient.js';
+import { rankWorkspaceKnowledge } from '../_lib/embeddings.js';
 
 const VALID_KINDS = new Set(['pattern', 'playbook', 'question', 'connection']);
 
-function buildFallbackInsights(books, memories, recalls) {
+function inferThemeFromBook(book, collectionNames = []) {
+  if (Array.isArray(book?.collectionNames) && book.collectionNames[0]) {
+    return String(book.collectionNames[0]).trim();
+  }
+  if (book?.category && String(book.category).trim()) {
+    return String(book.category).trim();
+  }
+  return collectionNames[0] || 'Core Ideas';
+}
+
+function buildFallbackInsights(books, memories, recalls, collectionNames, focusTheme) {
   const activeBooks = (Array.isArray(books) ? books : []).filter(
     (b) => (b.highlights?.length || 0) > 0 || (b.notes?.length || 0) > 0 || (b.progressPct || 0) > 0,
   );
@@ -16,6 +27,7 @@ function buildFallbackInsights(books, memories, recalls) {
   if (activeBooks.length >= 2) {
     out.push({
       kind: 'connection',
+      theme: focusTheme || inferThemeFromBook(activeBooks[0], collectionNames),
       title: `Bridge between ${activeBooks[0].title} and ${activeBooks[1].title}`,
       insight: `Your recent reading spans ${activeBooks[0].title} and ${activeBooks[1].title}. Look for one recurring principle that holds across both sources.`,
       actionableStep: `Ask Mempa to compare the core mental model of ${activeBooks[0].title} against ${activeBooks[1].title} in 2 minutes.`,
@@ -27,6 +39,7 @@ function buildFallbackInsights(books, memories, recalls) {
     const leadHighlight = activeBooks[0].highlights?.[0] || activeBooks[0].notes?.[0] || '';
     out.push({
       kind: 'playbook',
+      theme: focusTheme || inferThemeFromBook(activeBooks[0], collectionNames),
       title: `Turn ${activeBooks[0].title} into a habit`,
       insight: leadHighlight
         ? `Key anchor you kept: “${String(leadHighlight).slice(0, 140)}”. Translating one highlight into a concrete weekly check prevents passive forgetting.`
@@ -39,6 +52,7 @@ function buildFallbackInsights(books, memories, recalls) {
   if (memories.length > 0 || recalls.length > 0) {
     out.push({
       kind: 'question',
+      theme: focusTheme || inferThemeFromBook(activeBooks[1] || activeBooks[0], collectionNames),
       title: 'What assumption should you stress-test next?',
       insight:
         'Your saved reflections show strong curiosity about mental models and systems. Where might your current favorite framework break under edge cases?',
@@ -51,8 +65,9 @@ function buildFallbackInsights(books, memories, recalls) {
 }
 
 /**
- * Derives durable, evidence-grounded insights (cross-book patterns, actionable playbooks,
- * and open questions) from the user's real reading highlights, notes, recalls, and memories.
+ * Theme-aware Knowledge Synthesis (`POST /api/sarvam/insights`).
+ * Scales cleanly past 100+ books by semantically selecting the highest-signal reads & memories
+ * (overall or focused on a specific Living Theme) and clustering insights under durable Theme pillars.
  */
 export default async function handler(req, res) {
   if (handlePreflight(req, res)) return;
@@ -64,22 +79,70 @@ export default async function handler(req, res) {
   const memories = Array.isArray(body.memories) ? body.memories : [];
   const recalls = Array.isArray(body.recalls) ? body.recalls : [];
   const existingTitles = Array.isArray(body.existingTitles) ? body.existingTitles : [];
+  const existingThemes = Array.isArray(body.existingThemes)
+    ? body.existingThemes.map((t) => String(t || '').trim()).filter(Boolean).slice(0, 14)
+    : [];
+  const focusTheme = typeof body.focusTheme === 'string' && body.focusTheme.trim()
+    ? body.focusTheme.trim().slice(0, 60)
+    : '';
   const responseLanguage = String(body.responseLanguage || 'en-IN');
+
+  // Scale-safe selection: prioritize semantically relevant books when focusTheme is specified,
+  // otherwise prioritize books with richest highlights/notes/progress across the ENTIRE library!
+  let selectedBooks = books;
+  let semanticContextLines = '';
+  if (focusTheme) {
+    const themeHits = rankWorkspaceKnowledge({
+      query: focusTheme,
+      books,
+      memories,
+      recalls,
+      topK: 16,
+      minScore: 0.05,
+    });
+    const hitBookIds = new Set(themeHits.map((h) => h.sourceBookId).filter(Boolean));
+    const exactThemeBooks = books.filter(
+      (b) =>
+        hitBookIds.has(b.id) ||
+        (Array.isArray(b.collectionNames) &&
+          b.collectionNames.some((c) => String(c).toLowerCase().includes(focusTheme.toLowerCase()))) ||
+        String(b.category || '').toLowerCase().includes(focusTheme.toLowerCase()),
+    );
+    selectedBooks = exactThemeBooks.length > 0 ? exactThemeBooks : books;
+    if (themeHits.length > 0) {
+      semanticContextLines = themeHits
+        .slice(0, 10)
+        .map((h) => `- [${h.kind} · ${h.sourceBookTitle || h.title}] ${h.text.slice(0, 220)}`)
+        .join('\n');
+    }
+  } else {
+    selectedBooks = [...books].sort((a, b) => {
+      const scoreA = (a.highlights?.length || 0) * 3 + (a.notes?.length || 0) * 3 + (a.progressPct > 0 ? 2 : 0);
+      const scoreB = (b.highlights?.length || 0) * 3 + (b.notes?.length || 0) * 3 + (b.progressPct > 0 ? 2 : 0);
+      return scoreB - scoreA;
+    });
+  }
+
+  const topBooks = selectedBooks.slice(0, 18);
 
   if (!cfg.hasKey) {
     return res.status(200).json({
       mode: 'preview',
       model: 'sarvam-105b',
       latencyMs: 110,
-      insights: buildFallbackInsights(books, memories, recalls),
+      insights: buildFallbackInsights(topBooks, memories, recalls, existingThemes, focusTheme),
     });
   }
 
-  const bookDigest = books
-    .slice(0, 14)
+  const bookDigest = topBooks
     .map((b) => {
+      const cols = Array.isArray(b.collectionNames) && b.collectionNames.length > 0
+        ? ` | themes=[${b.collectionNames.join(', ')}]`
+        : b.category
+          ? ` | category="${b.category}"`
+          : '';
       const parts = [
-        `bookId="${b.id}" | "${b.title}" (${b.progressPct || 0}% read)`,
+        `bookId="${b.id}" | "${b.title}" (${b.progressPct || 0}% read)${cols}`,
         Array.isArray(b.highlights) && b.highlights.length > 0
           ? `  Highlights: ${b.highlights.slice(0, 5).join(' | ')}`
           : '',
@@ -92,12 +155,12 @@ export default async function handler(req, res) {
     .join('\n\n');
 
   const memoryDigest = memories
-    .slice(0, 20)
+    .slice(0, 24)
     .map((m) => `- [${m.category}] ${String(m.content || '').slice(0, 180)}${m.sourceBookTitle ? ` (${m.sourceBookTitle})` : ''}`)
     .join('\n');
 
   const recallDigest = recalls
-    .slice(0, 10)
+    .slice(0, 14)
     .map((r) => `- [${r.bookTitle}] ${String(r.memoryCrystal || '').slice(0, 180)}`)
     .join('\n');
 
@@ -105,6 +168,10 @@ export default async function handler(req, res) {
     responseLanguage === 'hi-IN'
       ? 'Write clearly in natural English or light Hinglish (clean, concise, punchy).'
       : 'Write strictly in crisp, clear English.';
+
+  const themeInstruction = focusTheme
+    ? `THEME FOCUS: Generate 2-3 deeper insights specifically for the Living Theme "${focusTheme}". Set "theme": "${focusTheme}" on EVERY insight.`
+    : `THEME CLUSTERING (CRITICAL FOR SCALE): Group every insight under a concise 2-4 word durable Living Theme (prefer reusing these existing themes/collections whenever fitting: ${JSON.stringify(existingThemes)} so the user's Memory stays bounded to ~5-12 clean Living Themes instead of fragmenting!).`;
 
   try {
     const resp = await sarvamFetchJson(
@@ -117,24 +184,28 @@ export default async function handler(req, res) {
           reasoning_effort: 'none',
           response_format: { type: 'json_object' },
           temperature: 0.35,
-          max_tokens: 1100,
+          max_tokens: 1150,
           messages: [
             {
               role: 'system',
               content:
-                `You are Mempa's Knowledge Synthesis Engine. Your job is to turn a reader's raw highlights, notes, recalls, and memories into 3 genuinely useful, non-obvious DERIVED INSIGHTS that go far beyond a simple log.\n` +
+                `You are Mempa's Knowledge Synthesis Engine. Your job is to turn a reader's raw highlights, notes, recalls, and memories into ${focusTheme ? '2' : '3'} genuinely useful, non-obvious DERIVED INSIGHTS that compound into Living Themes.\n` +
                 `${langRule}\n` +
-                `STRICT HONESTY: Ground every insight ONLY in the books, highlights, notes, and memories supplied below. Never invent quotes or unread books. Avoid duplicating these existing insight titles: ${JSON.stringify(existingTitles.slice(0, 8))}.\n` +
-                `Produce 3 distinct derived insights mixing these kinds:\n` +
+                `${themeInstruction}\n` +
+                `STRICT HONESTY: Ground every insight ONLY in the books, highlights, notes, and memories supplied below. Never invent quotes or unread books. Avoid duplicating these existing insight titles: ${JSON.stringify(existingTitles.slice(0, 12))}.\n` +
+                `Mix these kinds:\n` +
                 `- "connection": a meaningful link or tension across 2+ books/sections the user read.\n` +
-                `- "playbook": a concrete, actionable rule or checklist derived from their highlights/notes that they can apply in real life.\n` +
-                `- "pattern" or "question": an emerging theme in their thinking OR a sharp open question / blind spot worth exploring next.\n\n` +
+                `- "playbook": a concrete, actionable rule or checklist derived from their highlights/notes.\n` +
+                `- "pattern" or "question": an emerging theme in their thinking OR a sharp open question / blind spot.\n\n` +
                 `Return ONLY valid JSON:\n` +
-                `{"insights": [{"kind": "connection"|"playbook"|"pattern"|"question", "title": "Crisp 4-9 word headline", "insight": "2-3 sharp sentences synthesizing what this actually means across their reading.", "actionableStep": "1 short concrete next step (under 150 characters, complete sentence).", "sourceBookIds": ["exact bookId(s)"]}]}`,
+                `{"insights": [{"kind": "connection"|"playbook"|"pattern"|"question", "theme": "2-4 word Living Theme", "title": "Crisp 4-9 word headline", "insight": "2-3 sharp sentences synthesizing what this actually means across their reading.", "actionableStep": "1 short concrete next step (under 150 characters, complete sentence).", "sourceBookIds": ["exact bookId(s)"]}]}`,
             },
             {
               role: 'user',
-              content: `READER LIBRARY & HIGHLIGHTS:\n${bookDigest || '(None)'}\n\nSAVED MEMORIES:\n${memoryDigest || '(None)'}\n\nRECALL TAKEAWAYS:\n${recallDigest || '(None)'}`,
+              content:
+                `READER LIBRARY & HIGHLIGHTS (${books.length} total items, top ${topBooks.length} active/relevant shown):\n${bookDigest || '(None)'}` +
+                (semanticContextLines ? `\n\nSEMANTICALLY MATCHED PASSAGES FOR "${focusTheme}":\n${semanticContextLines}` : '') +
+                `\n\nSAVED MEMORIES:\n${memoryDigest || '(None)'}\n\nRECALL TAKEAWAYS:\n${recallDigest || '(None)'}`,
             },
           ],
         }),
@@ -148,7 +219,7 @@ export default async function handler(req, res) {
         mode: 'preview',
         model: 'sarvam-105b',
         latencyMs: resp.latencyMs,
-        insights: buildFallbackInsights(books, memories, recalls),
+        insights: buildFallbackInsights(topBooks, memories, recalls, existingThemes, focusTheme),
       });
     }
 
@@ -163,8 +234,15 @@ export default async function handler(req, res) {
         const ids = (Array.isArray(item.sourceBookIds) ? item.sourceBookIds : [])
           .filter((id) => typeof id === 'string' && bookById.has(id))
           .slice(0, 4);
+        const leadBook = ids[0] ? bookById.get(ids[0]) : topBooks[0];
+        const rawTheme =
+          focusTheme ||
+          (typeof item.theme === 'string' && item.theme.trim()
+            ? item.theme.trim().slice(0, 48)
+            : inferThemeFromBook(leadBook, existingThemes));
         return {
           kind: VALID_KINDS.has(item.kind) ? item.kind : 'pattern',
+          theme: rawTheme,
           title: item.title.trim().slice(0, 120),
           insight: item.insight.trim().slice(0, 500),
           actionableStep:
@@ -180,14 +258,17 @@ export default async function handler(req, res) {
       mode: 'live',
       model: 'sarvam-105b',
       latencyMs: resp.latencyMs,
-      insights: insights.length > 0 ? insights : buildFallbackInsights(books, memories, recalls),
+      insights:
+        insights.length > 0
+          ? insights
+          : buildFallbackInsights(topBooks, memories, recalls, existingThemes, focusTheme),
     });
   } catch {
     return res.status(200).json({
       mode: 'preview',
       model: 'sarvam-105b',
       latencyMs: 0,
-      insights: buildFallbackInsights(books, memories, recalls),
+      insights: buildFallbackInsights(topBooks, memories, recalls, existingThemes, focusTheme),
     });
   }
 }

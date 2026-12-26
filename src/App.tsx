@@ -102,6 +102,7 @@ const MyMemoryView = lazy(() =>
 );
 import { useMempaVoiceCompanion } from './hooks/useMempaVoiceCompanion';
 import { getActiveCommitmentForBook, localDateIso, splitBookIntoSections } from './lib/commitments';
+import { resolveInsightTheme } from './lib/memoryThemes';
 import {
   buildPastSessionsContext,
   buildSessionSummary,
@@ -198,6 +199,7 @@ export default function App() {
   const [justAddedBookId, setJustAddedBookId] = useState<string | null>(null);
   const [backlogResetOpen, setBacklogResetOpen] = useState(false);
   const [synthesizingInsights, setSynthesizingInsights] = useState(false);
+  const [synthesizingTheme, setSynthesizingTheme] = useState<string | null>(null);
   const commitmentModalBook = state.books.find((b) => b.id === commitmentModalState.bookId) || null;
   const commitmentModalExisting = commitmentModalBook
     ? getActiveCommitmentForBook(state.readingCommitments, commitmentModalBook.id)
@@ -2381,6 +2383,7 @@ export default function App() {
   // Persisted Synthesized / Derived Insights (grounded in user's reading, highlights & memories)
   const handleAddDerivedInsight = (draft: {
     kind: DerivedInsightKind;
+    theme?: string;
     title: string;
     insight: string;
     actionableStep?: string;
@@ -2391,9 +2394,15 @@ export default function App() {
     const cleanedInsight = draft.insight.trim();
     if (!cleanedTitle || !cleanedInsight) return;
     const now = new Date().toISOString();
+    const resolvedTheme = resolveInsightTheme(
+      { theme: draft.theme, sourceBookIds: draft.sourceBookIds },
+      state.books,
+      state.collections || [],
+    );
     const created: DerivedInsight = {
       id: `dins-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       kind: draft.kind,
+      theme: resolvedTheme,
       title: cleanedTitle,
       insight: cleanedInsight,
       actionableStep: draft.actionableStep?.trim() || undefined,
@@ -2410,7 +2419,7 @@ export default function App() {
       const deduped = existing.filter((d) => d.title.toLowerCase().slice(0, 44) !== key);
       return {
         ...prev,
-        derivedInsights: [created, ...deduped].slice(0, 40),
+        derivedInsights: [created, ...deduped].slice(0, 60),
       };
     });
   };
@@ -2432,21 +2441,37 @@ export default function App() {
     }));
   };
 
-  const handleSynthesizeInsights = async () => {
+  const handleSynthesizeInsights = async (focusTheme?: string) => {
     if (synthesizingInsights) return;
     setSynthesizingInsights(true);
+    setSynthesizingTheme(focusTheme || null);
     try {
+      const existingThemes = Array.from(
+        new Set(
+          (state.derivedInsights || [])
+            .map((d) => d.theme)
+            .filter((t): t is string => Boolean(t && t.trim())),
+        ),
+      );
       const res = await synthesizeDerivedInsights({
         books: state.books,
+        collections: state.collections || [],
         memories: state.structuredMemories || [],
         recalls: state.recalls,
         existingTitles: (state.derivedInsights || []).map((d) => d.title),
+        existingThemes,
+        focusTheme,
         responseLanguage: state.languagePreferences?.preferredExplanationLanguage || 'en-IN',
       });
       const now = new Date().toISOString();
       const fresh: DerivedInsight[] = (res.insights || []).map((item, idx) => ({
         id: `dins-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
         kind: item.kind,
+        theme: resolveInsightTheme(
+          { theme: focusTheme || item.theme, sourceBookIds: item.sourceBookIds },
+          state.books,
+          state.collections || [],
+        ),
         title: item.title,
         insight: item.insight,
         actionableStep: item.actionableStep,
@@ -2469,18 +2494,21 @@ export default function App() {
           });
           return {
             ...prev,
-            derivedInsights: [...uniqueFresh, ...existing].slice(0, 40),
+            derivedInsights: [...uniqueFresh, ...existing].slice(0, 60),
           };
         });
         enqueueNotice(
-          `Synthesized ${fresh.length} insight${fresh.length === 1 ? '' : 's'}`,
-          'Linked directly to your reading sources',
+          focusTheme
+            ? `Deepened “${focusTheme}” (${fresh.length})`
+            : `Synthesized ${fresh.length} themed insight${fresh.length === 1 ? '' : 's'}`,
+          'Compounded into your Living Themes',
         );
       }
     } catch {
       enqueueNotice('Could not synthesize right now', 'Try again in a moment.');
     } finally {
       setSynthesizingInsights(false);
+      setSynthesizingTheme(null);
     }
   };
 
@@ -3175,12 +3203,14 @@ export default function App() {
           {activeTab === 'memory' && (
             <MyMemoryView
               books={state.books}
+              collections={collections}
               recalls={state.recalls}
               userMemories={state.userMemories || []}
               structuredMemories={state.structuredMemories || []}
               derivedInsights={state.derivedInsights || []}
               synthesizingInsights={synthesizingInsights}
-              onSynthesizeInsights={() => void handleSynthesizeInsights()}
+              synthesizingTheme={synthesizingTheme}
+              onSynthesizeInsights={(focusTheme) => void handleSynthesizeInsights(focusTheme)}
               onToggleInsightApplied={handleToggleDerivedInsightApplied}
               onDeleteInsight={handleDeleteDerivedInsight}
               onDiscussInsight={(insight) => {

@@ -121,6 +121,8 @@ export type DerivedInsightKind = 'pattern' | 'playbook' | 'question' | 'connecti
 export type DerivedInsight = {
   id: string;
   kind: DerivedInsightKind;
+  /** Durable Living Theme pillar (e.g., "Decision & Mind", "AI Systems", "Philosophy & Leverage") */
+  theme?: string;
   title: string;
   insight: string;
   actionableStep?: string;
