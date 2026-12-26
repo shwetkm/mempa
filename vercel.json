@@ -3,7 +3,7 @@
   "framework": "vite",
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|demo/|favicon\\.svg).*)",
+      "source": "/((?!api/|assets/|brand/|demo/|favicon\\.svg).*)",
       "destination": "/index.html"
     }
   ]
