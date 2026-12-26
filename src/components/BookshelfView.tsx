@@ -87,6 +87,7 @@ type BookshelfViewProps = {
   selectedCollectionId: string;
   goal: ReadingGoal;
   onOpenCommitment?: (book: Book) => void;
+  onOpenBacklogReset?: () => void;
   voiceState?: CompanionVoiceState;
   voiceError?: string | null;
   canRetryVoice?: boolean;
@@ -191,6 +192,7 @@ export function BookshelfView({
   selectedCollectionId,
   goal,
   onOpenCommitment,
+  onOpenBacklogReset,
   voiceState,
   voiceError,
   canRetryVoice,
@@ -923,9 +925,9 @@ export function BookshelfView({
             <button
               type="button"
               className="mempa-stage-chip"
-              onClick={() => void handleRunBacklogRescue(rescueMinutes)}
+              onClick={() => (onOpenBacklogReset ? onOpenBacklogReset() : void handleRunBacklogRescue(rescueMinutes))}
             >
-              <Compass size={13} /> Help me decide
+              <Compass size={13} /> Backlog Reset
             </button>
             {onOpenTalk && (
               <button type="button" className="mempa-stage-chip" onClick={onOpenTalk}>

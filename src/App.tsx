@@ -71,6 +71,8 @@ import { AssistantView, type AssistantSubTab } from './components/AssistantView'
 import { VoiceRecallDialog } from './components/VoiceRecallDialog';
 import { CommitmentPlannerModal } from './components/CommitmentPlannerModal';
 import { TalkToMempaView } from './components/TalkToMempaView';
+import { MyMemoryView } from './components/MyMemoryView';
+import { BacklogResetModal, type BacklogDecision } from './components/BacklogResetModal';
 import { useMempaVoiceCompanion } from './hooks/useMempaVoiceCompanion';
 import { getActiveCommitmentForBook, localDateIso } from './lib/commitments';
 import { enforceEpistemicHonesty } from './lib/memoryEngine';
@@ -136,6 +138,7 @@ export default function App() {
     bookId: string | null;
     justAdded: boolean;
   }>({ bookId: null, justAdded: false });
+  const [backlogResetOpen, setBacklogResetOpen] = useState(false);
   const commitmentModalBook = state.books.find((b) => b.id === commitmentModalState.bookId) || null;
   const commitmentModalExisting = commitmentModalBook
     ? getActiveCommitmentForBook(state.readingCommitments, commitmentModalBook.id)
@@ -2215,6 +2218,48 @@ export default function App() {
     }));
   };
 
+  // Backlog Reset handler (Milestone 5: Read Now / Commit to Later / Keep in Background / Archive and Let Go)
+  const handleApplyBacklogDecisions = (decisions: Record<string, BacklogDecision>) => {
+    const entries = Object.entries(decisions);
+    if (entries.length === 0) return;
+    const now = new Date().toISOString();
+    let archivedCount = 0;
+    let plannedCount = 0;
+
+    setState((prev) => ({
+      ...prev,
+      books: prev.books.map((b) => {
+        const dec = decisions[b.id];
+        if (!dec) return b;
+        if (dec === 'read_now') {
+          return {
+            ...b,
+            archived: false,
+            planned: false,
+            finished: false,
+            progressPct: b.progressPct > 0 ? b.progressPct : 1,
+            lastOpenedAt: now,
+          };
+        }
+        if (dec === 'commit_later') {
+          plannedCount += 1;
+          return { ...b, archived: false, planned: true, finished: false };
+        }
+        if (dec === 'keep_background') {
+          return { ...b, archived: false, planned: false };
+        }
+        // archive_let_go
+        archivedCount += 1;
+        return { ...b, archived: true, archivedAt: now, planned: false };
+      }),
+    }));
+
+    enqueueNotice(
+      'Backlog reset saved',
+      `${entries.length} ${entries.length === 1 ? 'item' : 'items'} triaged${archivedCount > 0 ? ` · ${archivedCount} let go cleanly` : ''}${plannedCount > 0 ? ` · ${plannedCount} planned` : ''}`,
+    );
+  };
+
   // Accountability Check-In Resolution & Conversational Rescheduling (Milestone 4)
   const handleResolveAccountabilityCheckIn = (params: {
     prompt: AccountabilityCheckInPrompt;
@@ -2456,6 +2501,7 @@ export default function App() {
               selectedCollectionId={selectedCollectionId}
               goal={state.goal}
               onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
+              onOpenBacklogReset={() => setBacklogResetOpen(true)}
               voiceState={voiceCompanion.voiceState}
               voiceError={voiceCompanion.errorMsg}
               canRetryVoice={voiceCompanion.canRetry}
@@ -2594,7 +2640,21 @@ export default function App() {
             />
           )}
 
-          {(activeTab === 'assistant' || activeTab === 'memory') && (
+          {activeTab === 'memory' && (
+            <MyMemoryView
+              books={state.books}
+              recalls={state.recalls}
+              userMemories={state.userMemories || []}
+              structuredMemories={state.structuredMemories || []}
+              onAddMemory={handleAddStructuredMemory}
+              onUpdateMemory={handleUpdateStructuredMemory}
+              onDeleteMemory={handleDeleteStructuredMemory}
+              onOpenBook={(id) => handleOpenBook(id, false)}
+              onOpenTalk={() => setActiveTab('talk')}
+            />
+          )}
+
+          {activeTab === 'assistant' && (
             <AssistantView
               books={state.books}
               recalls={state.recalls}
@@ -2677,6 +2737,16 @@ export default function App() {
           </div>
         ))}
       </div>
+
+      <BacklogResetModal
+        open={backlogResetOpen}
+        books={state.books}
+        commitments={state.readingCommitments || []}
+        onClose={() => setBacklogResetOpen(false)}
+        onApplyDecisions={handleApplyBacklogDecisions}
+        onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
+        onOpenTalk={() => setActiveTab('talk')}
+      />
 
       <CommitmentPlannerModal
         open={Boolean(commitmentModalBook)}
