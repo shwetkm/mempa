@@ -57,6 +57,7 @@ import {
 } from './MempaCompanionVisuals';
 
 type TodayViewProps = {
+  userName?: string | null;
   goal: ReadingGoal;
   coachPreferences: CoachPreferences;
   languagePreferences?: LanguagePreferences;
@@ -126,6 +127,7 @@ function formatEditorialDate(): string {
 }
 
 export function TodayView({
+  userName,
   goal,
   coachPreferences,
   languagePreferences,
@@ -245,7 +247,12 @@ export function TodayView({
   );
 
   const greetingEntry = GREETING_STRINGS[multilingual.defaultGreetingLocale] || GREETING_STRINGS.en;
-  const greetingText = greetingEntry.salutation;
+  const firstName = useMemo(() => {
+    const raw = String(userName || '').trim();
+    if (!raw || /^local reader$/i.test(raw) || /^reader$/i.test(raw)) return '';
+    return raw.replace(/\s+demo$/i, '').split(/\s+/)[0] || '';
+  }, [userName]);
+  const greetingText = firstName ? `${greetingEntry.salutation}, ${firstName}` : greetingEntry.salutation;
 
   const resumeLocation = activeReadingItem
     ? activeReadingItem.format === 'physical_book' && activeReadingItem.totalPages

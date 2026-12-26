@@ -3699,6 +3699,7 @@ export default function App() {
           >
           {activeTab === 'today' && (
             <TodayView
+              userName={authSession.user?.name}
               goal={state.goal}
               coachPreferences={coachPreferences}
               languagePreferences={state.languagePreferences}
