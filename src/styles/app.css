@@ -5292,7 +5292,7 @@ html[data-theme='dark'] .little-nudge-card .btn-ghost {
   }
   .primary-mobile-bottom-nav {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     position: fixed;
     inset-inline: 0;
     inset-block-end: 0;
@@ -7285,6 +7285,207 @@ html[data-theme='dark'] .commitment-chip.selected {
   outline: none;
 }
 
+/* Unified Workspace Agent-Centric Command Bar + Reader On-Demand Sheet */
+.main-area > main {
+  padding-block-end: 6rem;
+}
+
+.mempa-agent-dock-wrap {
+  position: fixed;
+  inset-block-end: 1.15rem;
+  inset-inline: 0;
+  z-index: 48;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  padding-inline: 0.85rem;
+  pointer-events: none;
+}
+
+.mempa-agent-drawer {
+  pointer-events: auto;
+  inline-size: min(640px, 100%);
+  max-block-size: min(440px, calc(100vh - 10.5rem));
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  box-shadow: 0 22px 54px rgba(3, 37, 23, 0.24);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: toastSlideIn 180ms ease-out;
+}
+
+.mempa-agent-bar {
+  pointer-events: auto;
+  inline-size: min(640px, 100%);
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.42rem 0.5rem 0.42rem 0.45rem;
+  border-radius: 9999px;
+  background: #032517;
+  color: #fcf9f4;
+  border: 1px solid rgba(213, 250, 226, 0.22);
+  box-shadow: 0 14px 36px rgba(3, 37, 23, 0.26);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.mempa-agent-bar.is-live {
+  border-color: rgba(253, 111, 73, 0.55);
+  box-shadow: 0 16px 40px rgba(3, 37, 23, 0.34), 0 0 0 3px rgba(253, 111, 73, 0.14);
+}
+
+.mempa-agent-mic-orb {
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 9999px;
+  border: none;
+  background: #ab3513;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 150ms ease, background 150ms ease;
+}
+
+.mempa-agent-mic-orb:hover {
+  background: #d84b24;
+  transform: scale(1.04);
+}
+
+.mempa-agent-mic-orb.live {
+  background: #e05a36;
+}
+
+.mempa-agent-sleep-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.32rem 0.62rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(253, 111, 73, 0.45);
+  background: rgba(171, 53, 19, 0.28);
+  color: #ffdfd5;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mempa-agent-sleep-chip:hover {
+  background: rgba(171, 53, 19, 0.48);
+}
+
+.mempa-agent-input-wrap {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+}
+
+.mempa-agent-input-wrap input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  border: none;
+  background: transparent;
+  color: #fcf9f4;
+  font-size: 0.88rem;
+  outline: none;
+  padding-inline: 0.25rem;
+}
+
+.mempa-agent-input-wrap input::placeholder {
+  color: rgba(213, 250, 226, 0.66);
+}
+
+.mempa-agent-live-text {
+  font-size: 0.86rem;
+  color: #d5fae2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-inline: 0.25rem;
+}
+
+.mempa-agent-send-btn {
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 9999px;
+  border: none;
+  background: #ab3513;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.mempa-agent-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-inline-size: 36px;
+  block-size: 36px;
+  padding-inline: 0.55rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(213, 250, 226, 0.16);
+  background: rgba(252, 249, 244, 0.08);
+  color: #d5fae2;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mempa-agent-expand-btn:hover {
+  background: rgba(252, 249, 244, 0.16);
+}
+
+.mempa-agent-count {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.mempa-reader-sheet {
+  position: fixed;
+  inset-block-end: 4.9rem;
+  inset-inline-end: 1.25rem;
+  inline-size: min(384px, calc(100vw - 1.5rem));
+  max-block-size: min(520px, calc(100vh - 8.5rem));
+  z-index: 50;
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  box-shadow: 0 22px 54px rgba(3, 37, 23, 0.22);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: toastSlideIn 180ms ease-out;
+}
+
+.mempa-passage-chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  padding: 0.55rem 0.68rem;
+  border-radius: 10px;
+  background: var(--bg-sage-soft, rgba(11, 59, 46, 0.07));
+  border: 1px solid rgba(11, 59, 46, 0.18);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--ink-primary);
+}
+
+.reader-pill-talk-btn.is-live {
+  background: #ab3513;
+  color: #ffffff;
+}
+
 @media (max-width: 900px) {
   .library-v2-layout {
     grid-template-columns: 1fr;
@@ -7296,14 +7497,16 @@ html[data-theme='dark'] .commitment-chip.selected {
   .library-mobile-col-strip {
     display: flex;
   }
-  .today-voice-bar-actions {
-    padding-inline-start: 0;
+  .main-area > main {
+    padding-block-end: 9.25rem;
   }
-  .floating-voice-pill-wrap {
-    inset-block-end: 4.9rem;
-    inset-inline-end: 0.9rem;
+  .mempa-agent-dock-wrap {
+    inset-block-end: 4.55rem;
   }
-  .floating-voice-sheet {
+  .mempa-agent-drawer {
+    max-block-size: min(380px, calc(100vh - 13.5rem));
+  }
+  .mempa-reader-sheet {
     inset-block-end: 4.75rem;
     inset-inline-end: 0.75rem;
     max-block-size: calc(100vh - 8.5rem);

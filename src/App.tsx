@@ -152,7 +152,7 @@ export default function App() {
     const hash = window.location.hash.replace(/^#\/?/, '').trim();
     if (hash === 'library') return 'library';
     if (hash === 'memory') return 'memory';
-    if (hash === 'talk' || hash === 'assistant') return 'talk';
+    if (hash === 'talk' || hash === 'assistant') return 'today';
     if (hash.startsWith('read/')) {
       const id = decodeURIComponent(hash.slice(5));
       const initial = loadMempaState();
@@ -194,6 +194,7 @@ export default function App() {
     justAdded: boolean;
   }>({ bookId: null, justAdded: false });
   const [voiceDockOpen, setVoiceDockOpen] = useState(false);
+  const [voiceSelectedPassage, setVoiceSelectedPassage] = useState('');
   const [justAddedBookId, setJustAddedBookId] = useState<string | null>(null);
   const [backlogResetOpen, setBacklogResetOpen] = useState(false);
   const [synthesizingInsights, setSynthesizingInsights] = useState(false);
@@ -2638,18 +2639,14 @@ export default function App() {
         focusBook,
         onOpenBook: (bookId) => {
           handleOpenBook(bookId, false);
-          // If navigating from Talk while live, keep the voice agent clearly visible in the UI
-          if (activeTab === 'talk' && voiceCompanion.alwaysOnActive) {
-            setVoiceDockOpen(true);
-          }
         },
         onSelectChapter: (bookId, chapterId) => handleSelectChapter(bookId, chapterId),
         onNavigateTab: (tab) => {
-          const wasOnTalk = activeTab === 'talk';
-          setActiveTab(tab);
-          if (wasOnTalk && tab !== 'talk') {
+          if (tab === 'talk') {
             setVoiceDockOpen(true);
+            return;
           }
+          setActiveTab(tab);
         },
         onControlVoiceAgent: (action) => {
           if (action === 'minimize') {
@@ -2852,8 +2849,11 @@ export default function App() {
           authUser={authSession.user}
           onSignOut={() => void handleSignOut()}
           onSelectTab={(tab) => {
+            if (tab === 'talk') {
+              setVoiceDockOpen(true);
+              return;
+            }
             if (tab === 'memory') setAssistantSubTab('ideas');
-            if (tab === 'talk') setAssistantSubTab('chat');
             setActiveTab(tab);
           }}
           onChangePreferredLanguage={(code) =>
@@ -2941,18 +2941,15 @@ export default function App() {
                 handleSaveCoachPreferences({ ...coachPreferences, reminderFrequency: freq })
               }
               onTalkThroughCheckIn={(prompt) => {
-                setActiveTab('talk');
+                setVoiceDockOpen(true);
                 void voiceCompanion.sendTextTurn(
                   `Let's talk through my commitment on "${prompt.book.title}". ${prompt.headline}. Help me adjust calmly.`,
                   'text',
-                  { surface: 'talk', focusBook: prompt.book },
+                  { surface: 'today', focusBook: prompt.book },
                 );
               }}
               onOpenLibrary={() => setActiveTab('library')}
-              onOpenTalk={() => {
-                setAssistantSubTab('chat');
-                setActiveTab('talk');
-              }}
+              onOpenTalk={() => setVoiceDockOpen(true)}
               voiceState={voiceCompanion.voiceState}
               alwaysOnActive={voiceCompanion.alwaysOnActive}
               micMuted={voiceCompanion.micMuted}
@@ -3095,7 +3092,18 @@ export default function App() {
               onDeleteBook={handleDeleteBook}
               activeCommitment={getActiveCommitmentForBook(state.readingCommitments, activeBook.id)}
               onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
-              onOpenVoiceCompanion={() => setVoiceDockOpen(true)}
+              voiceActive={
+                (voiceCompanion.alwaysOnActive && !voiceCompanion.micMuted) ||
+                voiceCompanion.voiceState !== 'idle'
+              }
+              onSleepVoice={() => {
+                void voiceCompanion.stopAlwaysOn();
+                setVoiceDockOpen(false);
+              }}
+              onOpenVoiceCompanion={(passage) => {
+                if (passage) setVoiceSelectedPassage(passage);
+                setVoiceDockOpen(true);
+              }}
               onToggleBookmark={handleToggleBookmark}
               onDeleteBookmark={handleDeleteBookmark}
             />
@@ -3169,7 +3177,7 @@ export default function App() {
               onUpdateMemory={handleUpdateStructuredMemory}
               onDeleteMemory={handleDeleteStructuredMemory}
               onOpenBook={(id) => handleOpenBook(id, false)}
-              onOpenTalk={() => setActiveTab('talk')}
+              onOpenTalk={() => setVoiceDockOpen(true)}
             />
           )}
 
@@ -3265,7 +3273,7 @@ export default function App() {
         onClose={() => setBacklogResetOpen(false)}
         onApplyDecisions={handleApplyBacklogDecisions}
         onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
-        onOpenTalk={() => setActiveTab('talk')}
+        onOpenTalk={() => setVoiceDockOpen(true)}
       />
 
       <CommitmentPlannerModal
@@ -3390,95 +3398,99 @@ export default function App() {
         onApply={handleApplyPersonalizedCollections}
       />
 
-      {activeTab !== 'talk' &&
-        (activeTab !== 'reader' ||
-          voiceDockOpen ||
-          voiceCompanion.alwaysOnActive ||
-          voiceCompanion.voiceState !== 'idle') && (
-        <FloatingVoiceDock
-          open={voiceDockOpen}
-          onToggleOpen={(nextOpen) => {
-            setVoiceDockOpen(nextOpen);
-          }}
-          surface={
-            activeTab === 'reader'
-              ? 'reader'
-              : activeTab === 'library'
-                ? 'library'
-                : activeTab === 'memory'
-                  ? 'memory'
-                  : 'today'
+      <FloatingVoiceDock
+        mode={activeTab === 'reader' ? 'reader' : 'workspace'}
+        open={voiceDockOpen}
+        onToggleOpen={(nextOpen) => {
+          setVoiceDockOpen(nextOpen);
+        }}
+        surface={
+          activeTab === 'reader'
+            ? 'reader'
+            : activeTab === 'library'
+              ? 'library'
+              : activeTab === 'memory'
+                ? 'memory'
+                : 'today'
+        }
+        focusBook={activeTab === 'reader' ? activeBook || null : null}
+        justAddedBook={
+          justAddedBookId ? state.books.find((b) => b.id === justAddedBookId) || null : null
+        }
+        onClearJustAdded={() => setJustAddedBookId(null)}
+        selectedPassage={voiceSelectedPassage}
+        onClearSelectedPassage={() => setVoiceSelectedPassage('')}
+        turns={activeVoiceTurns}
+        sessions={voiceChatSessions}
+        activeSessionId={activeVoiceSession?.id || null}
+        onNewSession={handleStartNewVoiceSession}
+        onSelectSession={handleSelectVoiceSession}
+        onDeleteSession={handleDeleteVoiceSession}
+        voiceState={voiceCompanion.voiceState}
+        alwaysOnActive={voiceCompanion.alwaysOnActive}
+        micMuted={voiceCompanion.micMuted}
+        micLevel={voiceCompanion.micLevel}
+        vadSpeechActive={voiceCompanion.vadSpeechActive}
+        livePartialTranscript={voiceCompanion.livePartialTranscript}
+        errorMsg={voiceCompanion.errorMsg}
+        audioOutputEnabled={voiceCompanion.audioOutputEnabled}
+        onToggleAudioOutput={() => voiceCompanion.setAudioOutputEnabled((v) => !v)}
+        onSleep={() => {
+          void voiceCompanion.stopAlwaysOn();
+          setVoiceDockOpen(false);
+        }}
+        onToggleMute={() => {
+          const focus =
+            justAddedBookId
+              ? state.books.find((b) => b.id === justAddedBookId) || null
+              : activeTab === 'reader'
+                ? activeBook || null
+                : null;
+          void voiceCompanion.toggleMute({
+            surface:
+              activeTab === 'reader'
+                ? 'reader'
+                : activeTab === 'library'
+                  ? 'library'
+                  : activeTab === 'memory'
+                    ? 'memory'
+                    : 'today',
+            focusBook: focus,
+          });
+        }}
+        onInterrupt={() => void voiceCompanion.interrupt()}
+        onSendText={(text, passage) => {
+          const focus =
+            justAddedBookId
+              ? state.books.find((b) => b.id === justAddedBookId) || null
+              : activeTab === 'reader'
+                ? activeBook || null
+                : null;
+          void voiceCompanion.sendTextTurn(text, 'text', {
+            surface:
+              activeTab === 'reader'
+                ? 'reader'
+                : activeTab === 'library'
+                  ? 'library'
+                  : activeTab === 'memory'
+                    ? 'memory'
+                    : 'today',
+            focusBook: focus,
+            selectedPassage: passage || undefined,
+          });
+        }}
+        onOpenBook={(id) => {
+          setVoiceDockOpen(false);
+          handleOpenBook(id, false);
+        }}
+        onNavigateTab={(tab) => {
+          if (tab === 'talk') {
+            setVoiceDockOpen(true);
+            return;
           }
-          focusBook={activeTab === 'reader' ? activeBook || null : null}
-          justAddedBook={
-            justAddedBookId ? state.books.find((b) => b.id === justAddedBookId) || null : null
-          }
-          onClearJustAdded={() => setJustAddedBookId(null)}
-          turns={activeVoiceTurns}
-          sessions={voiceChatSessions}
-          activeSessionId={activeVoiceSession?.id || null}
-          onNewSession={handleStartNewVoiceSession}
-          onSelectSession={handleSelectVoiceSession}
-          voiceState={voiceCompanion.voiceState}
-          alwaysOnActive={voiceCompanion.alwaysOnActive}
-          micMuted={voiceCompanion.micMuted}
-          micLevel={voiceCompanion.micLevel}
-          vadSpeechActive={voiceCompanion.vadSpeechActive}
-          livePartialTranscript={voiceCompanion.livePartialTranscript}
-          errorMsg={voiceCompanion.errorMsg}
-          audioOutputEnabled={voiceCompanion.audioOutputEnabled}
-          onToggleAudioOutput={() => voiceCompanion.setAudioOutputEnabled((v) => !v)}
-          onSleep={() => {
-            void voiceCompanion.stopAlwaysOn();
-            setVoiceDockOpen(false);
-          }}
-          onToggleMute={() => {
-            const focus =
-              justAddedBookId
-                ? state.books.find((b) => b.id === justAddedBookId) || null
-                : activeTab === 'reader'
-                  ? activeBook || null
-                  : null;
-            void voiceCompanion.toggleMute({
-              surface:
-                activeTab === 'reader'
-                  ? 'reader'
-                  : activeTab === 'library'
-                    ? 'library'
-                    : activeTab === 'memory'
-                      ? 'memory'
-                      : 'today',
-              focusBook: focus,
-            });
-          }}
-          onInterrupt={() => void voiceCompanion.interrupt()}
-          onSendText={(text) => {
-            const focus =
-              justAddedBookId
-                ? state.books.find((b) => b.id === justAddedBookId) || null
-                : activeTab === 'reader'
-                  ? activeBook || null
-                  : null;
-            void voiceCompanion.sendTextTurn(text, 'text', {
-              surface:
-                activeTab === 'reader'
-                  ? 'reader'
-                  : activeTab === 'library'
-                    ? 'library'
-                    : activeTab === 'memory'
-                      ? 'memory'
-                      : 'today',
-              focusBook: focus,
-            });
-          }}
-          onOpenFullTalk={() => setActiveTab('talk')}
-          onOpenBook={(id) => {
-            setVoiceDockOpen(false);
-            handleOpenBook(id, false);
-          }}
-          onNavigateTab={(tab) => setActiveTab(tab)}
-        />
-      )}
+          setActiveTab(tab);
+        }}
+      />
 
       <OrganizeLibraryDialog
         open={organizeModal.open}

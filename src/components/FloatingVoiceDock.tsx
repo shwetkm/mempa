@@ -3,12 +3,15 @@ import {
   ArrowUp,
   BookOpen,
   Check,
+  ChevronDown,
+  ChevronUp,
   History,
-  Maximize2,
   Mic,
   MicOff,
   Plus,
+  Quote,
   Square,
+  Trash2,
   Volume2,
   VolumeX,
   X,
@@ -21,19 +24,25 @@ import type {
   VoiceCompanionTurn,
 } from '../types/mempa';
 import { MempaPresenceRibbon, type CompanionVoiceState } from './MempaCompanionVisuals';
+import { formatTimestamp } from '../lib/srs';
 
-type FloatingVoiceDockProps = {
+type MempaAgentBarProps = {
+  /** 'workspace' = bottom-center unified command bar (Today / Library / Memory). 'reader' = quiet on-demand side sheet only when opened from Reader pill. */
+  mode: 'workspace' | 'reader';
   open: boolean;
   onToggleOpen: (open: boolean) => void;
   surface: VoiceCompanionSurface;
   focusBook: Book | null;
   justAddedBook?: Book | null;
   onClearJustAdded?: () => void;
+  selectedPassage?: string;
+  onClearSelectedPassage?: () => void;
   turns: VoiceCompanionTurn[];
   sessions?: VoiceChatSession[];
   activeSessionId?: string | null;
   onNewSession?: () => void;
   onSelectSession?: (sessionId: string) => void;
+  onDeleteSession?: (sessionId: string) => void;
   voiceState: CompanionVoiceState;
   alwaysOnActive: boolean;
   micMuted: boolean;
@@ -44,10 +53,9 @@ type FloatingVoiceDockProps = {
   audioOutputEnabled: boolean;
   onToggleAudioOutput: () => void;
   onToggleMute: () => void;
-  onSleep?: () => void;
+  onSleep: () => void;
   onInterrupt: () => void;
-  onSendText: (text: string) => void;
-  onOpenFullTalk: () => void;
+  onSendText: (text: string, passage?: string) => void;
   onOpenBook: (bookId: string) => void;
   onNavigateTab: (tab: NavTab) => void;
 };
@@ -59,50 +67,80 @@ function getContextualPrompts(
 ): string[] {
   if (justAddedBook) {
     return [
-      `Commit to 15 minutes a day on ${justAddedBook.title}`,
-      `Park ${justAddedBook.title} in Saved for later`,
-      `Open ${justAddedBook.title} and let's start reading`,
+      `Set a 15-minute daily plan for ${justAddedBook.title}`,
+      `Open ${justAddedBook.title} now`,
+      `Park ${justAddedBook.title} in Saved`,
     ];
   }
   if (surface === 'reader' && focusBook) {
     return [
-      'Bookmark this spot',
-      'Save a note about what I just read',
+      'Highlight the key ideas in this section',
       'Explain the main idea here simply',
+      'Split this into 3 five-minute parts',
     ];
   }
   if (surface === 'library') {
     return [
-      'Help me pick one thing to read right now',
-      'Archive anything I have not touched',
+      'Pick one thing I can read in 10 minutes',
       'Organize my unshelved items into collections',
+      'Archive items I have not started',
     ];
   }
   if (surface === 'memory') {
     return [
-      'What themes connect my recent notes?',
-      'Save a reflection from what I read today',
+      'Derive a cross-book insight and store it here',
+      'What themes connect my recent highlights?',
     ];
   }
   return [
-    'What should I read for 15 minutes today?',
-    'Today is busy — make my reading plan lighter',
-    'Connect my latest reading notes',
+    'Open my current read',
+    'Make today a lighter 10-minute session',
+    'Go to Library',
+    'Go to Memory',
   ];
 }
 
+function getBarPlaceholder(
+  surface: VoiceCompanionSurface,
+  isLive: boolean,
+  voiceState: CompanionVoiceState,
+): string {
+  if (voiceState === 'thinking') return 'Working on it…';
+  if (voiceState === 'speaking') return 'Mempa is speaking — interrupt anytime or say sleep…';
+  if (isLive) return 'Listening — speak naturally, or type a command…';
+  if (surface === 'library') return 'Ask Mempa to find a read, create a collection, or tidy your shelf…';
+  if (surface === 'memory') return 'Ask Mempa to derive an insight, connect ideas, or reflect…';
+  return 'Ask Mempa to open a read, split an article, adjust a plan, or navigate…';
+}
+
+function getContextSubtitle(
+  surface: VoiceCompanionSurface,
+  focusBook: Book | null,
+  justAddedBook?: Book | null,
+): string {
+  if (justAddedBook) return `Added · ${justAddedBook.title}`;
+  if (focusBook) return focusBook.title;
+  if (surface === 'library') return 'Library · collections & shelf';
+  if (surface === 'memory') return 'Memory · insights & notes';
+  return 'Today · reading desk';
+}
+
 export function FloatingVoiceDock({
+  mode,
   open,
   onToggleOpen,
   surface,
   focusBook,
   justAddedBook,
   onClearJustAdded,
+  selectedPassage = '',
+  onClearSelectedPassage,
   turns,
   sessions = [],
   activeSessionId = null,
   onNewSession,
   onSelectSession,
+  onDeleteSession,
   voiceState,
   alwaysOnActive,
   micMuted,
@@ -116,15 +154,14 @@ export function FloatingVoiceDock({
   onSleep,
   onInterrupt,
   onSendText,
-  onOpenFullTalk,
   onOpenBook,
   onNavigateTab,
-}: FloatingVoiceDockProps) {
+}: MempaAgentBarProps) {
   const [draft, setDraft] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const isLive = alwaysOnActive && !micMuted;
-  const recentTurns = turns.slice(-8);
+  const recentTurns = turns.slice(-12);
   const pastSessions = sessions.filter((s) => s.turns.length > 0);
   const prompts = getContextualPrompts(surface, focusBook, justAddedBook);
 
@@ -140,327 +177,494 @@ export function FloatingVoiceDock({
     if (!text) return;
     setDraft('');
     onClearJustAdded?.();
-    onSendText(text);
+    if (!open) onToggleOpen(true);
+    const passage = selectedPassage.trim();
+    if (passage) onClearSelectedPassage?.();
+    onSendText(text, passage || undefined);
   };
 
-  if (!open) {
-    return (
-      <div className="floating-voice-pill-wrap" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
-        <button
-          type="button"
-          className={`floating-voice-pill ${isLive ? 'live' : ''}`}
-          onClick={() => onToggleOpen(true)}
-          aria-label="Open Mempa voice companion"
-        >
-          <span
-            className="mempa-dot-coral"
-            style={{
-              boxShadow: isLive
-                ? `0 0 0 ${Math.round(3 + micLevel * 8)}px rgba(253, 111, 73, 0.35)`
-                : undefined,
-            }}
-            aria-hidden="true"
-          />
-          {isLive || voiceState === 'speaking' || voiceState === 'thinking' ? (
-            <MempaPresenceRibbon state={voiceState === 'idle' ? 'listening' : voiceState} compact />
-          ) : (
-            <Mic size={15} aria-hidden="true" />
-          )}
-          <span style={{ maxInlineSize: '185px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {livePartialTranscript
-              ? `“${livePartialTranscript}…”`
-              : voiceState === 'speaking'
-                ? 'Mempa speaking…'
-                : voiceState === 'thinking'
-                  ? 'Thinking…'
-                  : isLive
-                    ? 'Mempa live · Listening'
-                    : 'Ask Mempa'}
-          </span>
-        </button>
+  const handlePrimaryMicClick = () => {
+    if (voiceState === 'speaking' || voiceState === 'thinking') {
+      onInterrupt();
+      return;
+    }
+    if (isLive) {
+      onSleep();
+      return;
+    }
+    if (!open) onToggleOpen(true);
+    onToggleMute();
+  };
 
-        {(isLive || voiceState === 'speaking' || voiceState === 'thinking') && (
-          <button
-            type="button"
-            className="floating-voice-sleep-btn"
-            onClick={() => (onSleep ? onSleep() : onToggleMute())}
-            aria-label="Put Mempa to sleep and mute mic"
-            title="Put Mempa to sleep (or say 'sleep' / 'chup')"
-          >
-            <MicOff size={14} aria-hidden="true" />
-            <span>Sleep</span>
-          </button>
-        )}
-      </div>
-    );
+  // READER-CENTRIC MODE: When closed, render ZERO floating chrome so the page is 100% pure reading!
+  if (mode === 'reader' && !open) {
+    return null;
   }
 
-  return (
-    <aside className="floating-voice-sheet" aria-label="Mempa Voice Companion">
-      {/* Forest-ink Header Bar */}
-      <div className="floating-voice-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minInlineSize: 0 }}>
-          <span className="mempa-dot-coral" aria-hidden="true" />
-          <div style={{ display: 'flex', flexDirection: 'column', minInlineSize: 0 }}>
-            <span className="font-mono-sm" style={{ color: '#d5fae2', letterSpacing: '0.07em' }}>
-              MEMPA
-            </span>
-            <span
-              style={{
-                fontSize: '0.74rem',
-                color: 'rgba(252, 249, 244, 0.78)',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}
-            >
-              {justAddedBook
-                ? `Added · ${justAddedBook.title}`
-                : focusBook
-                  ? focusBook.title
-                  : 'Your reading desk'}
-            </span>
-          </div>
-        </div>
-
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-          {onNewSession && (
-            <button
-              type="button"
-              className="floating-voice-icon-btn"
-              onClick={() => {
-                onNewSession();
-                setHistoryOpen(false);
-              }}
-              title="New chat session (Mempa still remembers earlier chats)"
-              aria-label="New chat session"
-            >
-              <Plus size={14} />
-            </button>
-          )}
-          {pastSessions.length > 0 && onSelectSession && (
-            <button
-              type="button"
-              className="floating-voice-icon-btn"
-              onClick={() => setHistoryOpen((v) => !v)}
-              title="Past chat sessions"
-              aria-label="Past chat sessions"
-            >
-              <History size={14} />
-            </button>
-          )}
-          <button
-            type="button"
-            className="floating-voice-icon-btn"
-            onClick={onToggleAudioOutput}
-            title={audioOutputEnabled ? 'Mute voice replies' : 'Unmute voice replies'}
-            aria-label={audioOutputEnabled ? 'Mute voice replies' : 'Unmute voice replies'}
-          >
-            {audioOutputEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
-          </button>
-          <button
-            type="button"
-            className="floating-voice-icon-btn"
-            onClick={() => {
-              onToggleOpen(false);
-              onOpenFullTalk();
-            }}
-            title="Expand full Talk studio"
-            aria-label="Expand full Talk studio"
-          >
-            <Maximize2 size={14} />
-          </button>
-          <button
-            type="button"
-            className="floating-voice-icon-btn"
-            onClick={() => {
-              onClearJustAdded?.();
-              onToggleOpen(false);
-            }}
-            title="Minimize Mempa"
-            aria-label="Minimize Mempa"
-          >
-            <X size={15} />
-          </button>
-        </div>
-      </div>
-
-      {/* Live Voice Control Strip */}
-      <div className="floating-voice-stage">
-        <button
-          type="button"
-          className={`floating-voice-mic ${isLive ? 'live' : ''}`}
-          onClick={onToggleMute}
-          aria-label={isLive ? 'Mute microphone' : 'Start talking to Mempa'}
-          style={{
-            boxShadow: isLive
-              ? `0 0 0 ${Math.round(4 + micLevel * 12)}px rgba(253, 111, 73, 0.3)`
-              : undefined,
-          }}
-        >
-          {isLive ? <Mic size={18} /> : <MicOff size={17} />}
-        </button>
-
-        <div style={{ flex: 1, minInlineSize: 0, display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-          <MempaPresenceRibbon state={voiceState} compact />
-          <span style={{ fontSize: '0.73rem', color: '#d5fae2' }}>
-            {!isLive
-              ? 'Asleep · Tap mic to wake (or say “sleep” / “chup” anytime)'
-              : voiceState === 'speaking'
-                ? 'Speaking · tap stop or say “sleep” to mute'
-                : voiceState === 'thinking'
-                  ? 'Working on it…'
-                  : vadSpeechActive
-                    ? 'Hearing you…'
-                    : 'Listening · say “sleep” or “chup” anytime to mute'}
+  const transcriptBody = (
+    <div ref={scrollRef} className="floating-voice-body">
+      {historyOpen && pastSessions.length > 0 && onSelectSession && (
+        <div className="floating-voice-history-panel">
+          <span className="font-mono-sm" style={{ color: 'var(--brand-forest)' }}>
+            PAST SESSIONS (MEMPA REMEMBERS ALL)
           </span>
-        </div>
-
-        {(voiceState === 'speaking' || voiceState === 'thinking') && (
-          <button
-            type="button"
-            className="floating-voice-icon-btn"
-            onClick={onInterrupt}
-            aria-label="Stop Mempa"
-            title="Stop"
-          >
-            <Square size={13} />
-          </button>
-        )}
-      </div>
-
-      {/* Scrollable Transcript + Tool Receipts */}
-      <div ref={scrollRef} className="floating-voice-body">
-        {historyOpen && pastSessions.length > 0 && onSelectSession && (
-          <div className="floating-voice-history-panel">
-            <span className="font-mono-sm" style={{ color: 'var(--brand-forest)' }}>
-              PAST SESSIONS (MEMPA REMEMBERS ALL)
-            </span>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', maxBlockSize: '130px', overflowY: 'auto' }}>
-              {pastSessions.map((s) => (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', maxBlockSize: '140px', overflowY: 'auto' }}>
+            {pastSessions.map((s) => (
+              <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
                 <button
-                  key={s.id}
                   type="button"
                   className={`floating-voice-session-item ${s.id === activeSessionId ? 'active' : ''}`}
+                  style={{ flex: 1, minInlineSize: 0 }}
                   onClick={() => {
                     onSelectSession(s.id);
                     setHistoryOpen(false);
                   }}
                 >
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.title}</span>
-                  <span className="font-mono-sm" style={{ opacity: 0.7 }}>{s.turns.length}</span>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {s.title}
+                  </span>
+                  <span className="font-mono-sm" style={{ opacity: 0.65, flexShrink: 0 }}>
+                    {formatTimestamp(s.updatedAt)}
+                  </span>
                 </button>
-              ))}
-            </div>
+                {onDeleteSession && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ padding: '0.18rem', color: 'var(--ink-muted)' }}
+                    aria-label={`Delete session ${s.title}`}
+                    onClick={() => onDeleteSession(s.id)}
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                )}
+              </div>
+            ))}
           </div>
-        )}
+        </div>
+      )}
 
-        {justAddedBook && (
-          <div className="floating-voice-bubble mempa">
-            <p style={{ margin: 0 }}>
-              Added <strong>{justAddedBook.title}</strong>. Want to start reading now, set a light
-              daily plan, or keep it in Saved?
-            </p>
-          </div>
-        )}
-
-        {recentTurns.length === 0 && !justAddedBook ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-              Ask me anything about your reading — or ask me to organize collections, reschedule
-              plans, save notes, or change settings for you.
-            </p>
-          </div>
-        ) : (
-          recentTurns.map((t) => (
-            <div key={t.id} className={`floating-voice-bubble ${t.role}`}>
-              <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{t.text}</p>
-              {t.toolActions && t.toolActions.length > 0 && (
-                <div className="voice-tool-receipts">
-                  {t.toolActions.map((rcpt) => (
-                    <button
-                      key={rcpt.id}
-                      type="button"
-                      className="voice-tool-receipt-chip"
-                      onClick={() => {
-                        if (rcpt.bookId) onOpenBook(rcpt.bookId);
-                        else if (rcpt.tab) onNavigateTab(rcpt.tab);
-                      }}
-                    >
-                      <Check size={11} aria-hidden="true" />
-                      <span>{rcpt.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-              {t.citations && t.citations.length > 0 && !t.toolActions?.length && (
-                <div className="voice-tool-receipts">
-                  {t.citations.slice(0, 2).map((c, idx) => (
-                    <button
-                      key={`${t.id}-c-${idx}`}
-                      type="button"
-                      className="voice-citation-chip"
-                      onClick={() => onOpenBook(c.bookId)}
-                    >
-                      <BookOpen size={11} aria-hidden="true" />
-                      <span>{c.title}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))
-        )}
-
-        {livePartialTranscript && (
-          <div className="floating-voice-bubble user" style={{ opacity: 0.75 }}>
-            <p style={{ margin: 0 }}>{livePartialTranscript}…</p>
-          </div>
-        )}
-
-        {errorMsg && (
-          <div style={{ fontSize: '0.78rem', color: 'var(--brand-coral)', padding: '0.35rem 0.5rem' }}>
-            {errorMsg}
-          </div>
-        )}
-
-        {/* Quick 1-Tap Suggestion Chips */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', paddingBlockStart: '0.25rem' }}>
-          {prompts.map((p) => (
+      {selectedPassage && (
+        <div className="mempa-passage-chip">
+          <Quote size={12} style={{ flexShrink: 0, marginBlockStart: '0.15rem', color: 'var(--brand-forest)' }} />
+          <span style={{ flex: 1, minInlineSize: 0 }}>
+            “{selectedPassage.length > 140 ? `${selectedPassage.slice(0, 140)}…` : selectedPassage}”
+          </span>
+          {onClearSelectedPassage && (
             <button
-              key={p}
               type="button"
-              className="floating-voice-prompt-chip"
+              className="btn btn-ghost btn-sm"
+              style={{ padding: '0.1rem' }}
+              aria-label="Clear selected passage"
+              onClick={onClearSelectedPassage}
+            >
+              <X size={12} />
+            </button>
+          )}
+        </div>
+      )}
+
+      {justAddedBook && (
+        <div className="floating-voice-bubble mempa">
+          <p style={{ margin: 0 }}>
+            Added <strong>{justAddedBook.title}</strong>. Want to jump in now, set a light daily
+            plan, or park it in Saved?
+          </p>
+        </div>
+      )}
+
+      {recentTurns.length === 0 && !justAddedBook ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+          <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+            {mode === 'reader'
+              ? 'Speak or type to highlight passages inline, explain an idea, bookmark your spot, or split into smaller parts.'
+              : 'Your single voice companion across Mempa — open reads, split long articles, organize collections, derive Memory insights, or switch views hands-free.'}
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+            {prompts.map((p) => (
+              <button
+                key={p}
+                type="button"
+                className="floating-voice-prompt-chip"
+                onClick={() => {
+                  onClearJustAdded?.();
+                  onSendText(p, selectedPassage || undefined);
+                  if (selectedPassage) onClearSelectedPassage?.();
+                }}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        recentTurns.map((t) => (
+          <div key={t.id} className={`floating-voice-bubble ${t.role}`}>
+            <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{t.text}</p>
+            {t.toolActions && t.toolActions.length > 0 && (
+              <div className="voice-tool-receipts">
+                {t.toolActions.map((rcpt) => (
+                  <button
+                    key={rcpt.id}
+                    type="button"
+                    className="voice-tool-receipt-chip"
+                    onClick={() => {
+                      if (rcpt.bookId) onOpenBook(rcpt.bookId);
+                      else if (rcpt.tab) onNavigateTab(rcpt.tab);
+                    }}
+                  >
+                    <Check size={11} aria-hidden="true" />
+                    <span>{rcpt.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {t.citations && t.citations.length > 0 && !t.toolActions?.length && (
+              <div className="voice-tool-receipts">
+                {t.citations.slice(0, 2).map((c, idx) => (
+                  <button
+                    key={`${t.id}-c-${idx}`}
+                    type="button"
+                    className="voice-citation-chip"
+                    onClick={() => onOpenBook(c.bookId)}
+                  >
+                    <BookOpen size={11} aria-hidden="true" />
+                    <span>{c.title}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ))
+      )}
+
+      {livePartialTranscript && (
+        <div className="floating-voice-bubble user" style={{ opacity: 0.78 }}>
+          <p style={{ margin: 0 }}>{livePartialTranscript}…</p>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div style={{ fontSize: '0.78rem', color: 'var(--brand-coral)', padding: '0.35rem 0.5rem' }}>
+          {errorMsg}
+        </div>
+      )}
+    </div>
+  );
+
+  // READER MODE: Quiet on-demand side drawer anchored cleanly off the reading column
+  if (mode === 'reader') {
+    return (
+      <aside className="mempa-reader-sheet" aria-label="Mempa Reading Companion">
+        <div className="floating-voice-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minInlineSize: 0 }}>
+            <span className="mempa-dot-coral" aria-hidden="true" />
+            <div style={{ display: 'flex', flexDirection: 'column', minInlineSize: 0 }}>
+              <span className="font-mono-sm" style={{ color: '#d5fae2', letterSpacing: '0.07em' }}>
+                MEMPA
+              </span>
+              <span
+                style={{
+                  fontSize: '0.74rem',
+                  color: 'rgba(252, 249, 244, 0.78)',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {getContextSubtitle(surface, focusBook, justAddedBook)}
+              </span>
+            </div>
+          </div>
+
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.22rem' }}>
+            {onNewSession && (
+              <button
+                type="button"
+                className="floating-voice-icon-btn"
+                onClick={() => {
+                  onNewSession();
+                  setHistoryOpen(false);
+                }}
+                title="New chat session"
+                aria-label="New chat session"
+              >
+                <Plus size={14} />
+              </button>
+            )}
+            {pastSessions.length > 0 && onSelectSession && (
+              <button
+                type="button"
+                className="floating-voice-icon-btn"
+                onClick={() => setHistoryOpen((v) => !v)}
+                title="Past sessions"
+                aria-label="Past sessions"
+              >
+                <History size={14} />
+              </button>
+            )}
+            <button
+              type="button"
+              className="floating-voice-icon-btn"
+              onClick={onToggleAudioOutput}
+              title={audioOutputEnabled ? 'Mute voice replies' : 'Unmute voice replies'}
+              aria-label={audioOutputEnabled ? 'Mute voice replies' : 'Unmute voice replies'}
+            >
+              {audioOutputEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
+            </button>
+            <button
+              type="button"
+              className="floating-voice-icon-btn"
               onClick={() => {
                 onClearJustAdded?.();
-                onSendText(p);
+                onToggleOpen(false);
               }}
+              title="Back to reading"
+              aria-label="Close Mempa panel"
             >
-              {p}
+              <X size={15} />
             </button>
-          ))}
+          </div>
         </div>
-      </div>
 
-      {/* Clean Text Input Fallback */}
-      <form className="floating-voice-composer" onSubmit={handleSubmit}>
-        <input
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder="Or type to Mempa…"
-          aria-label="Message Mempa"
-        />
+        <div className="floating-voice-stage">
+          <button
+            type="button"
+            className={`floating-voice-mic ${isLive ? 'live' : ''}`}
+            onClick={handlePrimaryMicClick}
+            aria-label={isLive ? 'Put Mempa to sleep' : 'Wake Mempa'}
+            style={{
+              boxShadow: isLive
+                ? `0 0 0 ${Math.round(4 + micLevel * 12)}px rgba(253, 111, 73, 0.3)`
+                : undefined,
+            }}
+          >
+            {voiceState === 'speaking' || voiceState === 'thinking' ? (
+              <Square size={14} />
+            ) : isLive ? (
+              <Mic size={17} />
+            ) : (
+              <MicOff size={16} />
+            )}
+          </button>
+
+          <div style={{ flex: 1, minInlineSize: 0, display: 'flex', flexDirection: 'column', gap: '0.12rem' }}>
+            <MempaPresenceRibbon state={voiceState} compact />
+            <span style={{ fontSize: '0.73rem', color: '#d5fae2' }}>
+              {!isLive
+                ? 'Asleep · Tap mic to wake'
+                : voiceState === 'speaking'
+                  ? 'Speaking · tap stop or say “sleep”'
+                  : voiceState === 'thinking'
+                    ? 'Working on it…'
+                    : vadSpeechActive
+                      ? 'Hearing you…'
+                      : 'Listening · say “sleep” to mute'}
+            </span>
+          </div>
+
+          {isLive && (
+            <button
+              type="button"
+              className="mempa-stage-chip"
+              style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
+              onClick={onSleep}
+            >
+              <MicOff size={11} /> Sleep
+            </button>
+          )}
+        </div>
+
+        {transcriptBody}
+
+        <form className="floating-voice-composer" onSubmit={handleSubmit}>
+          <input
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder={selectedPassage ? 'Ask about this passage…' : 'Ask, highlight, or note…'}
+            aria-label="Message Mempa"
+          />
+          <button
+            type="submit"
+            className="btn btn-primary btn-sm"
+            style={{ borderRadius: '9999px', padding: '0.38rem 0.55rem' }}
+            disabled={!draft.trim()}
+            aria-label="Send message"
+          >
+            <ArrowUp size={14} />
+          </button>
+        </form>
+      </aside>
+    );
+  }
+
+  // WORKSPACE AGENT-CENTRIC MODE: ONE persistent bottom-center Command Bar + upward Drawer
+  return (
+    <div className="mempa-agent-dock-wrap" aria-label="Mempa Agent">
+      {open && (
+        <section className="mempa-agent-drawer" aria-label="Mempa conversation">
+          <div className="floating-voice-header">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minInlineSize: 0 }}>
+              <span className="mempa-dot-coral" aria-hidden="true" />
+              <span className="font-mono-sm" style={{ color: '#d5fae2', letterSpacing: '0.07em' }}>
+                MEMPA
+              </span>
+              <span
+                style={{
+                  fontSize: '0.76rem',
+                  color: 'rgba(252, 249, 244, 0.72)',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                · {getContextSubtitle(surface, focusBook, justAddedBook)}
+              </span>
+            </div>
+
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+              {onNewSession && (
+                <button
+                  type="button"
+                  className="floating-voice-icon-btn"
+                  onClick={() => {
+                    onNewSession();
+                    setHistoryOpen(false);
+                  }}
+                  title="New chat session (Mempa still remembers earlier chats)"
+                  aria-label="New chat session"
+                >
+                  <Plus size={14} />
+                </button>
+              )}
+              {pastSessions.length > 0 && onSelectSession && (
+                <button
+                  type="button"
+                  className="floating-voice-icon-btn"
+                  onClick={() => setHistoryOpen((v) => !v)}
+                  title="Past chat sessions"
+                  aria-label="Past chat sessions"
+                >
+                  <History size={14} />
+                </button>
+              )}
+              <button
+                type="button"
+                className="floating-voice-icon-btn"
+                onClick={onToggleAudioOutput}
+                title={audioOutputEnabled ? 'Mute voice replies' : 'Unmute voice replies'}
+                aria-label={audioOutputEnabled ? 'Mute voice replies' : 'Unmute voice replies'}
+              >
+                {audioOutputEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
+              </button>
+              <button
+                type="button"
+                className="floating-voice-icon-btn"
+                onClick={() => {
+                  onClearJustAdded?.();
+                  onToggleOpen(false);
+                }}
+                title="Collapse conversation"
+                aria-label="Collapse conversation"
+              >
+                <ChevronDown size={15} />
+              </button>
+            </div>
+          </div>
+
+          {transcriptBody}
+        </section>
+      )}
+
+      {/* Single Persistent Bottom-Center Command & Voice Bar */}
+      <form className={`mempa-agent-bar ${isLive ? 'is-live' : ''}`} onSubmit={handleSubmit}>
         <button
-          type="submit"
-          className="btn btn-primary btn-sm"
-          style={{ borderRadius: '9999px', padding: '0.38rem 0.55rem' }}
-          disabled={!draft.trim()}
-          aria-label="Send message"
+          type="button"
+          className={`mempa-agent-mic-orb ${isLive ? 'live' : ''}`}
+          onClick={handlePrimaryMicClick}
+          aria-label={
+            voiceState === 'speaking' || voiceState === 'thinking'
+              ? 'Stop Mempa'
+              : isLive
+                ? 'Put Mempa to sleep and mute mic'
+                : 'Talk to Mempa'
+          }
+          title={isLive ? 'Put Mempa to sleep' : 'Talk to Mempa'}
+          style={{
+            boxShadow: isLive
+              ? `0 0 0 ${Math.round(4 + micLevel * 12)}px rgba(253, 111, 73, 0.34)`
+              : undefined,
+          }}
         >
-          <ArrowUp size={14} />
+          {voiceState === 'speaking' || voiceState === 'thinking' ? (
+            <Square size={14} />
+          ) : isLive ? (
+            <Mic size={17} />
+          ) : (
+            <Mic size={17} />
+          )}
         </button>
+
+        {(isLive || voiceState === 'speaking' || voiceState === 'thinking') && (
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+            <MempaPresenceRibbon state={voiceState === 'idle' ? 'listening' : voiceState} compact />
+            <button
+              type="button"
+              className="mempa-agent-sleep-chip"
+              onClick={onSleep}
+              aria-label="Put Mempa to sleep"
+              title="Put Mempa to sleep (or say 'sleep' / 'chup')"
+            >
+              <MicOff size={12} />
+              <span>Sleep</span>
+            </button>
+          </div>
+        )}
+
+        <div className="mempa-agent-input-wrap">
+          {livePartialTranscript ? (
+            <span className="mempa-agent-live-text">“{livePartialTranscript}…”</span>
+          ) : (
+            <input
+              type="text"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onFocus={() => {
+                if (recentTurns.length > 0 && !open) {
+                  // Let the user type cleanly without forcefully covering the view unless they expand or submit
+                }
+              }}
+              placeholder={getBarPlaceholder(surface, isLive, voiceState)}
+              aria-label="Ask Mempa"
+            />
+          )}
+        </div>
+
+        {draft.trim() ? (
+          <button
+            type="submit"
+            className="mempa-agent-send-btn"
+            aria-label="Send to Mempa"
+          >
+            <ArrowUp size={15} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="mempa-agent-expand-btn"
+            onClick={() => onToggleOpen(!open)}
+            aria-expanded={open}
+            aria-label={open ? 'Collapse Mempa conversation' : 'Open Mempa conversation'}
+            title={open ? 'Collapse conversation' : 'Expand conversation & sessions'}
+          >
+            {!open && turns.length > 0 && (
+              <span className="mempa-agent-count">{turns.length}</span>
+            )}
+            {open ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+          </button>
+        )}
       </form>
-    </aside>
+    </div>
   );
 }

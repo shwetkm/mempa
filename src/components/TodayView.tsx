@@ -1,15 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
   ArrowRight,
-  ArrowUp,
   BookMarked,
   BookOpen,
   FileText,
   Globe,
-  Mic,
-  MicOff,
-  Plus,
-  Square,
 } from 'lucide-react';
 import type {
   AccountabilityCheckInRecord,
@@ -26,7 +21,7 @@ import type {
   VoiceCompanionTurn,
   WeeklyReflectionEntry,
 } from '../types/mempa';
-import { detectDueAccountabilityCheckIns, type AccountabilityCheckInPrompt } from '../lib/accountability';
+import { type AccountabilityCheckInPrompt } from '../lib/accountability';
 import {
   formatCommitmentDate,
   getActiveCommitmentForBook,
@@ -48,7 +43,6 @@ import {
 } from '../lib/indicTypography';
 import {
   MarginTickRuler,
-  MempaPresenceRibbon,
   type CompanionVoiceState,
 } from './MempaCompanionVisuals';
 
@@ -130,26 +124,13 @@ export function TodayView({
   isSampleShelf,
   books,
   readingCommitments = [],
-  accountabilityCheckIns = [],
   onOpenBook,
   onOpenLibrary,
-  onOpenTalk,
-  voiceState = 'idle',
-  alwaysOnActive = false,
-  micMuted = false,
-  voiceError,
-  recentVoiceTurns = [],
-  onStartVoice,
-  onSleepVoice,
-  onSendVoiceText,
-  onInterruptVoice,
   onStartRecall,
   onOpenAddBook,
   onStartBlankShelf,
   onDismissSampleBanner,
 }: TodayViewProps) {
-  const [draft, setDraft] = useState('');
-
   const activeLibrary = useMemo(() => books.filter((b) => !b.archived), [books]);
 
   const primaryCommitmentPair = useMemo(
@@ -160,19 +141,6 @@ export function TodayView({
   const allActiveCommitments = useMemo(
     () => getAllActiveCommitments(readingCommitments, activeLibrary),
     [readingCommitments, activeLibrary],
-  );
-
-  const dueAccountabilityPrompts = useMemo(
-    () =>
-      detectDueAccountabilityCheckIns({
-        commitments: readingCommitments,
-        books: activeLibrary,
-        dailyLog,
-        readingSessions,
-        checkIns: accountabilityCheckIns,
-        coachPreferences,
-      }),
-    [readingCommitments, activeLibrary, dailyLog, readingSessions, accountabilityCheckIns, coachPreferences],
   );
 
   // Primary focus item: active commitment first, else most recently opened unread item
@@ -223,20 +191,6 @@ export function TodayView({
       : activeReadingItem.chapterTitle || `${activeReadingItem.progressPct}% read`
     : '';
 
-  // Single warm line from Mempa (absorbs check-in naturally — no stacked alert cards!)
-  const topCheckIn = dueAccountabilityPrompts[0] || null;
-  const lastUserTurn = [...recentVoiceTurns].reverse().find((t) => t.role === 'user');
-  const lastMempaTurn = [...recentVoiceTurns].reverse().find((t) => t.role === 'mempa');
-  const mempaLine = lastMempaTurn
-    ? lastMempaTurn.text
-    : topCheckIn
-      ? topCheckIn.headline
-      : activeReadingItem
-        ? activeHeroCommitment
-          ? `Ready for ${activeHeroCommitment.targetMinutesPerSession} quiet minutes on ${activeReadingItem.title}? Tell me if today feels busy and I’ll adjust your plan.`
-          : `You’re ${activeReadingItem.progressPct}% through ${activeReadingItem.title}. Just tap to read, or ask me anything by voice.`
-        : 'Add a book, article, or PDF — then just talk to me whenever you want to plan, organize, or reflect.';
-
   // Up to 1 quiet secondary item: a due recall OR the next read waiting on the shelf
   const dueRecallBook = useMemo(
     () => activeLibrary.find((b) => b.readingMode !== 'leisure' && isBookDueNow(b)) || null,
@@ -253,28 +207,6 @@ export function TodayView({
       ) || null,
     [activeLibrary, activeReadingItem],
   );
-
-  const handleVoiceSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = draft.trim();
-    if (!cleaned) return;
-    setDraft('');
-    onSendVoiceText?.(cleaned, activeReadingItem);
-  };
-
-  const quickVoiceChips = topCheckIn
-    ? [
-        'Push my reading to tomorrow',
-        'Make today a 10-minute session',
-        'I’m ready — open the book',
-      ]
-    : activeReadingItem
-      ? [
-          'What did I note last time?',
-          'Make today lighter',
-          'Pick something quick for 10 minutes',
-        ]
-      : ['Help me start a reading habit'];
 
   return (
     <div className="page-container today-calm-shell">
@@ -409,7 +341,7 @@ export function TodayView({
               </div>
             )}
 
-            {/* Just TWO obvious actions — zero toolbar clutter */}
+            {/* Single obvious reading CTA — Mempa lives cleanly in the unified bottom bar */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', paddingBlockStart: '0.25rem' }}>
               <button
                 type="button"
@@ -420,14 +352,15 @@ export function TodayView({
                 <span>Continue Reading</span>
                 <ArrowRight size={15} />
               </button>
-              <button
-                type="button"
-                className="btn btn-soft"
-                onClick={() => (onOpenTalk ? onOpenTalk() : onStartVoice?.())}
-              >
-                <Mic size={14} />
-                <span>Discuss with Mempa</span>
-              </button>
+              {onOpenLibrary && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={onOpenLibrary}
+                >
+                  Browse Library
+                </button>
+              )}
             </div>
           </div>
         </section>
@@ -442,7 +375,7 @@ export function TodayView({
             </h2>
             <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--ink-secondary)', maxInlineSize: '520px', lineHeight: 1.55 }}>
               Paste a link, upload a PDF, or track a book. Mempa handles planning, organizing, and
-              remembering by voice so you only focus on reading.
+              remembering from the bar below so you only focus on reading.
             </p>
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', paddingBlockStart: '0.2rem' }}>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenAddBook('url')}>
@@ -458,114 +391,6 @@ export function TodayView({
           </div>
         </section>
       )}
-
-      {/* 3. Focal Point 2 — Compact Forest-Ink Mempa Voice Bar (Agent under the hood) */}
-      <section className="today-voice-bar" aria-label="Mempa Voice Companion">
-        <div className="today-voice-bar-top">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flex: 1, minInlineSize: 0 }}>
-            <button
-              type="button"
-              className={`today-voice-mic-btn ${alwaysOnActive && !micMuted ? 'active' : ''}`}
-              aria-label={alwaysOnActive && !micMuted ? 'Put Mempa to sleep and mute mic' : 'Talk to Mempa'}
-              onClick={() => {
-                if (voiceState === 'speaking' || voiceState === 'thinking') {
-                  onInterruptVoice?.();
-                } else if (alwaysOnActive && !micMuted) {
-                  onSleepVoice?.();
-                } else {
-                  onStartVoice?.();
-                }
-              }}
-            >
-              {voiceState === 'speaking' || voiceState === 'thinking' ? (
-                <Square size={15} />
-              ) : alwaysOnActive && !micMuted ? (
-                <MicOff size={18} />
-              ) : (
-                <Mic size={18} />
-              )}
-            </button>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', flex: 1, minInlineSize: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
-                <span className="font-mono-sm" style={{ color: '#fd6f49', letterSpacing: '0.07em' }}>
-                  MEMPA · VOICE AGENT
-                </span>
-                {voiceState !== 'idle' && <MempaPresenceRibbon state={voiceState} compact />}
-                {alwaysOnActive && !micMuted && onSleepVoice && (
-                  <button
-                    type="button"
-                    className="mempa-stage-chip"
-                    style={{ marginInlineStart: 'auto', fontSize: '0.72rem', padding: '0.16rem 0.55rem' }}
-                    onClick={onSleepVoice}
-                  >
-                    <MicOff size={11} /> Sleep / Mute
-                  </button>
-                )}
-              </div>
-              {lastUserTurn && (
-                <span style={{ fontSize: '0.78rem', color: 'rgba(213, 250, 226, 0.78)' }}>
-                  You: “{lastUserTurn.text}”
-                </span>
-              )}
-              <p style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.08rem', lineHeight: 1.42, color: '#fcf9f4' }}>
-                “{mempaLine}”
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Inline Tool Receipts from last turn if any */}
-        {lastMempaTurn?.toolActions && lastMempaTurn.toolActions.length > 0 && (
-          <div className="voice-tool-receipts" style={{ paddingInlineStart: '3.6rem' }}>
-            {lastMempaTurn.toolActions.map((rcpt) => (
-              <span key={rcpt.id} className="voice-tool-receipt-chip dark">
-                ✓ {rcpt.label}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {voiceError && (
-          <p style={{ margin: 0, fontSize: '0.8rem', color: '#ffd0c2', paddingInlineStart: '3.6rem' }}>
-            {voiceError}
-          </p>
-        )}
-
-        {/* Quick 1-tap voice commands + lightweight text box */}
-        <div className="today-voice-bar-actions">
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-            {quickVoiceChips.map((chip) => (
-              <button
-                key={chip}
-                type="button"
-                className="mempa-stage-chip"
-                onClick={() => onSendVoiceText?.(chip, activeReadingItem)}
-              >
-                {chip}
-              </button>
-            ))}
-          </div>
-
-          <form onSubmit={handleVoiceSubmit} className="today-voice-input-row">
-            <input
-              type="text"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder="Ask Mempa to plan, organize, take a note, or discuss…"
-              aria-label="Ask Mempa"
-            />
-            <button
-              type="submit"
-              className="mempa-stage-chip primary"
-              disabled={!draft.trim()}
-              aria-label="Send to Mempa"
-            >
-              <ArrowUp size={14} />
-            </button>
-          </form>
-        </div>
-      </section>
 
       {/* Active Reading Commitments Strip (always clearly visible when user has plans!) */}
       {allActiveCommitments.length > 0 && (

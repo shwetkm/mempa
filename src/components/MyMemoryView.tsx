@@ -49,7 +49,7 @@ type MyMemoryViewProps = {
   ) => void;
   onDeleteMemory: (memoryId: string) => void;
   onOpenBook: (bookId: string) => void;
-  onOpenTalk: () => void;
+  onOpenTalk?: () => void;
 };
 
 const CORE_CATEGORIES: StructuredMemoryCategory[] = [
@@ -82,7 +82,6 @@ export function MyMemoryView({
   onUpdateMemory,
   onDeleteMemory,
   onOpenBook,
-  onOpenTalk,
 }: MyMemoryViewProps) {
   const [catFilter, setCatFilter] = useState<'all' | StructuredMemoryCategory>('all');
   const [query, setQuery] = useState('');
@@ -176,12 +175,9 @@ export function MyMemoryView({
               placeholder="Search memory…"
               aria-label="Search memory"
               className="commitment-date-input"
-              style={{ paddingInlineStart: '2rem', inlineSize: '210px' }}
+              style={{ paddingInlineStart: '2rem', inlineSize: '220px' }}
             />
           </div>
-          <button type="button" className="btn btn-soft btn-sm" onClick={onOpenTalk}>
-            <Mic size={13} /> Reflect by voice
-          </button>
         </div>
       </section>
 

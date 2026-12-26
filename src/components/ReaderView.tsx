@@ -16,8 +16,8 @@ import {
   Link2,
   Maximize2,
   MessageSquare,
-  MessageSquareText,
   Mic,
+  MicOff,
   MoreHorizontal,
   Pause,
   Play,
@@ -74,7 +74,6 @@ import { getBookActiveChapter } from '../lib/gamification';
 import { formatTimestamp } from '../lib/srs';
 import { HIGHLIGHT_PALETTE, MathBlock, RichMathText } from './MathText';
 import { PdfReaderCanvas } from './PdfReaderCanvas';
-import { ContextualAssistantPanel } from './ContextualAssistantPanel';
 
 type ReaderViewProps = {
   book: Book;
@@ -154,7 +153,9 @@ type ReaderViewProps = {
   onDeleteBook: (bookId: string) => void;
   activeCommitment?: ReadingCommitment | null;
   onOpenCommitment?: (book: Book) => void;
-  onOpenVoiceCompanion?: () => void;
+  voiceActive?: boolean;
+  onSleepVoice?: () => void;
+  onOpenVoiceCompanion?: (passage?: string) => void;
   onToggleBookmark?: (bookId: string, bookmark: Omit<ReadingBookmark, 'id' | 'createdAt'>) => void;
   onDeleteBookmark?: (bookId: string, bookmarkId: string) => void;
 };
@@ -255,6 +256,8 @@ export function ReaderView({
   onDeleteBook,
   activeCommitment = null,
   onOpenCommitment,
+  voiceActive = false,
+  onSleepVoice,
   onOpenVoiceCompanion,
   onToggleBookmark,
   onDeleteBookmark,
@@ -286,12 +289,6 @@ export function ReaderView({
   const [refreshingWeb, setRefreshingWeb] = useState(false);
   const [addingTagScope, setAddingTagScope] = useState<'book' | 'page' | null>(null);
   const [tagInputDraft, setTagInputDraft] = useState('');
-
-  // Contextual Assistant Side Panel (desktop) / Bottom Sheet (mobile)
-  const [assistantOpen, setAssistantOpen] = useState(false);
-  const [assistantPassage, setAssistantPassage] = useState('');
-  const [assistantBlockId, setAssistantBlockId] = useState<string | undefined>(undefined);
-  const [assistantPageNum, setAssistantPageNum] = useState<number | undefined>(undefined);
 
   // Lightweight Post-Session Reflection state ("Anything worth remembering from this session?")
   const [reflectionMode, setReflectionMode] = useState<'idle' | 'highlight' | 'reflect' | 'skipped' | 'saved'>('idle');
@@ -909,11 +906,8 @@ export function ReaderView({
   const sourceTypeLabel = SOURCE_TYPE_META[inferSourceType(book)].shortLabel;
   const sourceLangNative = LANG_SHORT_NATIVE[book.sourceLanguage || book.language || 'en-IN'] || 'EN';
 
-  const openContextualAssistant = (passage = '', blockId?: string, pageNum?: number) => {
-    if (passage) setAssistantPassage(passage);
-    if (blockId) setAssistantBlockId(blockId);
-    setAssistantPageNum(pageNum ?? book.currentPage ?? book.lastPdfPage);
-    setAssistantOpen(true);
+  const openContextualAssistant = (passage = '') => {
+    onOpenVoiceCompanion?.(passage || undefined);
   };
 
   const bookBookmarks = book.bookmarks || [];
@@ -967,7 +961,7 @@ export function ReaderView({
   };
 
   return (
-    <div className={`page-container ${assistantOpen ? 'page-container-wide' : ''}`} style={{ paddingBlockEnd: '5.75rem' }}>
+    <div className="page-container" style={{ paddingBlockEnd: '5.75rem' }}>
       {/* Friendly Editorial Reader Header (Primary Stitch Reading.html) */}
       <header className="reader-editorial-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -1098,17 +1092,6 @@ export function ReaderView({
                   <Clock size={11} style={{ verticalAlign: '-1px', marginInlineEnd: '0.25rem' }} />
                   {mm}:{ss} this session{book.minutesLeft > 0 ? ` · ${book.minutesLeft}m left` : ''}
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  style={{ justifyContent: 'flex-start' }}
-                  onClick={() => {
-                    setOpenMenu(null);
-                    setAssistantOpen((v) => !v);
-                  }}
-                >
-                  <MessageSquareText size={13} /> Side discussion notes
-                </button>
                 {onOpenCommitment && (
                   <button
                     type="button"
@@ -1322,7 +1305,7 @@ export function ReaderView({
         />
       </div>
 
-      <div className={`reader-workspace ${assistantOpen ? 'with-assistant' : ''}`}>
+      <div className="reader-workspace">
       <div className="reader-shell">
 
         {/* Physical Book Companion Bar (Page Progress + Camera Page Scan + Quick Quote Anchor) */}
@@ -1797,8 +1780,8 @@ export function ReaderView({
                 });
                 await playBase64OrBrowser(res.audioBase64, selectedText, langCode, pace);
               }}
-              onDiscussSelection={(selectedText, pageNum) => {
-                openContextualAssistant(selectedText, `pdf-p-${pageNum}`, pageNum);
+              onDiscussSelection={(selectedText) => {
+                openContextualAssistant(selectedText);
               }}
             />
 
@@ -1958,12 +1941,12 @@ export function ReaderView({
                   className="reader-selection-btn"
                   style={{ color: '#9cf2cb' }}
                   onClick={() => {
-                    openContextualAssistant(selectionBar.selectedText, selBlock.id, book.currentPage || book.lastPdfPage);
+                    openContextualAssistant(selectionBar.selectedText);
                     setSelectionBar(null);
                     window.getSelection()?.removeAllRanges();
                   }}
                 >
-                  <OrganicThreadMark state="connected" size="sm" /> Discuss with AI
+                  <Mic size={13} /> Ask Mempa
                 </button>
                 <button
                   type="button"
@@ -2363,9 +2346,9 @@ export function ReaderView({
                 <button
                   type="button"
                   className="btn btn-sm"
-                  onClick={() => openContextualAssistant('', activeChapter.blocks[0]?.id, book.currentPage || book.lastPdfPage)}
+                  onClick={() => openContextualAssistant()}
                 >
-                  <MessageSquareText size={13} /> Discuss with Assistant
+                  <Mic size={13} /> Discuss with Mempa
                 </button>
                 <button
                   type="button"
@@ -2674,42 +2657,6 @@ export function ReaderView({
           </section>
         )}
       </div>
-
-      {/* Contextual Assistant Side Panel (Desktop) / Bottom Sheet (Mobile) */}
-      <ContextualAssistantPanel
-        open={assistantOpen}
-        book={book}
-        chapterTitle={activeChapter.title}
-        currentPage={assistantPageNum ?? book.currentPage ?? book.lastPdfPage}
-        selectedPassage={assistantPassage}
-        selectedBlockId={assistantBlockId}
-        allBooks={allBooks}
-        recalls={allRecalls}
-        userMemories={userMemories}
-        personalizationEnabled={personalizationEnabled}
-        responseLanguage={
-          book.preferredExplanationLanguage ||
-          languagePreferences.preferredExplanationLanguage ||
-          'en-IN'
-        }
-        onChangeResponseLanguage={(lang) =>
-          onUpdateBookLanguages(book.id, { preferredExplanationLanguage: lang })
-        }
-        onClearSelectedPassage={() => {
-          setAssistantPassage('');
-          setAssistantBlockId(undefined);
-        }}
-        onClose={() => setAssistantOpen(false)}
-        onSaveAsNote={(text, blockId, pageNumber) => {
-          onAddNote(book.id, blockId || 'reflection-journal', text, {
-            chapterOrSection: activeChapter.title,
-            pageNumber,
-            author: 'Saved from Assistant',
-          });
-        }}
-        onSaveAsTakeaway={onSaveAssistantTakeaway}
-        onOpenBook={onOpenBook}
-      />
       </div>
 
       {/* Native <dialog> 350% Figure Zoom Lightbox */}
@@ -2913,15 +2860,27 @@ export function ReaderView({
 
           <button
             type="button"
-            className="reader-pill-talk-btn"
+            className={`reader-pill-talk-btn ${voiceActive ? 'is-live' : ''}`}
             onClick={() => {
-              if (onOpenVoiceCompanion) onOpenVoiceCompanion();
-              else openContextualAssistant();
+              onOpenVoiceCompanion?.();
             }}
           >
-            <Mic size={15} />
-            <span>Talk to Mempa</span>
+            {voiceActive && <span className="mempa-dot-coral" aria-hidden="true" />}
+            <Mic size={14} />
+            <span>{voiceActive ? 'Mempa · Live' : 'Mempa'}</span>
           </button>
+
+          {voiceActive && onSleepVoice && (
+            <button
+              type="button"
+              className="reader-pill-btn"
+              onClick={onSleepVoice}
+              title="Put Mempa to sleep and mute mic"
+              aria-label="Put Mempa to sleep"
+            >
+              <MicOff size={14} />
+            </button>
+          )}
         </div>
       </div>
     </div>

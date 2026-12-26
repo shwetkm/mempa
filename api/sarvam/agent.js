@@ -520,7 +520,7 @@ USER PREFERENCES: dailyGoalMinutes=${preferences.dailyGoalMinutes || 15}, minute
 
 AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested or clearly implied by the user):
 1. open_book: {"bookId": "<exact id>", "chapterIndex": number (1-based)?, "chapterTitle": string?} — Open a book/article silently in the Reader, OR switch to a specific Part/Section (e.g. chapterIndex: 2 for Part 2). NEVER call this without a chapter change if CURRENT SCREEN is already "reader" and activeBook.id already equals bookId!
-2. navigate_to: {"tab": "today"|"library"|"memory"|"talk"} — Switch screen.
+2. navigate_to: {"tab": "today"|"library"|"memory"} — Switch workspace screen.
 3. set_reading_commitment: {"bookId": "<exact id>", "targetMinutesPerSession": number (5-60), "cadence": "daily"|"weekdays"|"three_per_week"|"weekends"|"flexible", "targetDate": "YYYY-MM-DD"|null, "preferredTimeWindow": string?, "obstacle": string?} — Create/update a reading plan.
 4. adjust_commitment: {"bookId": "<exact id>", "action": "pause"|"resume"|"reschedule"|"complete"|"cancel", "targetDate": "YYYY-MM-DD"|null, "targetMinutesPerSession": number?, "note": string?} — Pause, reschedule, ease, or finish a commitment.
 5. update_book_status: {"bookId": "<exact id>", "status": "reading"|"planned"|"waiting"|"finished"|"archived"} — Change a book's reading state or archive/let go.

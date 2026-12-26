@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  AudioLines,
   BookMarked,
   Brain,
   CalendarDays,
@@ -8,7 +7,6 @@ import {
   Globe,
   Library,
   LogOut,
-  MessageCircle,
   Moon,
   Plus,
   Settings,
@@ -50,14 +48,13 @@ const CORE_DESKTOP_NAV: Array<{
 ];
 
 const MOBILE_NAV: Array<{
-  id: 'today' | 'library' | 'memory' | 'talk';
+  id: 'today' | 'library' | 'memory';
   label: string;
   icon: typeof CalendarDays;
 }> = [
   { id: 'today', label: 'Today', icon: CalendarDays },
   { id: 'library', label: 'Library', icon: Library },
   { id: 'memory', label: 'Memory', icon: Brain },
-  { id: 'talk', label: 'Talk', icon: MessageCircle },
 ];
 
 const COMPANION_LANGUAGES: Array<{ code: SupportedLanguageCode; label: string }> = [
@@ -154,18 +151,8 @@ export function PrimaryNavShell({
             })}
           </nav>
 
-          {/* Right: Single Voice Pill + Add + Compact Account/Preferences Menu */}
+          {/* Right: Add + Compact Account/Preferences Menu (Agent lives in ONE unified bottom bar) */}
           <div className="primary-header-actions">
-            <button
-              type="button"
-              className={`primary-talk-pill ${normalizedTab === 'talk' ? 'active' : ''}`}
-              aria-current={normalizedTab === 'talk' ? 'page' : undefined}
-              onClick={() => onSelectTab('talk')}
-            >
-              <AudioLines size={14} aria-hidden="true" />
-              <span>Talk to Mempa</span>
-            </button>
-
             <div ref={addChooserRef} style={{ position: 'relative' }}>
               <button
                 type="button"
