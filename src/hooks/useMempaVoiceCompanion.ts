@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AccountabilityCheckInRecord,
+  AppTheme,
   Book,
+  Collection,
   CommitmentCadence,
   LanguagePreferences,
   ReadingCommitment,
@@ -10,10 +12,11 @@ import type {
   StructuredMemoryItem,
   SupportedLanguageCode,
   UserMemory,
+  VoiceAgentToolCall,
+  VoiceAgentToolReceipt,
   VoiceCompanionSurface,
   VoiceCompanionTurn,
 } from '../types/mempa';
-import { retrieveCrossSessionMemoryContext } from '../lib/memoryEngine';
 import type { CompanionVoiceState } from '../components/MempaCompanionVisuals';
 import { AlwaysOnVoiceMonitor, type RecordedAudio } from '../lib/audioRecorder';
 import {
@@ -21,11 +24,11 @@ import {
   type SttTransportMode,
 } from '../lib/sarvamStreamStt';
 import {
-  discussWithAssistant,
+  runVoiceAgentTurn,
   synthesizeBulbulSpeech,
   transcribeRecallWithSaaras,
 } from '../lib/sarvamApi';
-import { formatCommitmentDate, localDateIso } from '../lib/commitments';
+import { localDateIso } from '../lib/commitments';
 
 export type VoiceTurnContext = {
   surface: VoiceCompanionSurface;
@@ -85,24 +88,9 @@ export function parseAccountabilityVoiceIntent(text: string): ParsedAccountabili
   return patch;
 }
 
-function buildCommitmentContextBlock(commitments: ReadingCommitment[], books: Book[]): string {
-  const active = commitments.filter((c) => c.status === 'active' || c.status === 'paused');
-  if (active.length === 0) return 'Active reading commitments: none yet.';
-  const bookMap = new Map(books.map((b) => [b.id, b]));
-  return (
-    'Active reading commitments:\n' +
-    active
-      .slice(0, 5)
-      .map((c) => {
-        const b = bookMap.get(c.bookId);
-        return `- "${b?.title || c.bookId}" (${c.status}): ${c.targetMinutesPerSession}m/session (${c.cadence}, ${c.preferredTimeWindow}), target ${formatCommitmentDate(c.targetDate)}${c.obstacle ? `, obstacle: ${c.obstacle}` : ''}`;
-      })
-      .join('\n')
-  );
-}
-
 type UseMempaVoiceCompanionArgs = {
   books: Book[];
+  collections?: Collection[];
   recalls: RecallSession[];
   commitments: ReadingCommitment[];
   readingSessions?: ReadingSessionRecord[];
@@ -111,29 +99,38 @@ type UseMempaVoiceCompanionArgs = {
   userMemories: UserMemory[];
   personalizationEnabled: boolean;
   languagePreferences?: LanguagePreferences;
+  agentPreferences?: {
+    dailyGoalMinutes: number;
+    minutesToday: number;
+    daysReadThisWeek: number;
+    skippedToday: boolean;
+    appTheme: AppTheme;
+  };
   turns: VoiceCompanionTurn[];
   onAppendTurns: (newTurns: VoiceCompanionTurn[]) => void;
+  onExecuteToolCalls?: (
+    calls: VoiceAgentToolCall[],
+    focusBook: Book | null,
+  ) => VoiceAgentToolReceipt[];
 };
 
 /**
- * Always-On, Full-Duplex Voice Companion Engine:
+ * Always-On, Full-Duplex Tool-Calling Voice Agent Engine:
  * - Keeps microphone continuously active with AEC (`AlwaysOnVoiceMonitor`)
  * - Streams live 16kHz WAV chunks to Sarvam Saaras v4 WS VAD (`/ws/sarvam-stt`) with automatic Adaptive VAD fallback
- * - Watches for instant voice barge-in while Mempa is speaking/thinking: speaking over Mempa immediately stops playback and captures your interrupting utterance
- * - Zero Start/Stop clicks required; single Mute/Live toggle for privacy
+ * - Watches for instant voice barge-in while Mempa is speaking/thinking
+ * - Calls `/api/sarvam/agent` (Sarvam 105B with full workspace context & 12 typed tools) and executes real app actions
  */
 export function useMempaVoiceCompanion({
   books,
-  recalls,
+  collections = [],
   commitments,
-  readingSessions = [],
-  checkIns = [],
   structuredMemories = [],
-  userMemories,
-  personalizationEnabled,
   languagePreferences,
+  agentPreferences,
   turns,
   onAppendTurns,
+  onExecuteToolCalls,
 }: UseMempaVoiceCompanionArgs) {
   const [voiceState, setVoiceState] = useState<CompanionVoiceState>('idle');
   const [alwaysOnActive, setAlwaysOnActive] = useState(false);
@@ -339,48 +336,41 @@ export function useMempaVoiceCompanion({
       setVoiceState('thinking');
 
       try {
-        const crossSessionBlock = retrieveCrossSessionMemoryContext({
-          structuredMemories,
-          books,
-          commitments,
-          readingSessions,
-          checkIns,
-          focusBookId: context.focusBook?.id,
-        });
-        const augmentedMemories: UserMemory[] = [
-          ...(personalizationEnabled ? userMemories : []),
-          {
-            id: 'sys-cross-session-memory',
-            category: 'goal' as const,
-            content: [crossSessionBlock, context.extraSystemContext].filter(Boolean).join('\n\n'),
-            evidence: 'Verified persistent memory & reading activity',
-            pinned: true,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          },
-        ];
-
-        const history = turns.slice(-8).map((t) => ({
-          role: (t.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
-          content: t.text,
-        }));
-
-        const res = await discussWithAssistant({
-          message: cleaned,
-          scope: context.focusBook ? 'source' : 'library',
+        const res = await runVoiceAgentTurn({
+          message: context.extraSystemContext
+            ? `${cleaned}\n[Context hint: ${context.extraSystemContext}]`
+            : cleaned,
+          history: turns.slice(-8).map((t) => ({
+            role: t.role,
+            text: t.text,
+          })),
+          surface: context.surface,
           activeBook: context.focusBook || null,
-          libraryBooks: books.filter((b) => !b.archived).slice(0, 8),
-          recalls,
-          history,
           selectedPassage: context.selectedPassage,
+          books,
+          collections,
+          commitments,
+          memories: structuredMemories,
+          preferences: {
+            dailyGoalMinutes: agentPreferences?.dailyGoalMinutes ?? 15,
+            minutesToday: agentPreferences?.minutesToday ?? 0,
+            daysReadThisWeek: agentPreferences?.daysReadThisWeek ?? 0,
+            skippedToday: agentPreferences?.skippedToday ?? false,
+            appTheme: agentPreferences?.appTheme ?? 'daylight',
+            todayIso: localDateIso(0),
+          },
           responseLanguage: activeLanguage,
-          userMemories: augmentedMemories,
         });
 
         if (runIdRef.current !== myRunId) return null;
 
+        const toolReceipts =
+          res.toolCalls && res.toolCalls.length > 0 && onExecuteToolCalls
+            ? onExecuteToolCalls(res.toolCalls, context.focusBook || null)
+            : [];
+
         const replyText =
-          (res.answer || '').trim() || 'I hear you. Shall we take the next small step together?';
+          (res.reply || '').trim() || 'Done. Let me know what you’d like to do next.';
         const mempaTurn: VoiceCompanionTurn = {
           id: `vturn-m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           role: 'mempa',
@@ -390,7 +380,8 @@ export function useMempaVoiceCompanion({
           surface: context.surface,
           bookId: context.focusBook?.id,
           bookTitle: context.focusBook?.title,
-          citations: (res.sourceGrounding || []).slice(0, 3),
+          citations: (res.citations || []).slice(0, 3),
+          toolActions: toolReceipts.length > 0 ? toolReceipts : undefined,
           createdAt: new Date().toISOString(),
         };
         onAppendTurns([mempaTurn]);
@@ -415,20 +406,18 @@ export function useMempaVoiceCompanion({
     },
     [
       activeLanguage,
+      agentPreferences,
       books,
-      checkIns,
       closeWsSession,
+      collections,
       commitments,
       onAppendTurns,
-      personalizationEnabled,
-      readingSessions,
-      recalls,
+      onExecuteToolCalls,
       resumeAlwaysOnListening,
       speakWithBulbul,
       stopPlayback,
       structuredMemories,
       turns,
-      userMemories,
     ],
   );
 

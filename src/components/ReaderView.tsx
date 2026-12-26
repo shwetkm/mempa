@@ -154,6 +154,7 @@ type ReaderViewProps = {
   onDeleteBook: (bookId: string) => void;
   activeCommitment?: ReadingCommitment | null;
   onOpenCommitment?: (book: Book) => void;
+  onOpenVoiceCompanion?: () => void;
   onToggleBookmark?: (bookId: string, bookmark: Omit<ReadingBookmark, 'id' | 'createdAt'>) => void;
   onDeleteBookmark?: (bookId: string, bookmarkId: string) => void;
 };
@@ -254,6 +255,7 @@ export function ReaderView({
   onDeleteBook,
   activeCommitment = null,
   onOpenCommitment,
+  onOpenVoiceCompanion,
   onToggleBookmark,
   onDeleteBookmark,
 }: ReaderViewProps) {
@@ -269,6 +271,7 @@ export function ReaderView({
   const [viewMode, setViewMode] = useState<'pdf' | 'text'>(book.pdfStorageKey ? 'pdf' : 'text');
   const [journalTab, setJournalTab] = useState<'all' | 'takeaways' | 'highlights'>('all');
   const [openMenu, setOpenMenu] = useState<'appearance' | 'audio' | 'share' | 'more' | null>(null);
+  const [showStudyTools, setShowStudyTools] = useState(false);
   const [discussAuthor, setDiscussAuthor] = useState('You');
   const [shareCopied, setShareCopied] = useState<'link' | 'summary' | null>(null);
   const [selectionBar, setSelectionBar] = useState<{
@@ -977,44 +980,21 @@ export function ReaderView({
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-          <span
-            className="font-mono-sm"
-            style={{ color: 'var(--ink-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', marginInlineEnd: '0.15rem' }}
-            title={`Active reading timer (daily intention: ${goal.dailyGoalMinutes}m)`}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+          {/* 1-click Listen toggle */}
+          <button
+            type="button"
+            className={`btn btn-sm ${playingBlockId ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={() => {
+              if (playingBlockId) stopAudio();
+              else playFromBlockId();
+            }}
+            title={playingBlockId ? 'Stop reading aloud' : 'Listen aloud'}
           >
-            <Clock size={12} /> {mm}:{ss}
-            {book.minutesLeft > 0 ? ` · ${book.minutesLeft}m left` : ''}
-          </span>
+            <Headphones size={14} /> {playingBlockId ? 'Stop' : 'Listen'}
+          </button>
 
-          {onOpenCommitment && (
-            activeCommitment ? (
-              <button
-                type="button"
-                className="reader-commitment-pill"
-                onClick={() => onOpenCommitment(book)}
-                title="Manage or reschedule this reading commitment"
-              >
-                <span className="mempa-dot-coral" aria-hidden="true" />
-                <span className="font-mono-sm">
-                  {goal.minutesToday}/{activeCommitment.targetMinutesPerSession}m today
-                  {activeCommitment.status === 'paused' ? ' · Paused' : activeCommitment.targetDate ? ` · ${formatCommitmentDate(activeCommitment.targetDate)}` : ''}
-                </span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                style={{ fontSize: '0.76rem' }}
-                onClick={() => onOpenCommitment(book)}
-                title="Optional: set a realistic reading commitment for this item"
-              >
-                <Calendar size={13} /> Plan pace
-              </button>
-            )
-          )}
-
-          {/* Aa Appearance Popover (Theme + Font Size, persisted across books) */}
+          {/* Aa Appearance Popover (Theme + Font Size) */}
           <div style={{ position: 'relative' }}>
             <button
               type="button"
@@ -1083,139 +1063,98 @@ export function ReaderView({
             </div>
           )}
 
-          {/* Contextual AI Assistant Panel Toggle */}
-          <button
-            type="button"
-            className={`btn btn-sm ${assistantOpen ? 'btn-primary' : ''}`}
-            aria-expanded={assistantOpen}
-            onClick={() => setAssistantOpen((v) => !v)}
-          >
-            <MessageSquareText size={13} /> Discuss
-          </button>
-            {/* Grouped Audio Menu (Listen + Audio Recap) */}
-            <div style={{ position: 'relative' }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${playingBlockId || showAudioDock || openMenu === 'audio' ? 'btn-primary' : ''}`}
-                onClick={() => setOpenMenu((m) => (m === 'audio' ? null : 'audio'))}
-                aria-expanded={openMenu === 'audio'}
-              >
-                <Headphones size={13} /> {playingBlockId ? 'Playing…' : 'Audio'}
-              </button>
-              {openMenu === 'audio' && (
-                <div className="reader-popover reader-popover-right" role="menu">
+          {/* Grouped More Menu (all secondary tools tucked cleanly away from reading focus) */}
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              aria-label="More book actions"
+              onClick={() => {
+                setConfirmDeleteBook(false);
+                setOpenMenu((m) => (m === 'more' ? null : 'more'));
+              }}
+            >
+              <MoreHorizontal size={16} />
+            </button>
+            {openMenu === 'more' && (
+              <div className="reader-popover reader-popover-right" role="menu">
+                <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', padding: '0.1rem 0.25rem 0.25rem' }}>
+                  <Clock size={11} style={{ verticalAlign: '-1px', marginInlineEnd: '0.25rem' }} />
+                  {mm}:{ss} this session{book.minutesLeft > 0 ? ` · ${book.minutesLeft}m left` : ''}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ justifyContent: 'flex-start' }}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setAssistantOpen((v) => !v);
+                  }}
+                >
+                  <MessageSquareText size={13} /> Side discussion notes
+                </button>
+                {onOpenCommitment && (
                   <button
                     type="button"
-                    className="btn btn-sm"
+                    className="btn btn-ghost btn-sm"
                     style={{ justifyContent: 'flex-start' }}
                     onClick={() => {
                       setOpenMenu(null);
-                      if (playingBlockId) stopAudio();
-                      else playFromBlockId();
+                      onOpenCommitment(book);
                     }}
                   >
-                    <Headphones size={13} /> {playingBlockId ? 'Stop Reading Aloud' : 'Listen to Chapter'}
+                    <Calendar size={13} /> {activeCommitment ? `Plan (${activeCommitment.targetMinutesPerSession}m${activeCommitment.targetDate ? ` · ${formatCommitmentDate(activeCommitment.targetDate)}` : ''})` : 'Set reading plan'}
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    style={{ justifyContent: 'flex-start' }}
-                    disabled={podcastLoading}
-                    onClick={() => {
-                      setOpenMenu(null);
-                      handleGeneratePodcast();
-                    }}
-                  >
-                    <Radio size={13} /> {podcastLoading ? 'Preparing Recap…' : '2-Host Audio Recap'}
-                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ justifyContent: 'flex-start' }}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onStartRecall(book);
+                  }}
+                >
+                  <Mic size={13} /> Quick Recall
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ justifyContent: 'flex-start' }}
+                  disabled={podcastLoading}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    handleGeneratePodcast();
+                  }}
+                >
+                  <Radio size={13} /> {podcastLoading ? 'Preparing Audio Recap…' : '2-Host Audio Recap'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ justifyContent: 'flex-start' }}
+                  onClick={() => {
+                    handleCopyShareLink();
+                  }}
+                >
+                  {shareCopied === 'link' ? <Check size={13} /> : <Share2 size={13} />}
+                  {shareCopied === 'link' ? 'Share link copied!' : 'Copy share link'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ justifyContent: 'flex-start' }}
+                  onClick={() => {
+                    setShowStudyTools((v) => !v);
+                    setOpenMenu(null);
+                  }}
+                >
+                  <Languages size={13} /> {showStudyTools ? 'Hide tags & bilingual bar' : 'Show tags & bilingual bar'}
+                </button>
+                <div style={{ borderBlockStart: '1px solid var(--border-hairline)', marginBlock: '0.2rem' }} />
+                <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--ink-muted)' }}>
+                  Reading Style for This Book
                 </div>
-              )}
-            </div>
-
-            {/* Share & Invite to Discuss Menu */}
-            <div style={{ position: 'relative' }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${openMenu === 'share' ? 'btn-primary' : ''}`}
-                onClick={() => setOpenMenu((m) => (m === 'share' ? null : 'share'))}
-                aria-expanded={openMenu === 'share'}
-                title="Share this read with highlights & notes"
-              >
-                <Share2 size={13} /> Share
-              </button>
-              {openMenu === 'share' && (
-                <div className="reader-popover reader-popover-right" role="menu" style={{ minInlineSize: '250px' }}>
-                  <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', padding: '0.1rem 0.25rem' }}>
-                    Share &amp; Discuss Together
-                  </div>
-                  <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', padding: '0.15rem 0.25rem', fontSize: '0.73rem', color: 'var(--ink-secondary)' }}>
-                    <span>Comment as:</span>
-                    <input
-                      type="text"
-                      value={discussAuthor}
-                      onChange={(e) => setDiscussAuthor(e.target.value)}
-                      placeholder="Your name"
-                      style={{
-                        inlineSize: '125px',
-                        padding: '0.2rem 0.45rem',
-                        borderRadius: '6px',
-                        border: '1px solid var(--border-strong)',
-                        background: 'var(--bg-paper)',
-                        fontSize: '0.74rem',
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    style={{ justifyContent: 'flex-start' }}
-                    onClick={handleCopyShareLink}
-                  >
-                    {shareCopied === 'link' ? <Check size={13} /> : <Link2 size={13} />}
-                    {shareCopied === 'link' ? 'Share Link Copied!' : 'Copy Share & Discuss Link'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    style={{ justifyContent: 'flex-start' }}
-                    onClick={handleCopyShareSummary}
-                  >
-                    {shareCopied === 'summary' ? <Check size={13} /> : <Copy size={13} />}
-                    {shareCopied === 'summary' ? 'Highlights & Notes Copied!' : 'Copy Excerpt & Highlights'}
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {readingMode === 'remember' && (
-              <button type="button" className="btn btn-amber btn-sm" onClick={() => onStartRecall(book)}>
-                <Mic size={13} /> Recall
-              </button>
-            )}
-            {readingMode === 'reflect' && (
-              <button type="button" className="btn btn-sm" onClick={() => onStartRecall(book)}>
-                <OrganicThreadMark state="connected" size="sm" /> Reflect
-              </button>
-            )}
-
-            {/* Grouped More Menu (Reading Mode + Refresh + Delete) */}
-            <div style={{ position: 'relative' }}>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                aria-label="More book actions"
-                onClick={() => {
-                  setConfirmDeleteBook(false);
-                  setOpenMenu((m) => (m === 'more' ? null : 'more'));
-                }}
-              >
-                <MoreHorizontal size={16} />
-              </button>
-              {openMenu === 'more' && (
-                <div className="reader-popover reader-popover-right" role="menu">
-                  <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--ink-muted)' }}>
-                    Reading Style for This Book
-                  </div>
                   {(
                     [
                       ['remember', 'Remember Ideas (Recall)'],
@@ -1516,7 +1455,8 @@ export function ReaderView({
           )}
         </div>
 
-        {/* Book / Article-Level & Page / Section-Level Tags Bar */}
+        {/* Book / Article-Level & Page / Section-Level Tags Bar (hidden by default for distraction-free reading) */}
+        {showStudyTools && (
         <div
           style={{
             display: 'flex',
@@ -1649,6 +1589,7 @@ export function ReaderView({
             )}
           </div>
         </div>
+        )}
 
         {/* Follow-Along Audio Dock */}
         {showAudioDock && (
@@ -1762,8 +1703,8 @@ export function ReaderView({
           </section>
         )}
 
-        {/* Bilingual Lens Selector (Text View only — PDF View has inline selection Translate) */}
-        {!(book.pdfStorageKey && viewMode === 'pdf') && (
+        {/* Bilingual Lens Selector (toggled via More menu so default reading stays uncluttered) */}
+        {showStudyTools && !(book.pdfStorageKey && viewMode === 'pdf') && (
           <div
             style={{
               display: 'flex',
@@ -2956,9 +2897,11 @@ export function ReaderView({
 
           <button
             type="button"
-            aria-pressed={assistantOpen}
             className="reader-pill-talk-btn"
-            onClick={() => openContextualAssistant()}
+            onClick={() => {
+              if (onOpenVoiceCompanion) onOpenVoiceCompanion();
+              else openContextualAssistant();
+            }}
           >
             <Mic size={15} />
             <span>Talk to Mempa</span>

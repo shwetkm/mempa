@@ -21,8 +21,13 @@ import type {
   RecallSession,
   SarvamStatus,
   SarvamTelemetryEvent,
+  StructuredMemoryItem,
+  SupportedLanguageCode,
   UserMemory,
   UserMemoryCategory,
+  VoiceAgentToolCall,
+  VoiceCompanionSurface,
+  ReadingCommitment,
 } from '../types/mempa';
 
 type TelemetryListener = (event: SarvamTelemetryEvent) => void;
@@ -1161,6 +1166,128 @@ export async function gradeSingleRecallWithPrism(params: {
     mode: data.mode,
     summary: `Blitz score ${data.answers.mastery_level?.score?.toFixed(2) ?? '—'}/4 · core=${Math.round((data.answers.core_idea_grasped?.noul ?? 0) * 100)}%`,
     payloadPreview: data.answers,
+  });
+  return data;
+}
+
+export async function runVoiceAgentTurn(params: {
+  message: string;
+  history: Array<{ role: 'user' | 'mempa'; text: string }>;
+  surface: VoiceCompanionSurface;
+  activeBook: Book | null;
+  selectedPassage?: string;
+  books: Book[];
+  collections: Collection[];
+  commitments: ReadingCommitment[];
+  memories: StructuredMemoryItem[];
+  preferences: {
+    dailyGoalMinutes: number;
+    minutesToday: number;
+    daysReadThisWeek: number;
+    skippedToday: boolean;
+    appTheme: 'daylight' | 'candlelight';
+    todayIso: string;
+  };
+  responseLanguage: SupportedLanguageCode;
+}) {
+  const colNameById = new Map(params.collections.map((c) => [c.id, c.name]));
+  const bookTitleById = new Map(params.books.map((b) => [b.id, b.title]));
+
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    model: string;
+    latencyMs: number;
+    reply: string;
+    toolCalls: VoiceAgentToolCall[];
+    citations: Array<{ bookId: string; title: string; location?: string }>;
+    fallbackReason?: string;
+  }>('agent', {
+    message: params.message,
+    history: params.history.slice(-8).map((h) => ({
+      role: h.role === 'mempa' ? 'assistant' : 'user',
+      content: h.text,
+    })),
+    surface: params.surface,
+    selectedPassage: params.selectedPassage || '',
+    activeBook: params.activeBook
+      ? {
+          id: params.activeBook.id,
+          title: params.activeBook.title,
+          author: params.activeBook.author,
+          progressPct: params.activeBook.progressPct,
+          chapterTitle: params.activeBook.chapterTitle,
+          currentPage: params.activeBook.currentPage,
+          totalPages: params.activeBook.totalPages,
+          sourceText: params.activeBook.blocks
+            .slice(0, 14)
+            .map((b) => b.text)
+            .join('\n')
+            .slice(0, 2600),
+          highlights: params.activeBook.highlights.slice(0, 6),
+          notes: params.activeBook.notes
+            .filter((n) => !n.deleted)
+            .map((n) => n.text)
+            .slice(0, 6),
+        }
+      : null,
+    books: params.books.slice(0, 28).map((b) => {
+      const colIds = Array.from(
+        new Set([...(b.collectionIds || []), ...(b.collectionId ? [b.collectionId] : [])]),
+      );
+      const status = b.archived
+        ? 'archived'
+        : b.finished
+          ? 'finished'
+          : b.planned
+            ? 'planned'
+            : b.progressPct > 0
+              ? 'reading'
+              : 'waiting';
+      return {
+        id: b.id,
+        title: b.title,
+        author: b.author,
+        status,
+        progressPct: b.progressPct,
+        minutesLeft: b.minutesLeft,
+        collectionNames: colIds.map((cid) => colNameById.get(cid)).filter(Boolean),
+      };
+    }),
+    collections: params.collections.map((c) => ({
+      id: c.id,
+      name: c.name,
+      parentName: c.parentId ? colNameById.get(c.parentId) || null : null,
+    })),
+    commitments: params.commitments.map((c) => ({
+      id: c.id,
+      bookId: c.bookId,
+      bookTitle: bookTitleById.get(c.bookId) || c.bookId,
+      status: c.status,
+      targetMinutesPerSession: c.targetMinutesPerSession,
+      cadence: c.cadence,
+      targetDate: c.targetDate || null,
+      preferredTimeWindow: c.preferredTimeWindow,
+      obstacle: c.obstacle,
+    })),
+    memories: params.memories.slice(0, 20).map((m) => ({
+      id: m.id,
+      category: m.category,
+      origin: m.origin,
+      content: m.content,
+      sourceBookTitle: m.sourceBookTitle,
+    })),
+    preferences: params.preferences,
+    responseLanguage: params.responseLanguage,
+  });
+
+  emitTelemetry({
+    apiName: 'Mempa Voice Agent',
+    model: data.model,
+    endpoint: '/api/sarvam/agent',
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `${data.toolCalls.length} tool(s) executed · ${params.surface}`,
+    payloadPreview: { toolCalls: data.toolCalls },
   });
   return data;
 }

@@ -58,7 +58,33 @@ export type ReadingCommitment = {
   updatedAt: string;
 };
 
-export type VoiceCompanionSurface = 'today' | 'library' | 'reader' | 'talk' | 'commitment_onboarding';
+export type VoiceCompanionSurface = 'today' | 'library' | 'reader' | 'talk' | 'memory' | 'commitment_onboarding';
+
+export type VoiceAgentToolCall = {
+  tool:
+    | 'open_book'
+    | 'navigate_to'
+    | 'set_reading_commitment'
+    | 'adjust_commitment'
+    | 'update_book_status'
+    | 'organize_collection'
+    | 'save_note_or_highlight'
+    | 'save_memory'
+    | 'update_or_delete_memory'
+    | 'log_reading_progress'
+    | 'update_preferences'
+    | 'triage_backlog';
+  args: Record<string, unknown>;
+};
+
+export type VoiceAgentToolReceipt = {
+  id: string;
+  tool: VoiceAgentToolCall['tool'];
+  label: string;
+  detail?: string;
+  bookId?: string;
+  tab?: NavTab;
+};
 
 export type VoiceCompanionTurn = {
   id: string;
@@ -70,6 +96,7 @@ export type VoiceCompanionTurn = {
   bookId?: string;
   bookTitle?: string;
   citations?: Array<{ bookId: string; title: string; location?: string; quote?: string }>;
+  toolActions?: VoiceAgentToolReceipt[];
   createdAt: string;
 };
 

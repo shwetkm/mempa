@@ -70,7 +70,9 @@ import type { AssistantSubTab } from './components/AssistantView';
 import { VoiceRecallDialog } from './components/VoiceRecallDialog';
 import { CommitmentPlannerModal } from './components/CommitmentPlannerModal';
 import { BacklogResetModal, type BacklogDecision } from './components/BacklogResetModal';
+import { FloatingVoiceDock } from './components/FloatingVoiceDock';
 import { LandingPageView } from './components/LandingPageView';
+import { executeVoiceAgentTools } from './lib/voiceAgentTools';
 import {
   enterLocalPreviewSession,
   fetchAuthSession,
@@ -175,6 +177,8 @@ export default function App() {
     bookId: string | null;
     justAdded: boolean;
   }>({ bookId: null, justAdded: false });
+  const [voiceDockOpen, setVoiceDockOpen] = useState(false);
+  const [justAddedBookId, setJustAddedBookId] = useState<string | null>(null);
   const [backlogResetOpen, setBacklogResetOpen] = useState(false);
   const commitmentModalBook = state.books.find((b) => b.id === commitmentModalState.bookId) || null;
   const commitmentModalExisting = commitmentModalBook
@@ -189,13 +193,7 @@ export default function App() {
   const [onboardingModal, setOnboardingModal] = useState<{
     open: boolean;
     mode: 'onboarding' | 'personalize';
-  }>(() => {
-    const initial = loadMempaState();
-    return {
-      open: Boolean(initial.readerProfile && !initial.readerProfile.onboardingCompleted),
-      mode: 'onboarding',
-    };
-  });
+  }>({ open: false, mode: 'personalize' });
   const [organizeModal, setOrganizeModal] = useState<{
     open: boolean;
     onlyUnsorted: boolean;
@@ -1891,9 +1889,13 @@ export default function App() {
     setActiveBookId(stamped[0].id);
     setAutoListen(false);
     setActiveTab(stamped.length === 1 ? 'reader' : 'library');
-    // Immediately ask accountability questions via Mempa Voice Companion for newly added unread items
+    // Greet gently via Mempa Voice Companion instead of interrupting with a multi-field form modal
     if (!stamped[0].finished) {
-      setCommitmentModalState({ bookId: stamped[0].id, justAdded: true });
+      setJustAddedBookId(stamped[0].id);
+      setVoiceDockOpen(true);
+      void voiceCompanion.speakPrompt(
+        `Added ${stamped[0].title}. Want to jump in now, set a light daily plan, or park it in Saved?`,
+      );
     }
   };
 
@@ -2379,6 +2381,7 @@ export default function App() {
 
   const voiceCompanion = useMempaVoiceCompanion({
     books: state.books,
+    collections,
     recalls: state.recalls,
     commitments: state.readingCommitments || [],
     readingSessions: state.readingSessions || [],
@@ -2387,8 +2390,143 @@ export default function App() {
     userMemories: state.userMemories || [],
     personalizationEnabled,
     languagePreferences: state.languagePreferences,
+    agentPreferences: {
+      dailyGoalMinutes: state.goal.dailyGoalMinutes,
+      minutesToday: state.gamification.dailyQuests.minutesLogged,
+      daysReadThisWeek,
+      skippedToday: weeklyRhythm.skippedToday,
+      appTheme,
+    },
     turns: state.voiceCompanionTurns || [],
     onAppendTurns: handleAppendVoiceTurns,
+    onExecuteToolCalls: (calls, focusBook) => {
+      const receipts = executeVoiceAgentTools(calls, {
+        books: state.books,
+        collections,
+        commitments: state.readingCommitments || [],
+        memories: state.structuredMemories || [],
+        focusBook,
+        onOpenBook: (bookId, listen) => handleOpenBook(bookId, Boolean(listen)),
+        onNavigateTab: (tab) => setActiveTab(tab),
+        onSaveCommitment: (bookId, draft) => {
+          const existing = getActiveCommitmentForBook(state.readingCommitments, bookId);
+          const book = state.books.find((b) => b.id === bookId);
+          const estimatedSessions = Math.max(
+            1,
+            Math.ceil((book?.minutesLeft || 60) / Math.max(5, draft.targetMinutesPerSession)),
+          );
+          handleSaveCommitment(
+            {
+              bookId,
+              scopeType: 'whole_item',
+              scopeLabel: 'Whole item',
+              targetMinutesPerSession: draft.targetMinutesPerSession,
+              cadence: draft.cadence,
+              targetDate: draft.targetDate ?? null,
+              preferredTimeWindow: draft.preferredTimeWindow,
+              estimatedSessions,
+              obstacle: draft.obstacle,
+              checkInEnabled: true,
+              status: 'active',
+            },
+            existing?.id,
+          );
+        },
+        onUpdateCommitmentStatus: (commitmentId, status, patch) => {
+          const now = new Date().toISOString();
+          setState((prev) => ({
+            ...prev,
+            readingCommitments: (prev.readingCommitments || []).map((c) =>
+              c.id === commitmentId
+                ? {
+                    ...c,
+                    status,
+                    ...(patch?.targetDate !== undefined ? { targetDate: patch.targetDate } : {}),
+                    ...(patch?.targetMinutesPerSession !== undefined
+                      ? { targetMinutesPerSession: patch.targetMinutesPerSession }
+                      : {}),
+                    rescheduleCount:
+                      patch?.targetDate !== undefined
+                        ? (c.rescheduleCount || 0) + 1
+                        : c.rescheduleCount,
+                    updatedAt: now,
+                  }
+                : c,
+            ),
+          }));
+        },
+        onSetBookStatus: (bookId, status) => {
+          if (status === 'archived') handleUpdateBookMeta(bookId, { archived: true, planned: false });
+          else if (status === 'finished')
+            handleUpdateBookMeta(bookId, { archived: false, finished: true, planned: false, progressPct: 100 });
+          else if (status === 'planned')
+            handleUpdateBookMeta(bookId, { archived: false, finished: false, planned: true });
+          else if (status === 'to_read')
+            handleUpdateBookMeta(bookId, { archived: false, finished: false, planned: false, progressPct: 0 });
+          else {
+            const b = state.books.find((x) => x.id === bookId);
+            handleUpdateBookMeta(bookId, {
+              archived: false,
+              finished: false,
+              planned: false,
+              progressPct: b && b.progressPct > 0 && b.progressPct < 100 ? b.progressPct : 10,
+            });
+          }
+        },
+        onCreateCollection: (name, parentId) => handleCreateCollection(name, parentId ?? null),
+        onAssignBookCollection: (bookId, collectionId, remove) => {
+          const book = state.books.find((b) => b.id === bookId);
+          if (!book) return;
+          const has = getBookCollectionIds(book).includes(collectionId);
+          if (remove && has) handleToggleBookCollection(bookId, collectionId);
+          else if (!remove && !has) handleToggleBookCollection(bookId, collectionId);
+        },
+        onSaveNote: (bookId, text) => {
+          const b = state.books.find((x) => x.id === bookId);
+          handleAddNote(bookId, b?.lastBlockId || 'voice-note', text, {
+            chapterOrSection: b?.chapterTitle,
+            pageNumber: b?.lastPdfPage || b?.currentPage,
+          });
+        },
+        onSaveHighlight: (bookId, text) => handleToggleHighlight(bookId, text),
+        onToggleBookmark: (bookId, bookmark) => handleToggleBookmark(bookId, bookmark),
+        onAddMemory: handleAddStructuredMemory,
+        onUpdateMemory: handleUpdateStructuredMemory,
+        onDeleteMemory: handleDeleteStructuredMemory,
+        onLogReadingProgress: (bookId, patch) => {
+          if (patch.minutesRead) handleLogReadingMinutes(patch.minutesRead, false);
+          if (patch.currentPage !== undefined) {
+            handleUpdatePhysicalProgress(bookId, patch.currentPage);
+          } else if (patch.progressPct !== undefined) {
+            handleUpdateBookMeta(bookId, { progressPct: patch.progressPct });
+          }
+        },
+        onUpdatePreferences: (patch) => {
+          if (patch.dailyGoalMinutes !== undefined) {
+            handleSaveGoal({ dailyGoalMinutes: patch.dailyGoalMinutes });
+          }
+          if (patch.languageCode) {
+            handleSaveLanguagePreferences({
+              preferredExplanationLanguage: patch.languageCode,
+              preferredAudioLanguage: patch.languageCode,
+            });
+          }
+          if (patch.appTheme) {
+            handleUpdatePreferences({ appTheme: patch.appTheme });
+          }
+          if (patch.skipToday !== undefined && patch.skipToday !== weeklyRhythm.skippedToday) {
+            handleToggleSkipToday();
+          }
+          if (patch.reminderFrequency) {
+            handleSaveCoachPreferences({ reminderFrequency: patch.reminderFrequency });
+          }
+        },
+      });
+      if (receipts.length > 0) {
+        enqueueNotice(receipts[0].label, receipts[0].detail);
+      }
+      return receipts;
+    },
   });
 
   const handleSignOut = async () => {
@@ -2676,6 +2814,7 @@ export default function App() {
               onDeleteBook={handleDeleteBook}
               activeCommitment={getActiveCommitmentForBook(state.readingCommitments, activeBook.id)}
               onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
+              onOpenVoiceCompanion={() => setVoiceDockOpen(true)}
               onToggleBookmark={handleToggleBookmark}
               onDeleteBookmark={handleDeleteBookmark}
             />
@@ -2951,6 +3090,87 @@ export default function App() {
         onClose={handleCloseOnboarding}
         onApply={handleApplyPersonalizedCollections}
       />
+
+      {activeTab !== 'talk' && (activeTab !== 'reader' || voiceDockOpen) && (
+        <FloatingVoiceDock
+          open={voiceDockOpen}
+          onToggleOpen={(nextOpen) => {
+            setVoiceDockOpen(nextOpen);
+            if (!nextOpen && voiceCompanion.alwaysOnActive) {
+              void voiceCompanion.stopAlwaysOn();
+            }
+          }}
+          surface={
+            activeTab === 'reader'
+              ? 'reader'
+              : activeTab === 'library'
+                ? 'library'
+                : activeTab === 'memory'
+                  ? 'memory'
+                  : 'today'
+          }
+          focusBook={activeTab === 'reader' ? activeBook || null : null}
+          justAddedBook={
+            justAddedBookId ? state.books.find((b) => b.id === justAddedBookId) || null : null
+          }
+          onClearJustAdded={() => setJustAddedBookId(null)}
+          turns={state.voiceCompanionTurns || []}
+          voiceState={voiceCompanion.voiceState}
+          alwaysOnActive={voiceCompanion.alwaysOnActive}
+          micMuted={voiceCompanion.micMuted}
+          micLevel={voiceCompanion.micLevel}
+          vadSpeechActive={voiceCompanion.vadSpeechActive}
+          livePartialTranscript={voiceCompanion.livePartialTranscript}
+          errorMsg={voiceCompanion.errorMsg}
+          audioOutputEnabled={voiceCompanion.audioOutputEnabled}
+          onToggleAudioOutput={() => voiceCompanion.setAudioOutputEnabled((v) => !v)}
+          onToggleMute={() => {
+            const focus =
+              justAddedBookId
+                ? state.books.find((b) => b.id === justAddedBookId) || null
+                : activeTab === 'reader'
+                  ? activeBook || null
+                  : null;
+            void voiceCompanion.toggleMute({
+              surface:
+                activeTab === 'reader'
+                  ? 'reader'
+                  : activeTab === 'library'
+                    ? 'library'
+                    : activeTab === 'memory'
+                      ? 'memory'
+                      : 'today',
+              focusBook: focus,
+            });
+          }}
+          onInterrupt={() => void voiceCompanion.interrupt()}
+          onSendText={(text) => {
+            const focus =
+              justAddedBookId
+                ? state.books.find((b) => b.id === justAddedBookId) || null
+                : activeTab === 'reader'
+                  ? activeBook || null
+                  : null;
+            void voiceCompanion.sendTextTurn(text, 'text', {
+              surface:
+                activeTab === 'reader'
+                  ? 'reader'
+                  : activeTab === 'library'
+                    ? 'library'
+                    : activeTab === 'memory'
+                      ? 'memory'
+                      : 'today',
+              focusBook: focus,
+            });
+          }}
+          onOpenFullTalk={() => setActiveTab('talk')}
+          onOpenBook={(id) => {
+            setVoiceDockOpen(false);
+            handleOpenBook(id, false);
+          }}
+          onNavigateTab={(tab) => setActiveTab(tab)}
+        />
+      )}
 
       <OrganizeLibraryDialog
         open={organizeModal.open}
