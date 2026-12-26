@@ -42,10 +42,12 @@ import { detectIndicScriptClass, LANG_SHORT_NATIVE } from '../lib/indicTypograph
 import type {
   Book,
   Collection,
+  DerivedInsight,
   FontSizeKey,
   HighlightColor,
   InlineNote,
   LanguagePreferences,
+  LivingThemeSynthesis,
   PdfHighlight,
   ReaderBlock,
   ReaderJumpTarget,
@@ -56,15 +58,18 @@ import type {
   ReadingGoal,
   ReadingMode,
   RecallSession,
+  StructuredMemoryItem,
   SupportedLanguageCode,
   UserMemory,
 } from '../types/mempa';
 import {
   createBookPronunciationDict,
+  fetchReadingMemorySparks,
   generateBookClubPodcast,
   importWebUrlAsBook,
   synthesizeBulbulSpeech,
   translateParagraphWithSarvam,
+  type ReadingMemorySpark,
 } from '../lib/sarvamApi';
 import { inferSourceType, SOURCE_TYPE_META } from '../lib/coach';
 import { flattenCollectionOptions } from '../lib/collections';
@@ -80,6 +85,9 @@ type ReaderViewProps = {
   allBooks: Book[];
   allRecalls: RecallSession[];
   userMemories: UserMemory[];
+  structuredMemories?: StructuredMemoryItem[];
+  derivedInsights?: DerivedInsight[];
+  livingThemeSyntheses?: Record<string, LivingThemeSynthesis>;
   personalizationEnabled: boolean;
   collections: Collection[];
   bookRecalls: RecallSession[];
@@ -216,6 +224,9 @@ export function ReaderView({
   allBooks,
   allRecalls,
   userMemories,
+  structuredMemories = [],
+  derivedInsights = [],
+  livingThemeSyntheses = {},
   personalizationEnabled,
   collections,
   bookRecalls,
@@ -299,6 +310,52 @@ export function ReaderView({
   const [saveIdeaOpen, setSaveIdeaOpen] = useState(false);
   const [saveIdeaDraft, setSaveIdeaDraft] = useState('');
   const [bookmarkToast, setBookmarkToast] = useState<string | null>(null);
+  const [memorySparks, setMemorySparks] = useState<ReadingMemorySpark[]>([]);
+  const [sparkDismissedKey, setSparkDismissedKey] = useState<string>('');
+
+  // Phase 3: Quiet Reading-Time Cross-Book Memory Sparks (zero distraction, 100% grounded)
+  useEffect(() => {
+    const chapterKey = `${book.id}:${activeChapter.id}`;
+    const excerpt = (activeChapter.blocks || [])
+      .slice(0, 8)
+      .map((b) => b.text)
+      .join(' ')
+      .slice(0, 1200);
+    if (!excerpt && !book.title) {
+      setMemorySparks([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetchReadingMemorySparks({
+          activeBook: book,
+          chapterTitle: activeChapter.title,
+          excerpt,
+          books: allBooks,
+          collections,
+          memories: structuredMemories,
+          derivedInsights,
+          livingThemeSyntheses,
+          recalls: allRecalls,
+        });
+        if (!cancelled) {
+          setMemorySparks((res.sparks || []).slice(0, 1));
+          if (sparkDismissedKey && sparkDismissedKey !== chapterKey) {
+            setSparkDismissedKey('');
+          }
+        }
+      } catch {
+        if (!cancelled) setMemorySparks([]);
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // Only re-fetch when changing books/chapters or when memory insights evolve
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [book.id, activeChapter.id, derivedInsights.length, Object.keys(livingThemeSyntheses).length]);
 
   const pageTagScope = useMemo(
     () =>
@@ -1304,6 +1361,55 @@ export function ReaderView({
           label={`${book.progressPct}%${book.minutesLeft > 0 ? ` · ~${book.minutesLeft} min left` : ' · Complete'}`}
         />
       </div>
+
+      {/* Phase 3: Quiet Reading-Time Cross-Book Memory Whisper (only when high-confidence link exists) */}
+      {memorySparks[0] && sparkDismissedKey !== `${book.id}:${activeChapter.id}` && (
+        <aside className="reader-memory-whisper" aria-label="Cross-book memory link">
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', flexWrap: 'wrap', flex: 1, minInlineSize: 0 }}>
+            <span className="font-mono-sm" style={{ color: memorySparks[0].relation === 'contradicts' ? 'var(--brand-coral)' : 'var(--brand-forest)', textTransform: 'uppercase', flexShrink: 0 }}>
+              {memorySparks[0].relation === 'contradicts' ? '✦ Tension' : '✦ Memory link'} · {memorySparks[0].sourceBookTitle}
+            </span>
+            <span className="reader-memory-whisper-text">
+              “{memorySparks[0].snippet}”
+            </span>
+          </div>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', flexShrink: 0 }}>
+            {onOpenBook && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ fontSize: '0.72rem', padding: '0.14rem 0.42rem' }}
+                onClick={() => onOpenBook(memorySparks[0].sourceBookId)}
+              >
+                Open
+              </button>
+            )}
+            {onOpenVoiceCompanion && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ fontSize: '0.72rem', padding: '0.14rem 0.42rem', color: 'var(--brand-forest)' }}
+                onClick={() =>
+                  onOpenVoiceCompanion(
+                    `Cross-book link with "${memorySparks[0].sourceBookTitle}": ${memorySparks[0].snippet}`,
+                  )
+                }
+              >
+                Discuss
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ padding: '0.14rem', color: 'var(--ink-muted)' }}
+              aria-label="Dismiss memory link"
+              onClick={() => setSparkDismissedKey(`${book.id}:${activeChapter.id}`)}
+            >
+              <X size={12} />
+            </button>
+          </div>
+        </aside>
+      )}
 
       <div className="reader-workspace">
       <div className="reader-shell">

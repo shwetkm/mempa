@@ -39,6 +39,7 @@ const VALID_TOOLS = new Set([
   'control_voice_agent',
   'split_into_sections',
   'save_derived_insight',
+  'manage_memory_theme',
 ]);
 
 function stripMarkdownForVoice(text) {
@@ -624,6 +625,7 @@ AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested 
 13. control_voice_agent: {"action": "sleep"|"mute"|"minimize"} — Put Mempa to sleep / mute the microphone / minimize the voice panel when the user says stop, sleep, mute, be quiet, minimize, chup, so jao, or asks for privacy.
 14. split_into_sections: {"bookId": "<exact id>", "numParts": number (2-10), "minutesPerPart": number?, "createCommitment": boolean?, "preferredTimeWindow": string?} — ACTUALLY splits a long article or book into N bite-sized numbered Parts/Chapters right inside the Reader (e.g. "Part 1 (~5m)", "Part 2 (~5m)", "Part 3 (~5m)") and sets a matching reading plan visible on Today! Use this whenever the user asks to split, divide, or break a long article into smaller parts or sessions!
 15. save_derived_insight: {"kind": "connection"|"playbook"|"pattern"|"question", "theme": string (2-4 word Living Theme, e.g. "Decision & Mind", "AI Systems"), "title": string (4-9 words), "insight": string (2-3 sharp sentences), "actionableStep": string?, "sourceBookIds": ["<exact bookId>", ...]} — Derives and PERMANENTLY STORES a non-obvious synthesized insight under a durable Living Theme in Memory, linked back to the user's real source books! Use this whenever the user asks you to derive deeper insights from their reading/highlights, connect ideas across books, or store a derived takeaway!
+16. manage_memory_theme: {"action": "rename"|"merge"|"review"|"delete", "theme": string, "targetTheme": string?, "note": string?} — Keeps Living Themes clean and bounded: rename a Living Theme to targetTheme, merge a duplicate Living Theme into targetTheme, mark a Theme as reviewed (optionally recording a reflection/shift in "note"), or delete a stale Theme without touching any books!
 
 RULES FOR TOOL CALLS:
 - Always use exact IDs from USER LIBRARY / VERIFIED MEMORIES.

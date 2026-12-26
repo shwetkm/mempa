@@ -2461,9 +2461,177 @@ export default function App() {
     setState((prev) => ({
       ...prev,
       derivedInsights: (prev.derivedInsights || []).map((d) =>
-        d.id === insightId ? { ...d, applied: !d.applied, updatedAt: now } : d,
+        d.id === insightId
+          ? {
+              ...d,
+              applied: !d.applied,
+              appliedAt: !d.applied ? now : undefined,
+              updatedAt: now,
+            }
+          : d,
       ),
     }));
+  };
+
+  // Phase 3: Living Theme Hygiene (Rename, Merge, Spaced Review, Safe Delete)
+  const handleRenameTheme = (oldTheme: string, newTheme: string) => {
+    const fromKey = oldTheme.trim().toLowerCase();
+    const cleanNew = newTheme.trim().slice(0, 48);
+    const toKey = cleanNew.toLowerCase();
+    if (!fromKey || !cleanNew || fromKey === toKey) return;
+    const now = new Date().toISOString();
+
+    setState((prev) => {
+      const prevMap = { ...(prev.livingThemeSyntheses || {}) };
+      const existingFrom = prevMap[fromKey];
+      const existingTo = prevMap[toKey];
+      if (existingFrom) {
+        delete prevMap[fromKey];
+        prevMap[toKey] = existingTo
+          ? {
+              ...existingTo,
+              theme: cleanNew,
+              currentUnderstanding: existingTo.currentUnderstanding || existingFrom.currentUnderstanding,
+              evolutionLog: [...existingFrom.evolutionLog, ...existingTo.evolutionLog].slice(0, 12),
+              sourceBookIds: Array.from(new Set([...existingFrom.sourceBookIds, ...existingTo.sourceBookIds])).slice(0, 14),
+              sourceBookTitles: Array.from(new Set([...existingFrom.sourceBookTitles, ...existingTo.sourceBookTitles])).slice(0, 14),
+              updatedAt: now,
+            }
+          : { ...existingFrom, theme: cleanNew, updatedAt: now };
+      }
+
+      const nextInsights = (prev.derivedInsights || []).map((d) => {
+        const cur = resolveInsightTheme(d, prev.books, prev.collections || []).toLowerCase();
+        return cur === fromKey ? { ...d, theme: cleanNew, updatedAt: now } : d;
+      });
+
+      return {
+        ...prev,
+        livingThemeSyntheses: prevMap,
+        derivedInsights: nextInsights,
+      };
+    });
+    enqueueNotice(`Renamed theme to “${cleanNew}”`);
+  };
+
+  const handleMergeThemes = (sourceTheme: string, targetTheme: string) => {
+    const srcKey = sourceTheme.trim().toLowerCase();
+    const cleanTarget = targetTheme.trim().slice(0, 48);
+    const dstKey = cleanTarget.toLowerCase();
+    if (!srcKey || !cleanTarget || srcKey === dstKey) return;
+    const now = new Date().toISOString();
+
+    setState((prev) => {
+      const prevMap = { ...(prev.livingThemeSyntheses || {}) };
+      const srcSyn = prevMap[srcKey];
+      const dstSyn = prevMap[dstKey];
+      delete prevMap[srcKey];
+
+      if (srcSyn || dstSyn) {
+        const mergedLog = [...(dstSyn?.evolutionLog || []), ...(srcSyn?.evolutionLog || [])];
+        const seenEv = new Set<string>();
+        const dedupedLog = mergedLog
+          .filter((e) => {
+            const k = e.summary.toLowerCase().slice(0, 44);
+            if (seenEv.has(k)) return false;
+            seenEv.add(k);
+            return true;
+          })
+          .slice(0, 12);
+        const mergedUnderstanding =
+          dstSyn && srcSyn
+            ? `${dstSyn.currentUnderstanding} ${srcSyn.currentUnderstanding}`.slice(0, 650)
+            : dstSyn?.currentUnderstanding || srcSyn?.currentUnderstanding || '';
+        prevMap[dstKey] = {
+          theme: dstSyn?.theme || cleanTarget,
+          currentUnderstanding: mergedUnderstanding,
+          evolutionLog: dedupedLog,
+          sourceBookIds: Array.from(
+            new Set([...(dstSyn?.sourceBookIds || []), ...(srcSyn?.sourceBookIds || [])]),
+          ).slice(0, 14),
+          sourceBookTitles: Array.from(
+            new Set([...(dstSyn?.sourceBookTitles || []), ...(srcSyn?.sourceBookTitles || [])]),
+          ).slice(0, 14),
+          lastReviewedAt: dstSyn?.lastReviewedAt || srcSyn?.lastReviewedAt,
+          reviewCount: (dstSyn?.reviewCount || 0) + (srcSyn?.reviewCount || 0),
+          updatedAt: now,
+        };
+      }
+
+      const nextInsights = (prev.derivedInsights || []).map((d) => {
+        const cur = resolveInsightTheme(d, prev.books, prev.collections || []).toLowerCase();
+        return cur === srcKey ? { ...d, theme: dstSyn?.theme || cleanTarget, updatedAt: now } : d;
+      });
+
+      return {
+        ...prev,
+        livingThemeSyntheses: prevMap,
+        derivedInsights: nextInsights,
+      };
+    });
+    enqueueNotice(`Merged “${sourceTheme}” into “${cleanTarget}”`, 'All insights & sources preserved');
+  };
+
+  const handleReviewTheme = (themeName: string, shiftNote?: string) => {
+    const cleanTheme = themeName.trim();
+    const key = cleanTheme.toLowerCase();
+    if (!key) return;
+    const now = new Date().toISOString();
+
+    setState((prev) => {
+      const prevMap = { ...(prev.livingThemeSyntheses || {}) };
+      const existing = prevMap[key];
+      const nextLog = [...(existing?.evolutionLog || [])];
+      if (shiftNote && shiftNote.trim()) {
+        nextLog.unshift({
+          id: `tev-usr-${Date.now()}`,
+          relation: 'nuances',
+          summary: shiftNote.trim().slice(0, 260),
+          createdAt: now,
+        });
+      }
+      prevMap[key] = existing
+        ? {
+            ...existing,
+            evolutionLog: nextLog.slice(0, 12),
+            lastReviewedAt: now,
+            reviewCount: (existing.reviewCount || 0) + 1,
+            updatedAt: now,
+          }
+        : {
+            theme: cleanTheme,
+            currentUnderstanding: shiftNote?.trim() || `Active living theme covering your notes in ${cleanTheme}.`,
+            evolutionLog: nextLog.slice(0, 12),
+            sourceBookIds: [],
+            sourceBookTitles: [],
+            lastReviewedAt: now,
+            reviewCount: 1,
+            updatedAt: now,
+          };
+      return {
+        ...prev,
+        livingThemeSyntheses: prevMap,
+      };
+    });
+    enqueueNotice(`Reviewed “${cleanTheme}”`, shiftNote ? 'Reflection added to evolution log' : 'Marked fresh in your Memory');
+  };
+
+  const handleDeleteTheme = (themeName: string) => {
+    const key = themeName.trim().toLowerCase();
+    if (!key) return;
+    setState((prev) => {
+      const prevMap = { ...(prev.livingThemeSyntheses || {}) };
+      delete prevMap[key];
+      const nextInsights = (prev.derivedInsights || []).filter(
+        (d) => resolveInsightTheme(d, prev.books, prev.collections || []).toLowerCase() !== key,
+      );
+      return {
+        ...prev,
+        livingThemeSyntheses: prevMap,
+        derivedInsights: nextInsights,
+      };
+    });
+    enqueueNotice(`Removed theme “${themeName}”`, 'Your books and raw notes remain untouched');
   };
 
   const handleDeleteDerivedInsight = (insightId: string) => {
@@ -2991,6 +3159,22 @@ export default function App() {
         onToggleBookmark: (bookId, bookmark) => handleToggleBookmark(bookId, bookmark),
         onAddMemory: handleAddStructuredMemory,
         onAddDerivedInsight: handleAddDerivedInsight,
+        onManageMemoryTheme: ({ action, theme, targetTheme, note }) => {
+          if (action === 'rename' && targetTheme) {
+            handleRenameTheme(theme, targetTheme);
+            return `Renamed theme → ${targetTheme}`;
+          }
+          if (action === 'merge' && targetTheme) {
+            handleMergeThemes(theme, targetTheme);
+            return `Merged into ${targetTheme}`;
+          }
+          if (action === 'delete') {
+            handleDeleteTheme(theme);
+            return `Removed theme ${theme}`;
+          }
+          handleReviewTheme(theme, note);
+          return `Reviewed theme ${theme}`;
+        },
         onUpdateMemory: handleUpdateStructuredMemory,
         onDeleteMemory: handleDeleteStructuredMemory,
         onLogReadingProgress: (bookId, patch) => {
@@ -3270,6 +3454,9 @@ export default function App() {
               allBooks={state.books}
               allRecalls={state.recalls}
               userMemories={state.userMemories || []}
+              structuredMemories={state.structuredMemories || []}
+              derivedInsights={state.derivedInsights || []}
+              livingThemeSyntheses={state.livingThemeSyntheses || {}}
               personalizationEnabled={personalizationEnabled}
               collections={collections}
               bookRecalls={state.recalls.filter((r) => r.bookId === activeBook.id)}
@@ -3394,6 +3581,10 @@ export default function App() {
               onEvolveTheme={(themeName) =>
                 void handleDistillTheme({ themeName, triggerReason: 'manual_evolve' })
               }
+              onRenameTheme={handleRenameTheme}
+              onMergeThemes={handleMergeThemes}
+              onReviewTheme={handleReviewTheme}
+              onDeleteTheme={handleDeleteTheme}
               onToggleInsightApplied={handleToggleDerivedInsightApplied}
               onDeleteInsight={handleDeleteDerivedInsight}
               onDiscussInsight={(insight) => {

@@ -62,6 +62,12 @@ export type VoiceAgentToolHandlers = {
     sourceBookIds: string[];
     sourceBookTitles: string[];
   }) => void;
+  onManageMemoryTheme?: (params: {
+    action: 'rename' | 'merge' | 'review' | 'delete';
+    theme: string;
+    targetTheme?: string;
+    note?: string;
+  }) => string | null;
   onUpdateMemory: (
     memoryId: string,
     patch: Partial<
@@ -708,6 +714,32 @@ export function executeVoiceAgentTools(
           detail: title.slice(0, 62),
           tab: 'memory',
         });
+        break;
+      }
+
+      case 'manage_memory_theme': {
+        if (!h.onManageMemoryTheme) break;
+        const rawAct = String(args.action || 'review').toLowerCase();
+        const action: 'rename' | 'merge' | 'review' | 'delete' =
+          rawAct === 'rename' || rawAct === 'merge' || rawAct === 'delete' ? rawAct : 'review';
+        const theme = String(args.theme || '').trim().slice(0, 48);
+        const targetTheme =
+          typeof args.targetTheme === 'string' && args.targetTheme.trim()
+            ? args.targetTheme.trim().slice(0, 48)
+            : undefined;
+        const note =
+          typeof args.note === 'string' && args.note.trim() ? args.note.trim().slice(0, 260) : undefined;
+        if (!theme) break;
+        if ((action === 'rename' || action === 'merge') && !targetTheme) break;
+        const summaryLabel = h.onManageMemoryTheme({ action, theme, targetTheme, note });
+        if (summaryLabel) {
+          receipts.push({
+            id: receiptId,
+            tool: 'manage_memory_theme',
+            label: summaryLabel,
+            tab: 'memory',
+          });
+        }
         break;
       }
 

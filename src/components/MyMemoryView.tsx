@@ -6,10 +6,13 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Download,
   GitBranch,
+  GitMerge,
   Layers,
   Loader2,
   Mic,
+  MoreHorizontal,
   Pencil,
   Plus,
   Search,
@@ -32,8 +35,16 @@ import {
   collectUnifiedStructuredMemories,
   MEMORY_CATEGORY_META,
 } from '../lib/memoryEngine';
-import { buildLivingThemes } from '../lib/memoryThemes';
-import { searchMemorySemantically, type SemanticMemoryHit } from '../lib/sarvamApi';
+import {
+  buildLivingThemes,
+  exportMemoryAsMarkdown,
+  pickThemeDueForReview,
+} from '../lib/memoryThemes';
+import {
+  fetchPaginatedMemoryFeed,
+  searchMemorySemantically,
+  type SemanticMemoryHit,
+} from '../lib/sarvamApi';
 import { formatTimestamp } from '../lib/srs';
 
 type MyMemoryViewProps = {
@@ -48,6 +59,10 @@ type MyMemoryViewProps = {
   synthesizingTheme?: string | null;
   onSynthesizeInsights: (focusTheme?: string) => void;
   onEvolveTheme?: (themeName: string) => void;
+  onRenameTheme?: (oldTheme: string, newTheme: string) => void;
+  onMergeThemes?: (sourceTheme: string, targetTheme: string) => void;
+  onReviewTheme?: (themeName: string, shiftNote?: string) => void;
+  onDeleteTheme?: (themeName: string) => void;
   onToggleInsightApplied: (insightId: string) => void;
   onDeleteInsight: (insightId: string) => void;
   onDiscussInsight: (insight: DerivedInsight) => void;
@@ -111,6 +126,10 @@ export function MyMemoryView({
   synthesizingTheme = null,
   onSynthesizeInsights,
   onEvolveTheme,
+  onRenameTheme,
+  onMergeThemes,
+  onReviewTheme,
+  onDeleteTheme,
   onToggleInsightApplied,
   onDeleteInsight,
   onDiscussInsight,
@@ -128,6 +147,14 @@ export function MyMemoryView({
   const [semanticLoading, setSemanticLoading] = useState(false);
   const [rawArchiveExpanded, setRawArchiveExpanded] = useState(true);
   const [visibleRawCount, setVisibleRawCount] = useState(RAW_ARCHIVE_PAGE_SIZE);
+  const [serverExtraItems, setServerExtraItems] = useState<StructuredMemoryItem[]>([]);
+  const [serverNextOffset, setServerNextOffset] = useState<number | null>(null);
+  const [serverHasMore, setServerHasMore] = useState(false);
+  const [loadingMoreServer, setLoadingMoreServer] = useState(false);
+  const [themeMenuOpen, setThemeMenuOpen] = useState<string | null>(null);
+  const [renamingTheme, setRenamingTheme] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [confirmDeleteTheme, setConfirmDeleteTheme] = useState<string | null>(null);
   const [quickNote, setQuickNote] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
@@ -137,21 +164,51 @@ export function MyMemoryView({
     [structuredMemories],
   );
 
-  const unified = useMemo(
-    () =>
-      collectUnifiedStructuredMemories({
-        structuredMemories,
-        books,
-        recalls,
-        userMemories,
-      }),
-    [structuredMemories, books, recalls, userMemories],
-  );
+  const unified = useMemo(() => {
+    const base = collectUnifiedStructuredMemories({
+      structuredMemories,
+      books,
+      recalls,
+      userMemories,
+    });
+    if (serverExtraItems.length === 0) return base;
+    const seen = new Set(base.map((m) => m.id));
+    return [...base, ...serverExtraItems.filter((m) => !seen.has(m.id))];
+  }, [structuredMemories, books, recalls, userMemories, serverExtraItems]);
+
+  // Phase 3: Probe server-side Neon paginated feed once per category (graceful no-op on local preview)
+  useEffect(() => {
+    let cancelled = false;
+    void fetchPaginatedMemoryFeed({
+      category: catFilter,
+      limit: RAW_ARCHIVE_PAGE_SIZE,
+      offset: 0,
+    })
+      .then((res) => {
+        if (cancelled || res.source !== 'neon') return;
+        setServerHasMore(Boolean(res.hasMore));
+        setServerNextOffset(res.nextOffset);
+        if (Array.isArray(res.items) && res.items.length > 0) {
+          setServerExtraItems(res.items);
+        }
+      })
+      .catch(() => {
+        // Silent fallback to local pagination
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [catFilter]);
 
   // Layer 1: Living Themes (auto-evolved syntheses + compounded insights)
   const livingThemes = useMemo(
     () => buildLivingThemes({ derivedInsights, livingThemeSyntheses, books, collections }),
     [derivedInsights, livingThemeSyntheses, books, collections],
+  );
+
+  const dueReviewTheme = useMemo(
+    () => pickThemeDueForReview(livingThemes),
+    [livingThemes],
   );
 
   const visibleThemes = useMemo(() => {
@@ -254,6 +311,45 @@ export function MyMemoryView({
     });
   };
 
+  const handleExportMarkdown = () => {
+    const md = exportMemoryAsMarkdown({ themes: livingThemes, memories: unified });
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `mempa-living-memory-${new Date().toISOString().slice(0, 10)}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleLoadMoreRaw = async () => {
+    setVisibleRawCount((c) => c + RAW_ARCHIVE_PAGE_SIZE);
+    if (serverHasMore && serverNextOffset !== null && !loadingMoreServer) {
+      setLoadingMoreServer(true);
+      try {
+        const res = await fetchPaginatedMemoryFeed({
+          category: catFilter,
+          limit: RAW_ARCHIVE_PAGE_SIZE,
+          offset: serverNextOffset,
+        });
+        if (res.source === 'neon') {
+          setServerHasMore(Boolean(res.hasMore));
+          setServerNextOffset(res.nextOffset);
+          if (Array.isArray(res.items) && res.items.length > 0) {
+            setServerExtraItems((prev) => {
+              const seen = new Set(prev.map((x) => x.id));
+              return [...prev, ...res.items.filter((x) => !seen.has(x.id))];
+            });
+          }
+        }
+      } finally {
+        setLoadingMoreServer(false);
+      }
+    }
+  };
+
   const handleQuickAdd = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = quickNote.trim();
@@ -303,11 +399,69 @@ export function MyMemoryView({
               placeholder="Semantic search across all reads…"
               aria-label="Semantic search memory"
               className="commitment-date-input"
-              style={{ paddingInlineStart: '2rem', inlineSize: '260px' }}
+              style={{ paddingInlineStart: '2rem', inlineSize: '250px' }}
             />
           </div>
+          {(livingThemes.length > 0 || unified.length > 0) && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={handleExportMarkdown}
+              title="Download all Living Themes, evolution logs & notes as portable Markdown"
+            >
+              <Download size={13} /> Export .md
+            </button>
+          )}
         </div>
       </section>
+
+      {/* Phase 3: Calm Spaced Theme Check-In (at most ONE theme due for a 30-second refresh) */}
+      {dueReviewTheme && !query.trim() && onReviewTheme && (
+        <section className="memory-checkin-card" aria-label="Concept check-in">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem', flex: 1, minInlineSize: 0 }}>
+            <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', letterSpacing: '0.07em' }}>
+              CONCEPT CHECK-IN · {dueReviewTheme.theme.toUpperCase()}
+            </span>
+            <p style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '0.98rem', lineHeight: 1.48, color: 'var(--ink-primary)' }}>
+              {dueReviewTheme.synthesis?.currentUnderstanding ||
+                dueReviewTheme.insights[0]?.insight ||
+                `Revisit your ideas in ${dueReviewTheme.theme}.`}
+            </p>
+          </div>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => onReviewTheme(dueReviewTheme.theme)}
+            >
+              <CheckCircle2 size={13} /> Still true
+            </button>
+            <button
+              type="button"
+              className="btn btn-soft btn-sm"
+              onClick={() =>
+                onDiscussInsight({
+                  id: `rev-${dueReviewTheme.theme}`,
+                  kind: 'pattern',
+                  theme: dueReviewTheme.theme,
+                  title: `Check-in on ${dueReviewTheme.theme}`,
+                  insight:
+                    dueReviewTheme.synthesis?.currentUnderstanding ||
+                    dueReviewTheme.insights[0]?.insight ||
+                    `Let's review how my thinking in ${dueReviewTheme.theme} has evolved.`,
+                  sourceBookIds: dueReviewTheme.sourceBooks.map((b) => b.id),
+                  sourceBookTitles: dueReviewTheme.sourceBooks.map((b) => b.title),
+                  createdBy: 'synthesize_button',
+                  createdAt: dueReviewTheme.latestAt,
+                  updatedAt: dueReviewTheme.latestAt,
+                })
+              }
+            >
+              <Mic size={12} /> Reflect
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Live Semantic Retrieval Results Panel (appears when searching 3+ chars) */}
       {query.trim().length >= 3 && (
@@ -462,25 +616,160 @@ export function MyMemoryView({
                       </span>
                     </button>
 
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      style={{ fontSize: '0.73rem', color: 'var(--brand-forest)', flexShrink: 0 }}
-                      disabled={synthesizingInsights}
-                      onClick={() =>
-                        onEvolveTheme ? onEvolveTheme(group.theme) : onSynthesizeInsights(group.theme)
-                      }
-                    >
-                      {isDeepeningThis ? (
-                        <>
-                          <Loader2 size={12} className="spin" /> Evolving…
-                        </>
-                      ) : (
-                        <>
-                          <GitBranch size={12} /> Evolve theme
-                        </>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ fontSize: '0.73rem', color: 'var(--brand-forest)', flexShrink: 0 }}
+                        disabled={synthesizingInsights}
+                        onClick={() =>
+                          onEvolveTheme ? onEvolveTheme(group.theme) : onSynthesizeInsights(group.theme)
+                        }
+                      >
+                        {isDeepeningThis ? (
+                          <>
+                            <Loader2 size={12} className="spin" /> Evolving…
+                          </>
+                        ) : (
+                          <>
+                            <GitBranch size={12} /> Evolve theme
+                          </>
+                        )}
+                      </button>
+
+                      {/* Theme Hygiene Menu (Rename, Merge into another Theme, Review, Safe Remove) */}
+                      {(onRenameTheme || onMergeThemes || onDeleteTheme) && (
+                        <div style={{ position: 'relative' }}>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            style={{ padding: '0.22rem' }}
+                            aria-label={`Manage theme ${group.theme}`}
+                            aria-expanded={themeMenuOpen === group.theme}
+                            onClick={() => {
+                              setConfirmDeleteTheme(null);
+                              setRenamingTheme(null);
+                              setThemeMenuOpen(themeMenuOpen === group.theme ? null : group.theme);
+                            }}
+                          >
+                            <MoreHorizontal size={14} />
+                          </button>
+
+                          {themeMenuOpen === group.theme && (
+                            <div className="reader-popover reader-popover-right" role="menu" style={{ minInlineSize: '220px' }}>
+                              {renamingTheme === group.theme && onRenameTheme ? (
+                                <form
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    if (renameDraft.trim()) {
+                                      onRenameTheme(group.theme, renameDraft.trim());
+                                      if (selectedTheme === group.theme) setSelectedTheme(renameDraft.trim());
+                                    }
+                                    setRenamingTheme(null);
+                                    setThemeMenuOpen(null);
+                                  }}
+                                  style={{ display: 'flex', gap: '0.3rem', padding: '0.2rem' }}
+                                >
+                                  <input
+                                    type="text"
+                                    autoFocus
+                                    value={renameDraft}
+                                    onChange={(e) => setRenameDraft(e.target.value)}
+                                    className="commitment-date-input"
+                                    style={{ flex: 1, minInlineSize: 0, fontSize: '0.78rem', padding: '0.25rem 0.45rem' }}
+                                    aria-label="New theme name"
+                                  />
+                                  <button type="submit" className="btn btn-primary btn-sm" style={{ padding: '0.2rem 0.45rem' }}>
+                                    <Check size={12} />
+                                  </button>
+                                </form>
+                              ) : (
+                                onRenameTheme && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    style={{ justifyContent: 'flex-start' }}
+                                    onClick={() => {
+                                      setRenamingTheme(group.theme);
+                                      setRenameDraft(group.theme);
+                                    }}
+                                  >
+                                    <Pencil size={12} /> Rename theme
+                                  </button>
+                                )
+                              )}
+
+                              {onMergeThemes && livingThemes.length >= 2 && (
+                                <div style={{ borderBlockStart: '1px solid var(--border-hairline)', borderBlockEnd: '1px solid var(--border-hairline)', padding: '0.3rem 0.25rem', marginBlock: '0.2rem' }}>
+                                  <span style={{ fontSize: '0.66rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: '0.25rem', marginBlockEnd: '0.25rem' }}>
+                                    <GitMerge size={11} /> Merge into
+                                  </span>
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem', maxBlockSize: '110px', overflowY: 'auto' }}>
+                                    {livingThemes
+                                      .filter((other) => other.theme !== group.theme)
+                                      .map((other) => (
+                                        <button
+                                          key={other.theme}
+                                          type="button"
+                                          className="btn btn-ghost btn-sm"
+                                          style={{ justifyContent: 'flex-start', fontSize: '0.75rem', padding: '0.18rem 0.35rem' }}
+                                          onClick={() => {
+                                            onMergeThemes(group.theme, other.theme);
+                                            if (selectedTheme === group.theme) setSelectedTheme(other.theme);
+                                            setThemeMenuOpen(null);
+                                          }}
+                                        >
+                                          → {other.theme}
+                                        </button>
+                                      ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {onReviewTheme && (
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  style={{ justifyContent: 'flex-start' }}
+                                  onClick={() => {
+                                    onReviewTheme(group.theme);
+                                    setThemeMenuOpen(null);
+                                  }}
+                                >
+                                  <CheckCircle2 size={12} /> Mark reviewed
+                                </button>
+                              )}
+
+                              {onDeleteTheme &&
+                                (confirmDeleteTheme === group.theme ? (
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    style={{ background: 'var(--brand-coral)', color: '#fff', borderColor: 'var(--brand-coral)' }}
+                                    onClick={() => {
+                                      onDeleteTheme(group.theme);
+                                      if (selectedTheme === group.theme) setSelectedTheme('all');
+                                      setConfirmDeleteTheme(null);
+                                      setThemeMenuOpen(null);
+                                    }}
+                                  >
+                                    Confirm remove theme
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    style={{ justifyContent: 'flex-start', color: 'var(--brand-coral)' }}
+                                    onClick={() => setConfirmDeleteTheme(group.theme)}
+                                  >
+                                    <Trash2 size={12} /> Remove theme
+                                  </button>
+                                ))}
+                            </div>
+                          )}
+                        </div>
                       )}
-                    </button>
+                    </div>
                   </div>
 
                   {!isCollapsed && (
@@ -806,14 +1095,23 @@ export function MyMemoryView({
                   );
                 })}
 
-                {remainingRaw > 0 && (
+                {(remainingRaw > 0 || serverHasMore) && (
                   <div style={{ display: 'flex', justifyContent: 'center', paddingBlockStart: '0.25rem' }}>
                     <button
                       type="button"
                       className="btn btn-soft btn-sm"
-                      onClick={() => setVisibleRawCount((c) => c + RAW_ARCHIVE_PAGE_SIZE)}
+                      disabled={loadingMoreServer}
+                      onClick={() => void handleLoadMoreRaw()}
                     >
-                      Show more ({remainingRaw} remaining)
+                      {loadingMoreServer ? (
+                        <>
+                          <Loader2 size={12} className="spin" /> Loading…
+                        </>
+                      ) : remainingRaw > 0 ? (
+                        `Show more (${remainingRaw} remaining)`
+                      ) : (
+                        'Load older from cloud'
+                      )}
                     </button>
                   </div>
                 )}

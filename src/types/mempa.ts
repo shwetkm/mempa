@@ -76,7 +76,8 @@ export type VoiceAgentToolCall = {
     | 'triage_backlog'
     | 'control_voice_agent'
     | 'split_into_sections'
-    | 'save_derived_insight';
+    | 'save_derived_insight'
+    | 'manage_memory_theme';
   args: Record<string, unknown>;
 };
 
@@ -138,6 +139,8 @@ export type LivingThemeSynthesis = {
   sourceBookIds: string[];
   sourceBookTitles: string[];
   lastTriggerBookId?: string;
+  lastReviewedAt?: string;
+  reviewCount?: number;
   updatedAt: string;
 };
 
@@ -152,6 +155,7 @@ export type DerivedInsight = {
   sourceBookIds: string[];
   sourceBookTitles: string[];
   applied?: boolean;
+  appliedAt?: string;
   createdBy: 'voice_agent' | 'synthesize_button' | 'auto_distill';
   createdAt: string;
   updatedAt: string;

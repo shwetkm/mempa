@@ -1,4 +1,10 @@
-import type { Book, Collection, DerivedInsight, LivingThemeSynthesis } from '../types/mempa';
+import type {
+  Book,
+  Collection,
+  DerivedInsight,
+  LivingThemeSynthesis,
+  StructuredMemoryItem,
+} from '../types/mempa';
 import { getBookCollectionIds } from './coach';
 
 export type LivingThemeGroup = {
@@ -144,4 +150,89 @@ export function buildLivingThemes(params: {
       if (weightB !== weightA) return weightB - weightA;
       return Date.parse(b.latestAt) - Date.parse(a.latestAt);
     });
+}
+
+/**
+ * Picks at most ONE Living Theme ready for a calm concept-level check-in
+ * (never reviewed yet or last reviewed >= 3 days ago, with a synthesis or applied playbook).
+ */
+export function pickThemeDueForReview(themes: LivingThemeGroup[]): LivingThemeGroup | null {
+  const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  const candidates = themes.filter((t) => {
+    const hasSubstance = Boolean(t.synthesis?.currentUnderstanding) || t.appliedCount > 0 || t.insights.length >= 2;
+    if (!hasSubstance) return false;
+    const lastRev = t.synthesis?.lastReviewedAt ? Date.parse(t.synthesis.lastReviewedAt) : 0;
+    if (!lastRev) return true;
+    return now - lastRev >= THREE_DAYS_MS;
+  });
+  if (candidates.length === 0) return null;
+  // Prioritize themes with active tensions or applied playbooks
+  candidates.sort((a, b) => {
+    const scoreA = (a.synthesis?.evolutionLog?.length || 0) * 2 + a.appliedCount * 2 + a.insights.length;
+    const scoreB = (b.synthesis?.evolutionLog?.length || 0) * 2 + b.appliedCount * 2 + b.insights.length;
+    return scoreB - scoreA;
+  });
+  return candidates[0];
+}
+
+/**
+ * Exports all Living Themes, Evolution Timelines, Synthesized Insights, and Saved Notes
+ * as clean portable Markdown (zero vendor lock-in).
+ */
+export function exportMemoryAsMarkdown(params: {
+  themes: LivingThemeGroup[];
+  memories: StructuredMemoryItem[];
+}): string {
+  const { themes, memories } = params;
+  const lines: string[] = [
+    '# Mempa — My Living Memory',
+    `_Exported ${new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}_`,
+    '',
+  ];
+
+  if (themes.length > 0) {
+    lines.push('## Living Themes', '');
+    for (const group of themes) {
+      lines.push(`### ${group.theme}`);
+      if (group.sourceBooks.length > 0) {
+        lines.push(`_Sources: ${group.sourceBooks.map((b) => b.title).join(', ')}_`, '');
+      }
+      if (group.synthesis?.currentUnderstanding) {
+        lines.push(`**Current Understanding:** ${group.synthesis.currentUnderstanding}`, '');
+      }
+      if (group.synthesis?.evolutionLog && group.synthesis.evolutionLog.length > 0) {
+        lines.push('**How Your View Evolved:**');
+        for (const ev of group.synthesis.evolutionLog) {
+          const bridge =
+            ev.fromBookTitle && ev.toBookTitle
+              ? ` (${ev.fromBookTitle} -> ${ev.toBookTitle})`
+              : '';
+          lines.push(`- **[${ev.relation.toUpperCase()}]**${bridge} ${ev.summary}`);
+        }
+        lines.push('');
+      }
+      if (group.insights.length > 0) {
+        lines.push('**Synthesized Insights & Playbooks:**');
+        for (const ins of group.insights) {
+          lines.push(
+            `- **${ins.title}** _(${ins.kind}${ins.applied ? ', applied' : ''})_: ${ins.insight}` +
+              (ins.actionableStep ? ` — *Next step:* ${ins.actionableStep}` : ''),
+          );
+        }
+        lines.push('');
+      }
+    }
+  }
+
+  if (memories.length > 0) {
+    lines.push('## Saved Notes & Highlights', '');
+    for (const m of memories) {
+      const src = m.sourceBookTitle ? ` _(${m.sourceBookTitle})_` : '';
+      lines.push(`- **[${m.category}]** ${m.content}${src}`);
+    }
+    lines.push('');
+  }
+
+  return lines.join('\n');
 }

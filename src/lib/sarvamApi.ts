@@ -1368,6 +1368,75 @@ export async function distillLivingTheme(params: {
   return data;
 }
 
+export type ReadingMemorySpark = {
+  id: string;
+  relation: 'contradicts' | 'nuances' | 'reinforces' | 'extends' | 'connection' | 'memory';
+  theme?: string;
+  sourceBookId: string;
+  sourceBookTitle: string;
+  snippet: string;
+  similarity: number;
+};
+
+export async function fetchReadingMemorySparks(params: {
+  activeBook: Book;
+  chapterTitle: string;
+  excerpt: string;
+  books: Book[];
+  collections: Collection[];
+  memories: StructuredMemoryItem[];
+  derivedInsights: DerivedInsight[];
+  livingThemeSyntheses?: Record<string, LivingThemeSynthesis>;
+  recalls: RecallSession[];
+}): Promise<{ latencyMs: number; sparks: ReadingMemorySpark[] }> {
+  const colNameById = new Map(params.collections.map((c) => [c.id, c.name]));
+  return callGateway('reading-sparks', {
+    activeBookId: params.activeBook.id,
+    activeBookTitle: params.activeBook.title,
+    chapterTitle: params.chapterTitle,
+    excerpt: params.excerpt.slice(0, 1400),
+    books: params.books.slice(0, 120).map((b) => {
+      const colIds = Array.from(
+        new Set([...(b.collectionIds || []), ...(b.collectionId ? [b.collectionId] : [])]),
+      );
+      return {
+        id: b.id,
+        title: b.title,
+        author: b.author,
+        category: b.category,
+        chapterTitle: b.chapterTitle,
+        archived: Boolean(b.archived),
+        collectionNames: colIds.map((cid) => colNameById.get(cid)).filter(Boolean),
+        highlights: b.highlights.slice(0, 8),
+        notes: b.notes.filter((n) => !n.deleted).map((n) => n.text).slice(0, 6),
+      };
+    }),
+    memories: params.memories.slice(0, 80).map((m) => ({
+      id: m.id,
+      category: m.category,
+      content: m.content,
+      sourceBookId: m.sourceBookId,
+      sourceBookTitle: m.sourceBookTitle,
+    })),
+    derivedInsights: params.derivedInsights.slice(0, 50).map((d) => ({
+      id: d.id,
+      kind: d.kind,
+      theme: d.theme,
+      title: d.title,
+      insight: d.insight,
+      sourceBookIds: d.sourceBookIds,
+      sourceBookTitles: d.sourceBookTitles,
+    })),
+    livingThemeSyntheses: params.livingThemeSyntheses || {},
+    recalls: params.recalls.slice(0, 40).map((r) => ({
+      id: r.id,
+      bookId: r.bookId,
+      bookTitle: r.bookTitle,
+      memoryCrystal: r.memoryCrystal,
+    })),
+  });
+}
+
 export async function fetchPaginatedMemoryFeed(params: {
   category?: string;
   theme?: string;
