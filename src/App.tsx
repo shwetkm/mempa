@@ -33,6 +33,7 @@ import type {
   SourceType,
   SupportedLanguageCode,
   UserMemory,
+  VoiceCompanionTurn,
   WeeklyReflectionEntry,
 } from './types/mempa';
 import { extractUserMemories, type DesignedCollectionGroup } from './lib/sarvamApi';
@@ -66,6 +67,8 @@ import { ReaderView } from './components/ReaderView';
 import { AssistantView, type AssistantSubTab } from './components/AssistantView';
 import { VoiceRecallDialog } from './components/VoiceRecallDialog';
 import { CommitmentPlannerModal } from './components/CommitmentPlannerModal';
+import { TalkToMempaView } from './components/TalkToMempaView';
+import { useMempaVoiceCompanion } from './hooks/useMempaVoiceCompanion';
 import { getActiveCommitmentForBook } from './lib/commitments';
 import { AddBookDialog, type ImportSourceTab } from './components/AddBookDialog';
 import { GoalSettingsDialog } from './components/GoalSettingsDialog';
@@ -124,8 +127,11 @@ export default function App() {
 
   const [recallBookId, setRecallBookId] = useState<string | null>(null);
   const recallBook = state.books.find((b) => b.id === recallBookId) || null;
-  const [commitmentModalBookId, setCommitmentModalBookId] = useState<string | null>(null);
-  const commitmentModalBook = state.books.find((b) => b.id === commitmentModalBookId) || null;
+  const [commitmentModalState, setCommitmentModalState] = useState<{
+    bookId: string | null;
+    justAdded: boolean;
+  }>({ bookId: null, justAdded: false });
+  const commitmentModalBook = state.books.find((b) => b.id === commitmentModalState.bookId) || null;
   const commitmentModalExisting = commitmentModalBook
     ? getActiveCommitmentForBook(state.readingCommitments, commitmentModalBook.id)
     : null;
@@ -1840,6 +1846,10 @@ export default function App() {
     setActiveBookId(stamped[0].id);
     setAutoListen(false);
     setActiveTab(stamped.length === 1 ? 'reader' : 'library');
+    // Immediately ask accountability questions via Mempa Voice Companion for newly added unread items
+    if (!stamped[0].finished) {
+      setCommitmentModalState({ bookId: stamped[0].id, justAdded: true });
+    }
   };
 
   const handleAppendChapter = (
@@ -2142,6 +2152,29 @@ export default function App() {
     }));
   };
 
+  // Persistent Voice Companion (Saaras STT + Sarvam 105B + Bulbul TTS)
+  const handleAppendVoiceTurns = (newTurns: VoiceCompanionTurn[]) => {
+    setState((prev) => ({
+      ...prev,
+      voiceCompanionTurns: [...(prev.voiceCompanionTurns || []), ...newTurns].slice(-60),
+    }));
+  };
+
+  const handleClearVoiceTurns = () => {
+    setState((prev) => ({ ...prev, voiceCompanionTurns: [] }));
+  };
+
+  const voiceCompanion = useMempaVoiceCompanion({
+    books: state.books,
+    recalls: state.recalls,
+    commitments: state.readingCommitments || [],
+    userMemories: state.userMemories || [],
+    personalizationEnabled,
+    languagePreferences: state.languagePreferences,
+    turns: state.voiceCompanionTurns || [],
+    onAppendTurns: handleAppendVoiceTurns,
+  });
+
   return (
     <div className="app-shell-v2">
       {activeTab !== 'reader' && (
@@ -2225,12 +2258,30 @@ export default function App() {
               weeklyReflections={state.weeklyReflections || []}
               onSaveWeeklyReflection={handleSaveWeeklyReflection}
               onOpenBook={handleOpenBook}
-              onOpenCommitment={(book) => setCommitmentModalBookId(book.id)}
+              onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
               onOpenLibrary={() => setActiveTab('library')}
               onOpenTalk={() => {
                 setAssistantSubTab('chat');
                 setActiveTab('talk');
               }}
+              voiceState={voiceCompanion.voiceState}
+              voiceError={voiceCompanion.errorMsg}
+              canRetryVoice={voiceCompanion.canRetry}
+              recentVoiceTurns={(state.voiceCompanionTurns || []).slice(-2)}
+              onStartVoice={() =>
+                void voiceCompanion.startListening({
+                  surface: 'today',
+                  focusBook: activeBook || null,
+                })
+              }
+              onStopVoice={(focusBook) =>
+                void voiceCompanion.stopListeningAndSend({ surface: 'today', focusBook })
+              }
+              onSendVoiceText={(text, focusBook) =>
+                void voiceCompanion.sendTextTurn(text, 'text', { surface: 'today', focusBook })
+              }
+              onInterruptVoice={() => void voiceCompanion.interrupt()}
+              onRetryVoice={() => void voiceCompanion.retryLastTurn()}
               onStartRecall={(b) => setRecallBookId(b.id)}
               onSnoozeRecall={handleSnoozeRecall}
               onOpenReviewMore={handleOpenReviewMore}
@@ -2257,7 +2308,21 @@ export default function App() {
               collections={collections}
               selectedCollectionId={selectedCollectionId}
               goal={state.goal}
-              onOpenCommitment={(book) => setCommitmentModalBookId(book.id)}
+              onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
+              voiceState={voiceCompanion.voiceState}
+              voiceError={voiceCompanion.errorMsg}
+              canRetryVoice={voiceCompanion.canRetry}
+              onStartVoice={() =>
+                void voiceCompanion.startListening({ surface: 'library', focusBook: null })
+              }
+              onStopVoice={() =>
+                void voiceCompanion.stopListeningAndSend({ surface: 'library', focusBook: null })
+              }
+              onSendVoiceText={(text) =>
+                void voiceCompanion.sendTextTurn(text, 'text', { surface: 'library', focusBook: null })
+              }
+              onInterruptVoice={() => void voiceCompanion.interrupt()}
+              onRetryVoice={() => void voiceCompanion.retryLastTurn()}
               onSelectCollection={setSelectedCollectionId}
               onCreateCollection={handleCreateCollection}
               onRenameCollection={handleRenameCollection}
@@ -2336,13 +2401,49 @@ export default function App() {
               onStartRecall={(b) => setRecallBookId(b.id)}
               onDeleteBook={handleDeleteBook}
               activeCommitment={getActiveCommitmentForBook(state.readingCommitments, activeBook.id)}
-              onOpenCommitment={(book) => setCommitmentModalBookId(book.id)}
+              onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
               onToggleBookmark={handleToggleBookmark}
               onDeleteBookmark={handleDeleteBookmark}
             />
           )}
 
-          {(activeTab === 'assistant' || activeTab === 'talk' || activeTab === 'memory') && (
+          {activeTab === 'talk' && (
+            <TalkToMempaView
+              books={state.books}
+              commitments={state.readingCommitments || []}
+              turns={state.voiceCompanionTurns || []}
+              voiceState={voiceCompanion.voiceState}
+              alwaysOnActive={voiceCompanion.alwaysOnActive}
+              micMuted={voiceCompanion.micMuted}
+              micLevel={voiceCompanion.micLevel}
+              vadSpeechActive={voiceCompanion.vadSpeechActive}
+              livePartialTranscript={voiceCompanion.livePartialTranscript}
+              sttTransport={voiceCompanion.sttTransport}
+              errorMsg={voiceCompanion.errorMsg}
+              canRetry={voiceCompanion.canRetry}
+              audioOutputEnabled={voiceCompanion.audioOutputEnabled}
+              languageCode={state.languagePreferences?.preferredExplanationLanguage || 'en-IN'}
+              onToggleAudioOutput={() => voiceCompanion.setAudioOutputEnabled((v) => !v)}
+              onStartAlwaysOn={(focusBook) =>
+                void voiceCompanion.startListening({ surface: 'talk', focusBook })
+              }
+              onToggleMute={(focusBook) =>
+                void voiceCompanion.toggleMute({ surface: 'talk', focusBook })
+              }
+              onStopAlwaysOn={() => void voiceCompanion.stopAlwaysOn()}
+              onSendText={(text, focusBook) =>
+                void voiceCompanion.sendTextTurn(text, 'text', { surface: 'talk', focusBook })
+              }
+              onInterrupt={() => void voiceCompanion.interrupt()}
+              onRetry={() => void voiceCompanion.retryLastTurn()}
+              onClearError={voiceCompanion.clearError}
+              onClearHistory={handleClearVoiceTurns}
+              onOpenBook={(id) => handleOpenBook(id, false)}
+              onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
+            />
+          )}
+
+          {(activeTab === 'assistant' || activeTab === 'memory') && (
             <AssistantView
               books={state.books}
               recalls={state.recalls}
@@ -2430,8 +2531,41 @@ export default function App() {
         open={Boolean(commitmentModalBook)}
         book={commitmentModalBook}
         existingCommitment={commitmentModalExisting}
+        justAdded={commitmentModalState.justAdded}
         defaultMinutes={state.goal.dailyGoalMinutes}
-        onClose={() => setCommitmentModalBookId(null)}
+        voiceState={voiceCompanion.voiceState}
+        voiceError={voiceCompanion.errorMsg}
+        onStartVoiceAnswer={(onResolved) =>
+          void voiceCompanion.startListening({
+            surface: 'commitment_onboarding',
+            focusBook: commitmentModalBook,
+            extraSystemContext:
+              'The user just added or is planning a reading commitment. Reply warmly in 1-2 short sentences acknowledging their pace, target date, or obstacle without guilt.',
+            onTranscriptResolved: onResolved,
+          })
+        }
+        onStopVoiceAnswer={() =>
+          voiceCompanion.stopListeningAndSend({
+            surface: 'commitment_onboarding',
+            focusBook: commitmentModalBook,
+            extraSystemContext:
+              'The user just added or is planning a reading commitment. Reply warmly in 1-2 short sentences acknowledging their pace, target date, or obstacle without guilt.',
+          })
+        }
+        onSendAccountabilityText={(text) =>
+          voiceCompanion.sendTextTurn(text, 'text', {
+            surface: 'commitment_onboarding',
+            focusBook: commitmentModalBook,
+            extraSystemContext:
+              'The user just added or is planning a reading commitment. Reply warmly in 1-2 short sentences acknowledging their pace, target date, or obstacle without guilt.',
+          })
+        }
+        onSpeakAccountabilityPrompt={(prompt) => void voiceCompanion.speakPrompt(prompt)}
+        onInterruptVoice={() => void voiceCompanion.interrupt()}
+        onClose={() => {
+          void voiceCompanion.interrupt();
+          setCommitmentModalState({ bookId: null, justAdded: false });
+        }}
         onSaveCommitment={handleSaveCommitment}
         onTogglePause={handleTogglePauseCommitment}
         onReschedule={handleRescheduleCommitment}

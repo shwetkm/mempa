@@ -5727,3 +5727,77 @@ html[data-theme='dark'] .commitment-chip.selected {
   color: #032517;
   border-color: #d5fae2;
 }
+
+/* ==========================================================================
+   Milestone 3 — Talk to Mempa Voice Companion Stage & Transcript
+   ========================================================================== */
+.talk-v2-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 1.75rem;
+  align-items: start;
+}
+
+.talk-voice-stage {
+  background: #032517;
+  color: #fcf9f4;
+  border-radius: var(--radius-md);
+  padding: 1.35rem 1.45rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
+.talk-main-mic-btn {
+  inline-size: 64px;
+  block-size: 64px;
+  border-radius: 9999px;
+  border: 2px solid rgba(213, 250, 226, 0.25);
+  background: #e05a36;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 150ms ease, background 150ms ease, box-shadow 150ms ease;
+}
+
+.talk-main-mic-btn:hover {
+  background: #ab3513;
+  transform: scale(1.03);
+}
+
+.talk-main-mic-btn.recording {
+  background: #fd6f49;
+}
+
+.talk-error-banner {
+  inline-size: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  background: rgba(253, 111, 73, 0.16);
+  border: 1px solid rgba(253, 111, 73, 0.45);
+  color: #fcf9f4;
+  font-size: 0.8rem;
+}
+
+.talk-transcript-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.talk-transcript-turn.user-turn {
+  padding-inline-start: 0.85rem;
+  border-inline-start: 2px solid var(--border-subtle);
+}
+
+@media (max-width: 960px) {
+  .talk-v2-grid {
+    grid-template-columns: 1fr;
+  }
+}

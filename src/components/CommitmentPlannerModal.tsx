@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowUp,
   BookOpen,
   Calendar,
   Check,
   Clock,
   FileText,
+  Mic,
   Pause,
   Play,
   RotateCcw,
+  Square,
   Trash2,
   X,
 } from 'lucide-react';
@@ -25,13 +28,26 @@ import {
   shiftTargetDate,
 } from '../lib/commitments';
 import { inferSourceType, SOURCE_TYPE_META } from '../lib/coach';
-import { MempaBookmarkLogo, MempaPresenceRibbon } from './MempaCompanionVisuals';
+import {
+  MempaBookmarkLogo,
+  MempaPresenceRibbon,
+  type CompanionVoiceState,
+} from './MempaCompanionVisuals';
+import { parseAccountabilityVoiceIntent } from '../hooks/useMempaVoiceCompanion';
 
 type CommitmentPlannerModalProps = {
   open: boolean;
   book: Book | null;
   existingCommitment: ReadingCommitment | null;
+  justAdded?: boolean;
   defaultMinutes?: number;
+  voiceState?: CompanionVoiceState;
+  voiceError?: string | null;
+  onStartVoiceAnswer?: (onResolved?: (transcript: string, reply: string | null) => void) => void;
+  onStopVoiceAnswer?: () => Promise<{ transcript: string | null; reply: string | null }>;
+  onSendAccountabilityText?: (text: string) => Promise<string | null>;
+  onSpeakAccountabilityPrompt?: (text: string) => void;
+  onInterruptVoice?: () => void;
   onClose: () => void;
   onSaveCommitment: (
     payload: Omit<ReadingCommitment, 'id' | 'createdAt' | 'updatedAt' | 'rescheduleCount'>,
@@ -63,7 +79,15 @@ export function CommitmentPlannerModal({
   open,
   book,
   existingCommitment,
+  justAdded = false,
   defaultMinutes = 15,
+  voiceState = 'idle',
+  voiceError = null,
+  onStartVoiceAnswer,
+  onStopVoiceAnswer,
+  onSendAccountabilityText,
+  onSpeakAccountabilityPrompt,
+  onInterruptVoice,
   onClose,
   onSaveCommitment,
   onTogglePause,
@@ -72,6 +96,8 @@ export function CommitmentPlannerModal({
   onSaveToWaiting,
 }: CommitmentPlannerModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const hydratedKeyRef = useRef<string | null>(null);
+  const promptedBookIdRef = useRef<string | null>(null);
 
   const [scopeType, setScopeType] = useState<CommitmentScopeType>('whole_item');
   const [selectedChapterIds, setSelectedChapterIds] = useState<string[]>([]);
@@ -83,6 +109,8 @@ export function CommitmentPlannerModal({
   const [obstacleNote, setObstacleNote] = useState<string>('');
   const [checkInEnabled, setCheckInEnabled] = useState<boolean>(true);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [voiceDraft, setVoiceDraft] = useState('');
+  const [voiceReplyLog, setVoiceReplyLog] = useState<Array<{ speaker: 'YOU' | 'MEMPA'; text: string }>>([]);
 
   // Sync dialog open/close
   useEffect(() => {
@@ -95,10 +123,20 @@ export function CommitmentPlannerModal({
     }
   }, [open]);
 
-  // Hydrate fields whenever book or existingCommitment changes
+  // Hydrate fields once per (open, book.id, existingCommitment?.id) session so re-renders never wipe edits
   useEffect(() => {
-    if (!open || !book) return;
+    if (!open || !book) {
+      hydratedKeyRef.current = null;
+      promptedBookIdRef.current = null;
+      return;
+    }
+    const sessionKey = `${book.id}:${existingCommitment?.id || 'new'}:${justAdded ? '1' : '0'}`;
+    if (hydratedKeyRef.current === sessionKey) return;
+    hydratedKeyRef.current = sessionKey;
+
     setConfirmCancel(false);
+    setVoiceDraft('');
+    setVoiceReplyLog([]);
     if (existingCommitment) {
       setScopeType(existingCommitment.scopeType);
       setSelectedChapterIds(existingCommitment.targetChapterIds || []);
@@ -121,7 +159,63 @@ export function CommitmentPlannerModal({
       setObstacleNote('');
       setCheckInEnabled(true);
     }
-  }, [open, book, existingCommitment, defaultMinutes]);
+
+    // Automatically ask accountability questions aloud when a book/article was just added
+    if (justAdded && onSpeakAccountabilityPrompt && promptedBookIdRef.current !== book.id) {
+      promptedBookIdRef.current = book.id;
+      const openingPrompt = `Another interesting read! Let's make sure ${book.title} doesn't just sit in your reading list. How much of it do you want to take on right now, and when would feel natural to finish?`;
+      onSpeakAccountabilityPrompt(openingPrompt);
+    }
+  }, [open, book, existingCommitment, defaultMinutes, justAdded, onSpeakAccountabilityPrompt]);
+
+  const applySpokenOrTypedIntent = (userText: string) => {
+    const patch = parseAccountabilityVoiceIntent(userText);
+    if (patch.targetMinutesPerSession) setTargetMinutes(patch.targetMinutesPerSession);
+    if (patch.cadence) setCadence(patch.cadence);
+    if (patch.targetDate !== undefined) setTargetDate(patch.targetDate);
+    if (patch.preferredTimeWindow) setPreferredTimeWindow(patch.preferredTimeWindow);
+    if (patch.obstacle) setObstacle(patch.obstacle);
+  };
+
+  const handleVoiceButton = async () => {
+    if (voiceState === 'listening' && onStopVoiceAnswer) {
+      const res = await onStopVoiceAnswer();
+      if (res.transcript) {
+        applySpokenOrTypedIntent(res.transcript);
+        setVoiceReplyLog((prev) => [
+          ...prev,
+          { speaker: 'YOU', text: res.transcript! },
+          ...(res.reply ? [{ speaker: 'MEMPA' as const, text: res.reply }] : []),
+        ]);
+      }
+    } else if ((voiceState === 'thinking' || voiceState === 'speaking') && onInterruptVoice) {
+      onInterruptVoice();
+    } else if (onStartVoiceAnswer) {
+      onStartVoiceAnswer((transcript, reply) => {
+        applySpokenOrTypedIntent(transcript);
+        setVoiceReplyLog((prev) => [
+          ...prev,
+          { speaker: 'YOU', text: transcript },
+          ...(reply ? [{ speaker: 'MEMPA' as const, text: reply }] : []),
+        ]);
+      });
+    }
+  };
+
+  const handleAccountabilityTextSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = voiceDraft.trim();
+    if (!cleaned) return;
+    setVoiceDraft('');
+    applySpokenOrTypedIntent(cleaned);
+    setVoiceReplyLog((prev) => [...prev, { speaker: 'YOU', text: cleaned }]);
+    if (onSendAccountabilityText) {
+      const reply = await onSendAccountabilityText(cleaned);
+      if (reply) {
+        setVoiceReplyLog((prev) => [...prev, { speaker: 'MEMPA', text: reply }]);
+      }
+    }
+  };
 
   const plan = useMemo(() => {
     if (!book) return null;
@@ -198,10 +292,14 @@ export function CommitmentPlannerModal({
           <MempaBookmarkLogo size={22} />
           <div>
             <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase', letterSpacing: '0.07em', display: 'block' }}>
-              {existingCommitment ? 'MANAGE READING COMMITMENT' : 'NEW READING COMMITMENT'}
+              {justAdded
+                ? 'JUST ADDED TO YOUR LIBRARY · ACCOUNTABILITY CHECK-IN'
+                : existingCommitment
+                  ? 'MANAGE READING COMMITMENT'
+                  : 'NEW READING COMMITMENT'}
             </span>
             <h2 id="commitment-modal-title" style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.25rem', fontWeight: 600 }}>
-              Plan a realistic pace together
+              {justAdded ? 'Let’s make a realistic plan for this read' : 'Plan a realistic pace together'}
             </h2>
           </div>
         </div>
@@ -230,29 +328,100 @@ export function CommitmentPlannerModal({
           </span>
         </article>
 
-        {/* 2. Forest-Ink Mempa Planning Stage */}
+        {/* 2. Forest-Ink Mempa Planning Stage (with Live Voice Accountability) */}
         <div className="commitment-mempa-stage">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
               <span className="mempa-dot-coral" aria-hidden="true" />
               <span className="font-mono-sm" style={{ color: '#d5fae2', letterSpacing: '0.07em' }}>
-                MEMPA · PLANNING TOGETHER
+                MEMPA · {justAdded ? 'ASKING ACCOUNTABILITY QUESTIONS' : 'PLANNING TOGETHER'}
               </span>
             </div>
-            {existingCommitment && (
-              <span className="font-mono-sm" style={{ color: existingCommitment.status === 'paused' ? '#f7d88b' : '#d5fae2' }}>
-                STATUS: {existingCommitment.status.toUpperCase()}
-              </span>
-            )}
+            <span className="font-mono-sm" style={{ color: voiceState === 'listening' ? '#fd6f49' : '#d5fae2' }}>
+              {voiceState === 'listening'
+                ? 'LISTENING…'
+                : voiceState === 'thinking'
+                  ? 'THINKING…'
+                  : voiceState === 'speaking'
+                    ? 'SPEAKING'
+                    : existingCommitment
+                      ? `STATUS: ${existingCommitment.status.toUpperCase()}`
+                      : 'VOICE OR TAP BELOW'}
+            </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
-            <MempaPresenceRibbon state="speaking" compact />
+            <MempaPresenceRibbon state={voiceState === 'idle' ? 'speaking' : voiceState} compact />
             <blockquote style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.08rem', lineHeight: 1.4, color: '#fcf9f4' }}>
-              {existingCommitment
-                ? '“Life shifts — let’s adjust the pace or pause cleanly without any guilt.”'
-                : '“Let’s make sure this doesn’t become another thing sitting in your list. Pick a pace that actually fits your week.”'}
+              {justAdded
+                ? `“Another interesting read! Let’s make sure “${book.title}” doesn’t become another thing sitting in your list. How much do you want to take on, and what pace feels realistic?”`
+                : existingCommitment
+                  ? '“Life shifts — let’s adjust the pace or pause cleanly without any guilt.”'
+                  : '“Let’s make sure this doesn’t become another thing sitting in your list. Pick a pace that actually fits your week.”'}
             </blockquote>
           </div>
+
+          {voiceReplyLog.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', padding: '0.55rem 0.7rem', borderRadius: '8px', background: 'rgba(255,255,255,0.08)', fontSize: '0.82rem' }}>
+              {voiceReplyLog.slice(-4).map((entry, idx) => (
+                <div key={idx} style={{ color: entry.speaker === 'YOU' ? '#d5fae2' : '#fcf9f4' }}>
+                  <strong className="font-mono-sm" style={{ color: entry.speaker === 'YOU' ? '#fd6f49' : '#d5fae2', marginInlineEnd: '0.4rem' }}>
+                    {entry.speaker} ·
+                  </strong>
+                  {entry.text}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {voiceError && (
+            <div className="talk-error-banner" role="alert">
+              <AlertCircle size={14} style={{ flexShrink: 0 }} />
+              <span>{voiceError}</span>
+            </div>
+          )}
+
+          {(onStartVoiceAnswer || onSendAccountabilityText) && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                {onStartVoiceAnswer && (
+                  <button
+                    type="button"
+                    className="mempa-voice-primary-btn"
+                    style={{ padding: '0.45rem 0.95rem', fontSize: '0.82rem' }}
+                    aria-pressed={voiceState === 'listening'}
+                    onClick={() => void handleVoiceButton()}
+                  >
+                    {voiceState === 'listening' ? <Square size={14} /> : <Mic size={14} />}
+                    <span>
+                      {voiceState === 'listening'
+                        ? 'Finish speaking'
+                        : 'Answer Mempa by voice'}
+                    </span>
+                  </button>
+                )}
+                {(voiceState === 'listening' || voiceState === 'thinking' || voiceState === 'speaking') && onInterruptVoice && (
+                  <button type="button" className="mempa-voice-interrupt-btn" onClick={onInterruptVoice}>
+                    <Square size={12} /> Interrupt
+                  </button>
+                )}
+              </div>
+
+              {onSendAccountabilityText && (
+                <form onSubmit={(e) => void handleAccountabilityTextSubmit(e)} className="mempa-text-fallback">
+                  <input
+                    type="text"
+                    value={voiceDraft}
+                    onChange={(e) => setVoiceDraft(e.target.value)}
+                    placeholder="Or answer in text (e.g. “20 min on weekdays by next week, late work evenings”)…"
+                    aria-label="Answer Mempa's accountability questions"
+                  />
+                  <button type="submit" disabled={!voiceDraft.trim() || voiceState === 'thinking'} aria-label="Send accountability answer">
+                    <ArrowUp size={14} />
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Quick Pause / Reschedule strip when editing an existing commitment */}

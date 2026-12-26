@@ -58,6 +58,21 @@ export type ReadingCommitment = {
   updatedAt: string;
 };
 
+export type VoiceCompanionSurface = 'today' | 'library' | 'reader' | 'talk' | 'commitment_onboarding';
+
+export type VoiceCompanionTurn = {
+  id: string;
+  role: 'user' | 'mempa';
+  text: string;
+  modality: 'voice' | 'text';
+  languageCode?: SupportedLanguageCode;
+  surface: VoiceCompanionSurface;
+  bookId?: string;
+  bookTitle?: string;
+  citations?: Array<{ bookId: string; title: string; location?: string; quote?: string }>;
+  createdAt: string;
+};
+
 export type CoachStyle = 'gentle' | 'balanced' | 'accountable';
 
 export type CoachPreferences = {
@@ -636,6 +651,7 @@ export type MempaReadState = {
   assistantThreads?: AssistantConversation[];
   readingSessions?: ReadingSessionRecord[];
   readingCommitments?: ReadingCommitment[];
+  voiceCompanionTurns?: VoiceCompanionTurn[];
   coachPreferences?: CoachPreferences;
   feedbackLog?: AppFeedbackEntry[];
   weeklyReflections?: WeeklyReflectionEntry[];

@@ -6,6 +6,7 @@
   "description": "Mempa Read — AI reading companion that helps you read more books and actually remember them, powered end-to-end by Sarvam AI.",
   "scripts": {
     "dev": "vite",
+    "ws-relay": "node ws-relay/server.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "db:migrate": "node db/migrate.mjs up",
@@ -25,8 +26,10 @@
     "@types/node": "^22.15.3",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
+    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^4.4.1",
     "typescript": "^5.8.3",
-    "vite": "^6.3.5"
+    "vite": "^6.3.5",
+    "ws": "^8.23.4"
   }
 }

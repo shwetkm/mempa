@@ -87,6 +87,14 @@ type BookshelfViewProps = {
   selectedCollectionId: string;
   goal: ReadingGoal;
   onOpenCommitment?: (book: Book) => void;
+  voiceState?: CompanionVoiceState;
+  voiceError?: string | null;
+  canRetryVoice?: boolean;
+  onStartVoice?: () => void;
+  onStopVoice?: () => void;
+  onSendVoiceText?: (text: string) => void;
+  onInterruptVoice?: () => void;
+  onRetryVoice?: () => void;
   onSelectCollection: (collectionId: string) => void;
   onCreateCollection: (
     name: string,
@@ -183,6 +191,14 @@ export function BookshelfView({
   selectedCollectionId,
   goal,
   onOpenCommitment,
+  voiceState,
+  voiceError,
+  canRetryVoice,
+  onStartVoice,
+  onStopVoice,
+  onSendVoiceText,
+  onInterruptVoice,
+  onRetryVoice,
   onSelectCollection,
   onCreateCollection,
   onRenameCollection,
@@ -888,8 +904,11 @@ export function BookshelfView({
             : `Your library has ${statusCounts.reading} in progress and ${statusCounts.waiting} waiting. Less collecting, more reading — want help choosing what deserves focus next?`
         }
         rememberedMeta={`${collections.length} COLLECTIONS · ${activeBooks.length} ACTIVE ITEMS · ${archivedCount} ARCHIVED`}
-        voiceState={libVoiceState}
+        voiceState={voiceState && voiceState !== 'idle' ? voiceState : libVoiceState}
         onVoiceStateChange={setLibVoiceState}
+        errorMsg={voiceError}
+        canRetry={canRetryVoice}
+        onRetry={onRetryVoice}
         quickActions={
           <>
             {unsortedCount > 0 && (
@@ -918,12 +937,30 @@ export function BookshelfView({
         draft={libCompanionDraft}
         onDraftChange={setLibCompanionDraft}
         onSubmitDraft={() => {
-          if (!libCompanionDraft.trim()) return;
-          setQuery(libCompanionDraft.trim());
+          const text = libCompanionDraft.trim();
+          if (!text) return;
           setLibCompanionDraft('');
+          if (onSendVoiceText) {
+            onSendVoiceText(text);
+          } else {
+            setQuery(text);
+          }
         }}
-        onStartSpeak={() => setLibVoiceState((s) => (s === 'listening' ? 'thinking' : 'listening'))}
-        onInterrupt={() => setLibVoiceState('idle')}
+        onStartSpeak={() => {
+          if (voiceState === 'listening' && onStopVoice) {
+            onStopVoice();
+          } else if ((voiceState === 'thinking' || voiceState === 'speaking') && onInterruptVoice) {
+            onInterruptVoice();
+          } else if (onStartVoice) {
+            onStartVoice();
+          } else {
+            setLibVoiceState((s) => (s === 'listening' ? 'thinking' : 'listening'));
+          }
+        }}
+        onInterrupt={() => {
+          if (onInterruptVoice) onInterruptVoice();
+          setLibVoiceState('idle');
+        }}
         placeholder="Ask Mempa to find or organize something in your library…"
       />
 

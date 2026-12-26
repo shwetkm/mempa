@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowUp, Mic, Square } from 'lucide-react';
+import { AlertCircle, ArrowUp, Mic, RefreshCw, Square } from 'lucide-react';
 
 export type CompanionVoiceState = 'idle' | 'listening' | 'thinking' | 'speaking';
 
@@ -156,6 +156,9 @@ export function MempaCompanionStage({
   onSubmitDraft,
   onStartSpeak,
   onInterrupt,
+  errorMsg,
+  canRetry,
+  onRetry,
   placeholder = 'Or reply in text — English, हिन्दी, ಕನ್ನಡ, தமிழ்…',
 }: {
   kicker?: string;
@@ -170,6 +173,9 @@ export function MempaCompanionStage({
   onSubmitDraft?: () => void;
   onStartSpeak?: () => void;
   onInterrupt?: () => void;
+  errorMsg?: string | null;
+  canRetry?: boolean;
+  onRetry?: () => void;
   placeholder?: string;
 }) {
   const isListening = voiceState === 'listening';
@@ -244,6 +250,18 @@ export function MempaCompanionStage({
             </button>
           )}
         </div>
+
+        {errorMsg && (
+          <div className="talk-error-banner" role="alert">
+            <AlertCircle size={14} style={{ flexShrink: 0 }} />
+            <span style={{ flex: 1 }}>{errorMsg}</span>
+            {canRetry && onRetry && (
+              <button type="button" className="btn btn-sm" style={{ background: '#fcf9f4', color: '#032517' }} onClick={onRetry}>
+                <RefreshCw size={12} /> Retry
+              </button>
+            )}
+          </div>
+        )}
 
         {onSubmitDraft && onDraftChange && (
           <form

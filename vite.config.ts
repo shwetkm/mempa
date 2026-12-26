@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+// @ts-ignore - local ESM relay module
+import { attachSarvamSttWebSocketRelay } from './ws-relay/relayCore.mjs';
 
 function sarvamLocalApiPlugin(mode: string): Plugin {
   return {
@@ -11,6 +13,10 @@ function sarvamLocalApiPlugin(mode: string): Plugin {
       const env = loadEnv(mode, process.cwd(), '');
       for (const [k, v] of Object.entries(env)) {
         if (!process.env[k] && v) process.env[k] = v;
+      }
+
+      if (server.httpServer) {
+        attachSarvamSttWebSocketRelay(server.httpServer, { path: '/ws/sarvam-stt' });
       }
 
       server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next) => {

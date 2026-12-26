@@ -28,6 +28,7 @@ import type {
   ReadingSessionRecord,
   RecallSession,
   UserMemory,
+  VoiceCompanionTurn,
   WeeklyReflectionEntry,
 } from '../types/mempa';
 import {
@@ -85,6 +86,15 @@ type TodayViewProps = {
   onOpenCommitment?: (book: Book) => void;
   onOpenLibrary?: () => void;
   onOpenTalk?: () => void;
+  voiceState?: CompanionVoiceState;
+  voiceError?: string | null;
+  canRetryVoice?: boolean;
+  recentVoiceTurns?: VoiceCompanionTurn[];
+  onStartVoice?: () => void;
+  onStopVoice?: (focusBook: Book | null) => void;
+  onSendVoiceText?: (text: string, focusBook: Book | null) => void;
+  onInterruptVoice?: () => void;
+  onRetryVoice?: () => void;
   onStartRecall: (book: Book) => void;
   onSnoozeRecall: (bookId: string, days: number) => void;
   onOpenReviewMore: () => void;
@@ -150,6 +160,15 @@ export function TodayView({
   onOpenCommitment,
   onOpenLibrary,
   onOpenTalk,
+  voiceState,
+  voiceError,
+  canRetryVoice,
+  recentVoiceTurns = [],
+  onStartVoice,
+  onStopVoice,
+  onSendVoiceText,
+  onInterruptVoice,
+  onRetryVoice,
   onStartRecall,
   onSnoozeRecall,
   onOpenReviewMore,
@@ -620,20 +639,28 @@ export function TodayView({
         kicker="MEMPA · WITH YOU TODAY"
         quote={companionQuote}
         rememberedMeta={companionRememberedMeta}
-        voiceState={companionVoiceState}
+        voiceState={voiceState && voiceState !== 'idle' ? voiceState : companionVoiceState}
         onVoiceStateChange={setCompanionVoiceState}
+        errorMsg={voiceError}
+        canRetry={canRetryVoice}
+        onRetry={onRetryVoice}
         transcriptLines={
-          latestThought
-            ? [
-                { speaker: 'YOU', text: latestThought.excerpt.slice(0, 120) },
-                {
-                  speaker: 'MEMPA',
-                  text: activeReadingItem
-                    ? `Ready for a calm ${goal.dailyGoalMinutes}-minute session on ${activeReadingItem.title}, or would later feel lighter?`
-                    : 'Whenever you feel like it, we can pick one quiet read from your Library.',
-                },
-              ]
-            : undefined
+          recentVoiceTurns.length > 0
+            ? recentVoiceTurns.map((t) => ({
+                speaker: t.role === 'user' ? ('YOU' as const) : ('MEMPA' as const),
+                text: t.text.slice(0, 150),
+              }))
+            : latestThought
+              ? [
+                  { speaker: 'YOU', text: latestThought.excerpt.slice(0, 120) },
+                  {
+                    speaker: 'MEMPA',
+                    text: activeReadingItem
+                      ? `Ready for a calm ${goal.dailyGoalMinutes}-minute session on ${activeReadingItem.title}, or would later feel lighter?`
+                      : 'Whenever you feel like it, we can pick one quiet read from your Library.',
+                  },
+                ]
+              : undefined
         }
         quickActions={
           <>
@@ -672,18 +699,30 @@ export function TodayView({
         draft={companionDraft}
         onDraftChange={setCompanionDraft}
         onSubmitDraft={() => {
-          if (!companionDraft.trim()) return;
+          const text = companionDraft.trim();
+          if (!text) return;
           setCompanionDraft('');
-          if (onOpenTalk) onOpenTalk();
-          else if (activeReadingItem) onOpenAssistantForBook(activeReadingItem.id);
-        }}
-        onStartSpeak={() => {
-          setCompanionVoiceState((prev) => (prev === 'listening' ? 'thinking' : 'listening'));
-          if (activeReadingItem && companionVoiceState === 'listening') {
-            onStartRecall(activeReadingItem);
+          if (onSendVoiceText) {
+            onSendVoiceText(text, activeReadingItem);
+          } else if (onOpenTalk) {
+            onOpenTalk();
           }
         }}
-        onInterrupt={() => setCompanionVoiceState('idle')}
+        onStartSpeak={() => {
+          if (voiceState === 'listening' && onStopVoice) {
+            onStopVoice(activeReadingItem);
+          } else if ((voiceState === 'thinking' || voiceState === 'speaking') && onInterruptVoice) {
+            onInterruptVoice();
+          } else if (onStartVoice) {
+            onStartVoice();
+          } else {
+            setCompanionVoiceState((prev) => (prev === 'listening' ? 'thinking' : 'listening'));
+          }
+        }}
+        onInterrupt={() => {
+          if (onInterruptVoice) onInterruptVoice();
+          setCompanionVoiceState('idle');
+        }}
       />
 
       {/* Asymmetric 12-Col Editorial Grid (7 cols left: Today's Commitment Hero + Thought Trail / 5 cols right: Connections) */}

@@ -1,0 +1,675 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type {
+  Book,
+  CommitmentCadence,
+  LanguagePreferences,
+  ReadingCommitment,
+  RecallSession,
+  SupportedLanguageCode,
+  UserMemory,
+  VoiceCompanionSurface,
+  VoiceCompanionTurn,
+} from '../types/mempa';
+import type { CompanionVoiceState } from '../components/MempaCompanionVisuals';
+import { AlwaysOnVoiceMonitor, type RecordedAudio } from '../lib/audioRecorder';
+import {
+  SarvamStreamingSttSession,
+  type SttTransportMode,
+} from '../lib/sarvamStreamStt';
+import {
+  discussWithAssistant,
+  synthesizeBulbulSpeech,
+  transcribeRecallWithSaaras,
+} from '../lib/sarvamApi';
+import { formatCommitmentDate, localDateIso } from '../lib/commitments';
+
+export type VoiceTurnContext = {
+  surface: VoiceCompanionSurface;
+  focusBook?: Book | null;
+  selectedPassage?: string;
+  extraSystemContext?: string;
+  onTranscriptResolved?: (transcript: string, reply: string | null) => void;
+};
+
+export type ParsedAccountabilityPatch = {
+  targetMinutesPerSession?: number;
+  cadence?: CommitmentCadence;
+  targetDate?: string | null;
+  obstacle?: string;
+  preferredTimeWindow?: string;
+};
+
+export function parseAccountabilityVoiceIntent(text: string): ParsedAccountabilityPatch {
+  const lower = text.toLowerCase();
+  const patch: ParsedAccountabilityPatch = {};
+
+  const minMatch = lower.match(/\b(5|10|15|20|25|30|45|60)\s*(?:min|mins|minute|minutes|m)\b/);
+  if (minMatch) {
+    const mins = Number(minMatch[1]);
+    if (mins >= 5 && mins <= 60) {
+      patch.targetMinutesPerSession = mins <= 12 ? 10 : mins <= 17 ? 15 : mins <= 25 ? 20 : mins <= 37 ? 30 : 45;
+    }
+  }
+
+  if (/\b(every\s*day|daily)\b/.test(lower)) patch.cadence = 'daily';
+  else if (/\b(weekday|weekdays|mon.*fri|workday)\b/.test(lower)) patch.cadence = 'weekdays';
+  else if (/\b(weekend|weekends|sat.*sun|saturday|sunday)\b/.test(lower)) patch.cadence = 'weekends';
+  else if (/\b(3\s*times|three\s*times|thrice)\b/.test(lower)) patch.cadence = 'three_per_week';
+
+  if (/\b(no\s*deadline|no\s*fixed\s*date|gentle\s*pace|whenever)\b/.test(lower)) {
+    patch.targetDate = null;
+  } else if (/\b(next\s*week|in\s*a\s*week|in\s*1\s*week|7\s*days)\b/.test(lower)) {
+    patch.targetDate = localDateIso(7);
+  } else if (/\b(two\s*weeks|2\s*weeks|fortnight)\b/.test(lower)) {
+    patch.targetDate = localDateIso(14);
+  } else if (/\b(this\s*sunday|by\s*sunday)\b/.test(lower)) {
+    const now = new Date();
+    const delta = now.getDay() === 0 ? 7 : 7 - now.getDay();
+    patch.targetDate = localDateIso(delta);
+  }
+
+  if (/\b(morning|breakfast|commute)\b/.test(lower)) patch.preferredTimeWindow = 'Morning (8:00 AM)';
+  else if (/\b(afternoon|lunch)\b/.test(lower)) patch.preferredTimeWindow = 'Afternoon';
+  else if (/\b(before\s*bed|bedtime|night)\b/.test(lower)) patch.preferredTimeWindow = 'Before bed';
+  else if (/\b(evening|after\s*work|dinner)\b/.test(lower)) patch.preferredTimeWindow = 'Evening (8:30 PM)';
+
+  if (/\b(late\s*work|busy\s*work|work\s*evenings|office)\b/.test(lower)) patch.obstacle = 'Late work evenings';
+  else if (/\b(tabs|distract|phone|social\s*media)\b/.test(lower)) patch.obstacle = 'Too many tabs open';
+  else if (/\b(dense|hard|technical|heavy)\b/.test(lower)) patch.obstacle = 'Dense technical sections';
+  else if (/\b(tired|exhausted|sleepy|low\s*energy)\b/.test(lower)) patch.obstacle = 'Low energy at night';
+
+  return patch;
+}
+
+function buildCommitmentContextBlock(commitments: ReadingCommitment[], books: Book[]): string {
+  const active = commitments.filter((c) => c.status === 'active' || c.status === 'paused');
+  if (active.length === 0) return 'Active reading commitments: none yet.';
+  const bookMap = new Map(books.map((b) => [b.id, b]));
+  return (
+    'Active reading commitments:\n' +
+    active
+      .slice(0, 5)
+      .map((c) => {
+        const b = bookMap.get(c.bookId);
+        return `- "${b?.title || c.bookId}" (${c.status}): ${c.targetMinutesPerSession}m/session (${c.cadence}, ${c.preferredTimeWindow}), target ${formatCommitmentDate(c.targetDate)}${c.obstacle ? `, obstacle: ${c.obstacle}` : ''}`;
+      })
+      .join('\n')
+  );
+}
+
+type UseMempaVoiceCompanionArgs = {
+  books: Book[];
+  recalls: RecallSession[];
+  commitments: ReadingCommitment[];
+  userMemories: UserMemory[];
+  personalizationEnabled: boolean;
+  languagePreferences?: LanguagePreferences;
+  turns: VoiceCompanionTurn[];
+  onAppendTurns: (newTurns: VoiceCompanionTurn[]) => void;
+};
+
+/**
+ * Always-On, Full-Duplex Voice Companion Engine:
+ * - Keeps microphone continuously active with AEC (`AlwaysOnVoiceMonitor`)
+ * - Streams live 16kHz WAV chunks to Sarvam Saaras v4 WS VAD (`/ws/sarvam-stt`) with automatic Adaptive VAD fallback
+ * - Watches for instant voice barge-in while Mempa is speaking/thinking: speaking over Mempa immediately stops playback and captures your interrupting utterance
+ * - Zero Start/Stop clicks required; single Mute/Live toggle for privacy
+ */
+export function useMempaVoiceCompanion({
+  books,
+  recalls,
+  commitments,
+  userMemories,
+  personalizationEnabled,
+  languagePreferences,
+  turns,
+  onAppendTurns,
+}: UseMempaVoiceCompanionArgs) {
+  const [voiceState, setVoiceState] = useState<CompanionVoiceState>('idle');
+  const [alwaysOnActive, setAlwaysOnActive] = useState(false);
+  const [micMuted, setMicMuted] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
+  const [vadSpeechActive, setVadSpeechActive] = useState(false);
+  const [livePartialTranscript, setLivePartialTranscript] = useState('');
+  const [sttTransport, setSttTransport] = useState<SttTransportMode>('sarvam-ws');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [audioOutputEnabled, setAudioOutputEnabled] = useState(true);
+  const [lastFailedAttempt, setLastFailedAttempt] = useState<{
+    text: string;
+    modality: 'voice' | 'text';
+    context: VoiceTurnContext;
+  } | null>(null);
+
+  const monitorRef = useRef<AlwaysOnVoiceMonitor | null>(null);
+  const wsSessionRef = useRef<SarvamStreamingSttSession | null>(null);
+  const activeContextRef = useRef<VoiceTurnContext>({ surface: 'talk' });
+  const processingUtteranceRef = useRef(false);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const runIdRef = useRef(0);
+  const alwaysOnRef = useRef(false);
+  alwaysOnRef.current = alwaysOnActive && !micMuted;
+
+  const activeLanguage: SupportedLanguageCode =
+    languagePreferences?.preferredExplanationLanguage || 'en-IN';
+  const ttsSpeaker = languagePreferences?.preferredTtsSpeaker || 'simran_en_customer';
+
+  const stopPlayback = useCallback(() => {
+    if (audioElRef.current) {
+      try {
+        audioElRef.current.pause();
+        audioElRef.current.currentTime = 0;
+      } catch {
+        // ignore
+      }
+      audioElRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
+
+  const closeWsSession = useCallback(() => {
+    if (wsSessionRef.current) {
+      wsSessionRef.current.close();
+      wsSessionRef.current = null;
+    }
+  }, []);
+
+  const openWsForNextUtterance = useCallback(
+    async (myRunId: number) => {
+      closeWsSession();
+      try {
+        const session = new SarvamStreamingSttSession();
+        await session.connect(activeLanguage, {
+          onSpeechStart: () => {
+            if (runIdRef.current !== myRunId) return;
+            setVadSpeechActive(true);
+          },
+          onSpeechEnd: () => {
+            if (runIdRef.current !== myRunId) return;
+            setVadSpeechActive(false);
+            if (monitorRef.current && monitorRef.current.getMode() === 'listening' && !processingUtteranceRef.current) {
+              const recorded = monitorRef.current.flushCurrentUtterance();
+              void handleUtteranceCompleteRef.current?.(recorded);
+            }
+          },
+          onPartialTranscript: (partial) => {
+            if (runIdRef.current !== myRunId) return;
+            setLivePartialTranscript(partial);
+          },
+          onFinalTranscript: (finalText) => {
+            if (runIdRef.current !== myRunId) return;
+            setLivePartialTranscript(finalText);
+          },
+        });
+        if (runIdRef.current !== myRunId) {
+          session.close();
+          return;
+        }
+        wsSessionRef.current = session;
+        setSttTransport('sarvam-ws');
+      } catch {
+        wsSessionRef.current = null;
+        setSttTransport('adaptive-vad-rest');
+      }
+    },
+    [activeLanguage, closeWsSession],
+  );
+
+  const resumeAlwaysOnListening = useCallback(
+    async (myRunId: number) => {
+      if (!monitorRef.current || !alwaysOnRef.current || runIdRef.current !== myRunId) return;
+      monitorRef.current.setMode('listening');
+      setVoiceState('listening');
+      setVadSpeechActive(false);
+      setLivePartialTranscript('');
+      await openWsForNextUtterance(myRunId);
+    },
+    [openWsForNextUtterance],
+  );
+
+  const speakWithBulbul = useCallback(
+    async (text: string, langCode: SupportedLanguageCode, myRunId: number) => {
+      if (!audioOutputEnabled || !text.trim()) {
+        if (runIdRef.current === myRunId) {
+          if (alwaysOnRef.current && monitorRef.current) {
+            await resumeAlwaysOnListening(myRunId);
+          } else {
+            setVoiceState('idle');
+          }
+        }
+        return;
+      }
+
+      // Keep mic open in barge_in_watch mode while Mempa speaks so interrupting by voice works instantaneously!
+      if (monitorRef.current && alwaysOnRef.current) {
+        monitorRef.current.setMode('barge_in_watch');
+      }
+      setVoiceState('speaking');
+
+      try {
+        const tts = await synthesizeBulbulSpeech({
+          text: text.slice(0, 480),
+          languageCode: langCode,
+          speaker: ttsSpeaker,
+          pace: 1.0,
+        });
+        if (runIdRef.current !== myRunId) return;
+
+        if (tts.audioBase64) {
+          const audio = new Audio(`data:${tts.mimeType || 'audio/wav'};base64,${tts.audioBase64}`);
+          audioElRef.current = audio;
+          await new Promise<void>((resolve) => {
+            audio.onended = () => resolve();
+            audio.onerror = () => resolve();
+            void audio.play().catch(() => resolve());
+          });
+        } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          await new Promise<void>((resolve) => {
+            const utter = new SpeechSynthesisUtterance(text.slice(0, 360));
+            utter.lang = langCode;
+            utter.onend = () => resolve();
+            utter.onerror = () => resolve();
+            window.speechSynthesis.speak(utter);
+          });
+        }
+      } catch {
+        // Silent fallback — transcript is always visible
+      } finally {
+        if (runIdRef.current === myRunId) {
+          if (alwaysOnRef.current && monitorRef.current) {
+            await resumeAlwaysOnListening(myRunId);
+          } else {
+            setVoiceState('idle');
+          }
+        }
+      }
+    },
+    [audioOutputEnabled, resumeAlwaysOnListening, ttsSpeaker],
+  );
+
+  const sendTextTurn = useCallback(
+    async (
+      rawText: string,
+      modality: 'voice' | 'text',
+      context: VoiceTurnContext,
+    ): Promise<string | null> => {
+      const cleaned = rawText.trim();
+      if (!cleaned) return null;
+
+      stopPlayback();
+      closeWsSession();
+      runIdRef.current += 1;
+      const myRunId = runIdRef.current;
+      activeContextRef.current = context;
+      setErrorMsg(null);
+      setLastFailedAttempt(null);
+
+      // Keep mic in barge_in_watch while thinking too, so user can interrupt even during thinking!
+      if (monitorRef.current && alwaysOnRef.current) {
+        monitorRef.current.setMode('barge_in_watch');
+      }
+
+      const userTurn: VoiceCompanionTurn = {
+        id: `vturn-u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role: 'user',
+        text: cleaned,
+        modality,
+        languageCode: activeLanguage,
+        surface: context.surface,
+        bookId: context.focusBook?.id,
+        bookTitle: context.focusBook?.title,
+        createdAt: new Date().toISOString(),
+      };
+      onAppendTurns([userTurn]);
+      setVoiceState('thinking');
+
+      try {
+        const commitSummary = buildCommitmentContextBlock(commitments, books);
+        const augmentedMemories: UserMemory[] = [
+          ...(personalizationEnabled ? userMemories : []),
+          ...(commitSummary
+            ? [
+                {
+                  id: 'sys-commitments',
+                  category: 'goal' as const,
+                  content: [commitSummary, context.extraSystemContext].filter(Boolean).join('\n'),
+                  evidence: 'Active reading commitments',
+                  pinned: true,
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString(),
+                },
+              ]
+            : []),
+        ];
+
+        const history = turns.slice(-8).map((t) => ({
+          role: (t.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
+          content: t.text,
+        }));
+
+        const res = await discussWithAssistant({
+          message: cleaned,
+          scope: context.focusBook ? 'source' : 'library',
+          activeBook: context.focusBook || null,
+          libraryBooks: books.filter((b) => !b.archived).slice(0, 8),
+          recalls,
+          history,
+          selectedPassage: context.selectedPassage,
+          responseLanguage: activeLanguage,
+          userMemories: augmentedMemories,
+        });
+
+        if (runIdRef.current !== myRunId) return null;
+
+        const replyText =
+          (res.answer || '').trim() || 'I hear you. Shall we take the next small step together?';
+        const mempaTurn: VoiceCompanionTurn = {
+          id: `vturn-m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          role: 'mempa',
+          text: replyText,
+          modality: 'voice',
+          languageCode: activeLanguage,
+          surface: context.surface,
+          bookId: context.focusBook?.id,
+          bookTitle: context.focusBook?.title,
+          citations: (res.sourceGrounding || []).slice(0, 3),
+          createdAt: new Date().toISOString(),
+        };
+        onAppendTurns([mempaTurn]);
+
+        await speakWithBulbul(replyText, activeLanguage, myRunId);
+        return replyText;
+      } catch (err) {
+        if (runIdRef.current !== myRunId) return null;
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Could not reach Mempa right now. Check your connection or try again.';
+        setErrorMsg(msg);
+        setLastFailedAttempt({ text: cleaned, modality, context });
+        if (alwaysOnRef.current && monitorRef.current) {
+          await resumeAlwaysOnListening(myRunId);
+        } else {
+          setVoiceState('idle');
+        }
+        return null;
+      }
+    },
+    [
+      activeLanguage,
+      books,
+      closeWsSession,
+      commitments,
+      onAppendTurns,
+      personalizationEnabled,
+      recalls,
+      resumeAlwaysOnListening,
+      speakWithBulbul,
+      stopPlayback,
+      turns,
+      userMemories,
+    ],
+  );
+
+  const handleUtteranceComplete = useCallback(
+    async (recorded: RecordedAudio) => {
+      if (processingUtteranceRef.current) return;
+      processingUtteranceRef.current = true;
+      const context = activeContextRef.current;
+
+      // Switch mic to barge_in_watch while transcribing & thinking
+      if (monitorRef.current && alwaysOnRef.current) {
+        monitorRef.current.setMode('barge_in_watch');
+      }
+      setVadSpeechActive(false);
+      setVoiceState('thinking');
+
+      try {
+        let transcript = '';
+        if (wsSessionRef.current) {
+          const ws = wsSessionRef.current;
+          wsSessionRef.current = null;
+          transcript = (await ws.flushAndFinalize(1400)).trim();
+        }
+        if (!transcript && recorded.durationSec >= 0.45) {
+          const stt = await transcribeRecallWithSaaras({
+            audioBase64: recorded.base64,
+            mimeType: recorded.mimeType,
+            languageCode: activeLanguage,
+            mode: 'codemix',
+            keyterms: context.focusBook?.keyterms || [],
+            bookTitle: context.focusBook?.title || 'Mempa Reading Companion',
+          });
+          transcript = (stt.transcript || '').trim();
+        }
+
+        setLivePartialTranscript('');
+        processingUtteranceRef.current = false;
+
+        if (!transcript) {
+          // Quiet background sound — seamlessly return to listening without error spam
+          if (alwaysOnRef.current && monitorRef.current) {
+            await resumeAlwaysOnListening(runIdRef.current);
+          } else {
+            setVoiceState('idle');
+          }
+          return;
+        }
+
+        const reply = await sendTextTurn(transcript, 'voice', context);
+        context.onTranscriptResolved?.(transcript, reply);
+      } catch (err) {
+        processingUtteranceRef.current = false;
+        setLivePartialTranscript('');
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Voice transcription failed. Try again or type below.';
+        setErrorMsg(msg);
+        if (alwaysOnRef.current && monitorRef.current) {
+          await resumeAlwaysOnListening(runIdRef.current);
+        } else {
+          setVoiceState('idle');
+        }
+      }
+    },
+    [activeLanguage, resumeAlwaysOnListening, sendTextTurn],
+  );
+
+  const handleUtteranceCompleteRef = useRef(handleUtteranceComplete);
+  handleUtteranceCompleteRef.current = handleUtteranceComplete;
+
+  /**
+   * Starts (or updates context for) the Always-On full-duplex voice session.
+   * Once running, stays live continuously with instant voice barge-in until muted or destroyed.
+   */
+  const startAlwaysOn = useCallback(
+    async (context?: VoiceTurnContext) => {
+      if (context) activeContextRef.current = context;
+      setErrorMsg(null);
+      setMicMuted(false);
+
+      if (monitorRef.current?.isRunning()) {
+        alwaysOnRef.current = true;
+        setAlwaysOnActive(true);
+        stopPlayback();
+        runIdRef.current += 1;
+        await resumeAlwaysOnListening(runIdRef.current);
+        return;
+      }
+
+      stopPlayback();
+      closeWsSession();
+      runIdRef.current += 1;
+      const myRunId = runIdRef.current;
+
+      try {
+        const monitor = new AlwaysOnVoiceMonitor();
+        await monitor.start(
+          {
+            onLevel: (lvl) => setMicLevel(lvl),
+            onSpeechStart: () => {
+              setVadSpeechActive(true);
+              setVoiceState('listening');
+            },
+            onBargeIn: () => {
+              // User interrupted Mempa by speaking! Instantly stop playback, cancel stale turn, and listen!
+              stopPlayback();
+              processingUtteranceRef.current = false;
+              runIdRef.current += 1;
+              const bargeRunId = runIdRef.current;
+              setVadSpeechActive(true);
+              setLivePartialTranscript('');
+              setVoiceState('listening');
+              void openWsForNextUtterance(bargeRunId);
+            },
+            onSpeechEnd: (recorded) => {
+              void handleUtteranceCompleteRef.current(recorded);
+            },
+            onChunk: (base64Wav) => {
+              wsSessionRef.current?.sendWavChunk(base64Wav);
+            },
+          },
+          { silenceMs: 1150, minSpeechMs: 260 },
+        );
+
+        if (runIdRef.current !== myRunId) {
+          await monitor.destroy();
+          return;
+        }
+
+        monitorRef.current = monitor;
+        alwaysOnRef.current = true;
+        setAlwaysOnActive(true);
+        setVoiceState('listening');
+        await openWsForNextUtterance(myRunId);
+      } catch (err) {
+        setAlwaysOnActive(false);
+        setVoiceState('idle');
+        const rawMsg = err instanceof Error ? err.message : String(err);
+        if (/denied|notallowed|permission/i.test(rawMsg)) {
+          setErrorMsg('Microphone permission was blocked. Allow mic access or tap Unmute to start Always-On voice.');
+        } else {
+          setErrorMsg(`Microphone unavailable (${rawMsg}). You can type below anytime.`);
+        }
+      }
+    },
+    [closeWsSession, openWsForNextUtterance, resumeAlwaysOnListening, stopPlayback],
+  );
+
+  const toggleMute = useCallback(async (context?: VoiceTurnContext) => {
+    if (!monitorRef.current?.isRunning()) {
+      await startAlwaysOn(context);
+      return;
+    }
+    if (micMuted) {
+      setMicMuted(false);
+      alwaysOnRef.current = true;
+      stopPlayback();
+      runIdRef.current += 1;
+      await resumeAlwaysOnListening(runIdRef.current);
+    } else {
+      setMicMuted(true);
+      alwaysOnRef.current = false;
+      stopPlayback();
+      closeWsSession();
+      monitorRef.current.setMode('muted');
+      setVadSpeechActive(false);
+      setLivePartialTranscript('');
+      setVoiceState('idle');
+    }
+  }, [closeWsSession, micMuted, resumeAlwaysOnListening, startAlwaysOn, stopPlayback]);
+
+  const stopAlwaysOn = useCallback(async () => {
+    runIdRef.current += 1;
+    alwaysOnRef.current = false;
+    stopPlayback();
+    closeWsSession();
+    if (monitorRef.current) {
+      await monitorRef.current.destroy();
+      monitorRef.current = null;
+    }
+    processingUtteranceRef.current = false;
+    setAlwaysOnActive(false);
+    setMicMuted(false);
+    setMicLevel(0);
+    setVadSpeechActive(false);
+    setLivePartialTranscript('');
+    setVoiceState('idle');
+  }, [closeWsSession, stopPlayback]);
+
+  const interrupt = useCallback(async () => {
+    // Interrupt stops Mempa speaking immediately and switches right back to listening if Always-On is active!
+    runIdRef.current += 1;
+    const myRunId = runIdRef.current;
+    stopPlayback();
+    processingUtteranceRef.current = false;
+    if (alwaysOnRef.current && monitorRef.current?.isRunning()) {
+      await resumeAlwaysOnListening(myRunId);
+    } else {
+      closeWsSession();
+      setVoiceState('idle');
+    }
+  }, [closeWsSession, resumeAlwaysOnListening, stopPlayback]);
+
+  const speakPrompt = useCallback(
+    async (text: string, langCode: SupportedLanguageCode = activeLanguage) => {
+      stopPlayback();
+      runIdRef.current += 1;
+      const myRunId = runIdRef.current;
+      await speakWithBulbul(text, langCode, myRunId);
+    },
+    [activeLanguage, speakWithBulbul, stopPlayback],
+  );
+
+  const retryLastTurn = useCallback(async () => {
+    if (!lastFailedAttempt) return;
+    await sendTextTurn(lastFailedAttempt.text, lastFailedAttempt.modality, lastFailedAttempt.context);
+  }, [lastFailedAttempt, sendTextTurn]);
+
+  useEffect(() => {
+    return () => {
+      stopPlayback();
+      closeWsSession();
+      if (monitorRef.current) {
+        void monitorRef.current.destroy();
+        monitorRef.current = null;
+      }
+    };
+  }, [closeWsSession, stopPlayback]);
+
+  return {
+    voiceState,
+    alwaysOnActive,
+    micMuted,
+    micLevel,
+    vadSpeechActive,
+    livePartialTranscript,
+    sttTransport,
+    errorMsg,
+    clearError: () => setErrorMsg(null),
+    audioOutputEnabled,
+    setAudioOutputEnabled,
+    canRetry: Boolean(lastFailedAttempt),
+    startListening: startAlwaysOn,
+    stopListeningAndSend: async (ctx?: VoiceTurnContext) => {
+      if (ctx) activeContextRef.current = ctx;
+      if (monitorRef.current?.isRunning() && monitorRef.current.getMode() === 'listening') {
+        const rec = monitorRef.current.flushCurrentUtterance();
+        await handleUtteranceComplete(rec);
+      }
+      return { transcript: null, reply: null };
+    },
+    toggleMute,
+    stopAlwaysOn,
+    sendTextTurn,
+    speakPrompt,
+    interrupt,
+    retryLastTurn,
+  };
+}
