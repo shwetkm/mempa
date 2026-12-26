@@ -6362,16 +6362,14 @@ html[data-theme='dark'] .commitment-chip.selected {
 }
 
 .stitch-marginalia-slip {
-  position: absolute;
-  inset-block-end: 0;
-  inset-inline-start: 2rem;
-  inset-inline-end: 1.25rem;
+  margin-block-start: 0.75rem;
+  margin-inline: 1.25rem 0.5rem;
   background: var(--bg-card, #ffffff);
   border: 1px solid var(--border-hairline);
   border-inline-start: 2.5px solid var(--coral-accent);
   border-radius: 8px;
-  padding: 0.65rem 0.95rem;
-  box-shadow: 0 8px 22px rgba(20, 26, 22, 0.1);
+  padding: 0.7rem 0.95rem;
+  box-shadow: 0 8px 22px rgba(20, 26, 22, 0.08);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6438,10 +6436,9 @@ html[data-theme='dark'] .commitment-chip.selected {
 }
 
 .stitch-lib-peek {
-  position: absolute;
-  inset-block-end: 0;
-  inset-inline-end: 1.25rem;
-  inline-size: 272px;
+  margin-block-start: 0.75rem;
+  margin-inline-start: auto;
+  max-inline-size: 280px;
   background: var(--bg-surface-low);
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
@@ -6522,8 +6519,8 @@ html[data-theme='dark'] .commitment-chip.selected {
   }
   .stitch-marginalia-slip,
   .stitch-lib-peek {
-    position: static;
     margin-block-start: 0.75rem;
-    inline-size: auto;
+    margin-inline: 0;
+    max-inline-size: none;
   }
 }
