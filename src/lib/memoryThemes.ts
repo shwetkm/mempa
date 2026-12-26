@@ -1,8 +1,9 @@
-import type { Book, Collection, DerivedInsight } from '../types/mempa';
+import type { Book, Collection, DerivedInsight, LivingThemeSynthesis } from '../types/mempa';
 import { getBookCollectionIds } from './coach';
 
 export type LivingThemeGroup = {
   theme: string;
+  synthesis?: LivingThemeSynthesis | null;
   insights: DerivedInsight[];
   appliedCount: number;
   sourceBooks: Array<{ id: string; title: string }>;
@@ -28,6 +29,19 @@ function resolveRootCollectionName(
   return curr?.name?.trim() || null;
 }
 
+export function resolveBookPrimaryTheme(book: Book, collections: Collection[]): string {
+  const colById = new Map(collections.map((c) => [c.id, c]));
+  const colIds = getBookCollectionIds(book);
+  for (const cid of colIds) {
+    const rootName = resolveRootCollectionName(cid, colById);
+    if (rootName) return rootName;
+  }
+  if (book.category && book.category.trim()) {
+    return book.category.trim();
+  }
+  return 'Core Ideas';
+}
+
 export function resolveInsightTheme(
   insight: Pick<DerivedInsight, 'theme' | 'sourceBookIds'>,
   books: Book[],
@@ -37,34 +51,27 @@ export function resolveInsightTheme(
     return insight.theme.trim();
   }
   const bookById = new Map(books.map((b) => [b.id, b]));
-  const colById = new Map(collections.map((c) => [c.id, c]));
-
   for (const bid of insight.sourceBookIds || []) {
     const book = bookById.get(bid);
     if (!book) continue;
-    const colIds = getBookCollectionIds(book);
-    for (const cid of colIds) {
-      const rootName = resolveRootCollectionName(cid, colById);
-      if (rootName) return rootName;
-    }
-    if (book.category && book.category.trim()) {
-      return book.category.trim();
-    }
+    return resolveBookPrimaryTheme(book, collections);
   }
   return 'Core Ideas';
 }
 
 export function buildLivingThemes(params: {
   derivedInsights: DerivedInsight[];
+  livingThemeSyntheses?: Record<string, LivingThemeSynthesis>;
   books: Book[];
   collections: Collection[];
 }): LivingThemeGroup[] {
-  const { derivedInsights, books, collections } = params;
+  const { derivedInsights, livingThemeSyntheses = {}, books, collections } = params;
   const bookById = new Map(books.map((b) => [b.id, b]));
   const groups = new Map<
     string,
     {
       theme: string;
+      synthesis?: LivingThemeSynthesis | null;
       insights: DerivedInsight[];
       appliedCount: number;
       sourceMap: Map<string, string>;
@@ -72,6 +79,27 @@ export function buildLivingThemes(params: {
     }
   >();
 
+  // 1. Seed from auto-evolved Living Theme Syntheses first (even before manual insight synthesis!)
+  for (const [rawKey, syn] of Object.entries(livingThemeSyntheses || {})) {
+    if (!syn?.currentUnderstanding) continue;
+    const label = (syn.theme || rawKey).trim();
+    const key = label.toLowerCase();
+    const sourceMap = new Map<string, string>();
+    (syn.sourceBookIds || []).forEach((bid, idx) => {
+      const title = syn.sourceBookTitles?.[idx] || bookById.get(bid)?.title;
+      if (title) sourceMap.set(bid, title);
+    });
+    groups.set(key, {
+      theme: label,
+      synthesis: syn,
+      insights: [],
+      appliedCount: 0,
+      sourceMap,
+      latestAt: syn.updatedAt || new Date().toISOString(),
+    });
+  }
+
+  // 2. Fold in persisted Derived Insights under matching Living Themes
   for (const ins of derivedInsights) {
     const label = resolveInsightTheme(ins, books, collections);
     const key = label.toLowerCase();
@@ -79,6 +107,7 @@ export function buildLivingThemes(params: {
     if (!bucket) {
       bucket = {
         theme: label,
+        synthesis: livingThemeSyntheses[key] || null,
         insights: [],
         appliedCount: 0,
         sourceMap: new Map(),
@@ -103,13 +132,16 @@ export function buildLivingThemes(params: {
   return Array.from(groups.values())
     .map((g) => ({
       theme: g.theme,
+      synthesis: g.synthesis,
       insights: g.insights,
       appliedCount: g.appliedCount,
       sourceBooks: Array.from(g.sourceMap.entries()).map(([id, title]) => ({ id, title })),
       latestAt: g.latestAt,
     }))
     .sort((a, b) => {
-      if (b.insights.length !== a.insights.length) return b.insights.length - a.insights.length;
+      const weightA = a.insights.length + (a.synthesis ? 2 : 0) + (a.synthesis?.evolutionLog?.length || 0);
+      const weightB = b.insights.length + (b.synthesis ? 2 : 0) + (b.synthesis?.evolutionLog?.length || 0);
+      if (weightB !== weightA) return weightB - weightA;
       return Date.parse(b.latestAt) - Date.parse(a.latestAt);
     });
 }

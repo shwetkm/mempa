@@ -19,6 +19,7 @@ import type {
   KnowledgeBrief,
   KnowledgeGraphState,
   LanguagePreferences,
+  LivingThemeSynthesis,
   MempaReadState,
   NavTab,
   PdfHighlight,
@@ -44,6 +45,7 @@ import type {
   WeeklyReflectionEntry,
 } from './types/mempa';
 import {
+  distillLivingTheme,
   extractUserMemories,
   synthesizeDerivedInsights,
   type DesignedCollectionGroup,
@@ -102,7 +104,7 @@ const MyMemoryView = lazy(() =>
 );
 import { useMempaVoiceCompanion } from './hooks/useMempaVoiceCompanion';
 import { getActiveCommitmentForBook, localDateIso, splitBookIntoSections } from './lib/commitments';
-import { resolveInsightTheme } from './lib/memoryThemes';
+import { resolveBookPrimaryTheme, resolveInsightTheme } from './lib/memoryThemes';
 import {
   buildPastSessionsContext,
   buildSessionSummary,
@@ -200,6 +202,7 @@ export default function App() {
   const [backlogResetOpen, setBacklogResetOpen] = useState(false);
   const [synthesizingInsights, setSynthesizingInsights] = useState(false);
   const [synthesizingTheme, setSynthesizingTheme] = useState<string | null>(null);
+  const lastAutoDistillRef = useRef<Map<string, number>>(new Map());
   const commitmentModalBook = state.books.find((b) => b.id === commitmentModalState.bookId) || null;
   const commitmentModalExisting = commitmentModalBook
     ? getActiveCommitmentForBook(state.readingCommitments, commitmentModalBook.id)
@@ -593,6 +596,15 @@ export default function App() {
         }),
       });
     });
+
+    // Phase 2: Auto-evolve the book's Living Theme in background on chapter completion
+    const completedTarget = state.books.find((b) => b.id === bookId);
+    if (completedTarget) {
+      void handleDistillTheme({
+        triggerBook: completedTarget,
+        triggerReason: 'chapter_completed',
+      });
+    }
   };
 
   const handleToggleFinishBook = (bookId: string) => {
@@ -631,6 +643,14 @@ export default function App() {
         },
       };
     });
+
+    const finishedTarget = state.books.find((b) => b.id === bookId);
+    if (finishedTarget && !finishedTarget.finished) {
+      void handleDistillTheme({
+        triggerBook: { ...finishedTarget, finished: true, progressPct: 100 },
+        triggerReason: 'book_finished',
+      });
+    }
   };
 
   const handleUpdateKnowledgeGraph = (updater: (prev: KnowledgeGraphState) => KnowledgeGraphState) => {
@@ -1197,6 +1217,18 @@ export default function App() {
         }),
       });
     });
+
+    // Phase 2: Auto-evolve Living Theme quietly on every 3rd highlight milestone for this read
+    const hlBook = state.books.find((b) => b.id === bookId);
+    if (hlBook && !hlBook.highlights.includes(text)) {
+      const nextCount = hlBook.highlights.length + 1;
+      if (nextCount >= 3 && nextCount % 3 === 0) {
+        void handleDistillTheme({
+          triggerBook: { ...hlBook, highlights: [...hlBook.highlights, text] },
+          triggerReason: 'highlights_milestone',
+        });
+      }
+    }
   };
 
   const handleAddNote = (
@@ -2512,6 +2544,152 @@ export default function App() {
     }
   };
 
+  // Phase 2: Automatic Incremental Background & On-Demand Living Theme Distillation + Conflict Detection
+  const handleDistillTheme = async (opts: {
+    triggerBook?: Book | null;
+    themeName?: string;
+    triggerReason: 'chapter_completed' | 'book_finished' | 'highlights_milestone' | 'manual_evolve';
+  }) => {
+    const isManual = opts.triggerReason === 'manual_evolve';
+    const targetTheme =
+      opts.themeName?.trim() ||
+      (opts.triggerBook ? resolveBookPrimaryTheme(opts.triggerBook, state.collections || []) : 'Core Ideas');
+    const throttleKey = `${opts.triggerBook?.id || targetTheme.toLowerCase()}`;
+    const nowMs = Date.now();
+
+    if (!isManual) {
+      const lastMs = lastAutoDistillRef.current.get(throttleKey) || 0;
+      if (nowMs - lastMs < 45_000) return;
+      lastAutoDistillRef.current.set(throttleKey, nowMs);
+    } else {
+      if (synthesizingInsights) return;
+      setSynthesizingInsights(true);
+      setSynthesizingTheme(targetTheme);
+    }
+
+    try {
+      const existingSynMap = state.livingThemeSyntheses || {};
+      const existingSynthesis = existingSynMap[targetTheme.toLowerCase()] || null;
+      const existingThemes = Array.from(
+        new Set([
+          ...Object.values(existingSynMap).map((s) => s.theme),
+          ...(state.derivedInsights || []).map((d) => d.theme).filter((t): t is string => Boolean(t)),
+          ...(state.collections || []).filter((c) => !c.parentId).map((c) => c.name),
+        ]),
+      );
+
+      const res = await distillLivingTheme({
+        triggerBook: opts.triggerBook || null,
+        themeName: targetTheme,
+        triggerReason: opts.triggerReason,
+        books: state.books,
+        collections: state.collections || [],
+        memories: state.structuredMemories || [],
+        recalls: state.recalls,
+        existingInsights: state.derivedInsights || [],
+        existingSynthesis,
+        existingThemes,
+        responseLanguage: state.languagePreferences?.preferredExplanationLanguage || 'en-IN',
+      });
+
+      const nowIso = new Date().toISOString();
+      const resolvedTheme = res.theme || targetTheme;
+      const themeKey = resolvedTheme.toLowerCase();
+
+      setState((prev) => {
+        const prevMap = prev.livingThemeSyntheses || {};
+        const prior = prevMap[themeKey];
+        const prevLog = prior?.evolutionLog || [];
+        let nextLog = prevLog;
+
+        if (res.evolutionEntry?.summary) {
+          const evNorm = res.evolutionEntry.summary.toLowerCase().slice(0, 48);
+          const alreadyLogged = prevLog.some((e) => e.summary.toLowerCase().slice(0, 48) === evNorm);
+          if (!alreadyLogged) {
+            nextLog = [
+              {
+                id: `tev-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                relation: res.evolutionEntry.relation,
+                summary: res.evolutionEntry.summary,
+                fromBookId: res.evolutionEntry.fromBookId,
+                fromBookTitle: res.evolutionEntry.fromBookTitle,
+                toBookId: res.evolutionEntry.toBookId,
+                toBookTitle: res.evolutionEntry.toBookTitle,
+                createdAt: nowIso,
+              },
+              ...prevLog,
+            ].slice(0, 12);
+          }
+        }
+
+        const mergedSrcIds = Array.from(
+          new Set([...(res.sourceBookIds || []), ...(prior?.sourceBookIds || [])]),
+        ).slice(0, 12);
+        const bookTitleById = new Map(prev.books.map((b) => [b.id, b.title]));
+        const mergedSrcTitles = mergedSrcIds
+          .map((id) => bookTitleById.get(id))
+          .filter((t): t is string => Boolean(t));
+
+        const updatedSynthesis: LivingThemeSynthesis = {
+          theme: resolvedTheme,
+          currentUnderstanding: res.currentUnderstanding,
+          evolutionLog: nextLog,
+          sourceBookIds: mergedSrcIds,
+          sourceBookTitles: mergedSrcTitles.length > 0 ? mergedSrcTitles : res.sourceBookTitles || [],
+          lastTriggerBookId: opts.triggerBook?.id || prior?.lastTriggerBookId,
+          updatedAt: nowIso,
+        };
+
+        let nextDerived = prev.derivedInsights || [];
+        if (res.newInsight?.title && res.newInsight?.insight) {
+          const newKey = res.newInsight.title.toLowerCase().slice(0, 44);
+          const dup = nextDerived.some((d) => d.title.toLowerCase().slice(0, 44) === newKey);
+          if (!dup) {
+            nextDerived = [
+              {
+                id: `dins-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                kind: res.newInsight.kind,
+                theme: resolvedTheme,
+                title: res.newInsight.title,
+                insight: res.newInsight.insight,
+                actionableStep: res.newInsight.actionableStep,
+                sourceBookIds: res.newInsight.sourceBookIds,
+                sourceBookTitles: res.newInsight.sourceBookTitles,
+                createdBy: isManual ? ('synthesize_button' as const) : ('auto_distill' as const),
+                createdAt: nowIso,
+                updatedAt: nowIso,
+                applied: false,
+              },
+              ...nextDerived,
+            ].slice(0, 60);
+          }
+        }
+
+        return {
+          ...prev,
+          livingThemeSyntheses: {
+            ...prevMap,
+            [themeKey]: updatedSynthesis,
+          },
+          derivedInsights: nextDerived,
+        };
+      });
+
+      const isTension = res.evolutionEntry?.relation === 'contradicts';
+      enqueueNotice(
+        isTension ? `Tension spotted in “${resolvedTheme}”` : `Living Theme evolved · ${resolvedTheme}`,
+        res.evolutionEntry?.summary?.slice(0, 84) || 'Updated automatically from your reading',
+      );
+    } catch {
+      if (isManual) enqueueNotice('Could not evolve theme right now', 'Try again in a moment.');
+    } finally {
+      if (isManual) {
+        setSynthesizingInsights(false);
+        setSynthesizingTheme(null);
+      }
+    }
+  };
+
   // Backlog Reset handler (Milestone 5: Read Now / Commit to Later / Keep in Background / Archive and Let Go)
   const handleApplyBacklogDecisions = (decisions: Record<string, BacklogDecision>) => {
     const entries = Object.entries(decisions);
@@ -2654,6 +2832,7 @@ export default function App() {
     checkIns: state.accountabilityCheckIns || [],
     structuredMemories: state.structuredMemories || [],
     derivedInsights: state.derivedInsights || [],
+    livingThemeSyntheses: state.livingThemeSyntheses || {},
     userMemories: state.userMemories || [],
     personalizationEnabled,
     languagePreferences: state.languagePreferences,
@@ -3208,9 +3387,13 @@ export default function App() {
               userMemories={state.userMemories || []}
               structuredMemories={state.structuredMemories || []}
               derivedInsights={state.derivedInsights || []}
+              livingThemeSyntheses={state.livingThemeSyntheses || {}}
               synthesizingInsights={synthesizingInsights}
               synthesizingTheme={synthesizingTheme}
               onSynthesizeInsights={(focusTheme) => void handleSynthesizeInsights(focusTheme)}
+              onEvolveTheme={(themeName) =>
+                void handleDistillTheme({ themeName, triggerReason: 'manual_evolve' })
+              }
               onToggleInsightApplied={handleToggleDerivedInsightApplied}
               onDeleteInsight={handleDeleteDerivedInsight}
               onDiscussInsight={(insight) => {

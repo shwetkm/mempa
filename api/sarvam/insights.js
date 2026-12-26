@@ -231,9 +231,13 @@ export default async function handler(req, res) {
       .filter((item) => item && typeof item.title === 'string' && typeof item.insight === 'string')
       .slice(0, 4)
       .map((item) => {
-        const ids = (Array.isArray(item.sourceBookIds) ? item.sourceBookIds : [])
-          .filter((id) => typeof id === 'string' && bookById.has(id))
-          .slice(0, 4);
+        const ids = Array.from(
+          new Set(
+            (Array.isArray(item.sourceBookIds) ? item.sourceBookIds : []).filter(
+              (id) => typeof id === 'string' && bookById.has(id),
+            ),
+          ),
+        ).slice(0, 4);
         const leadBook = ids[0] ? bookById.get(ids[0]) : topBooks[0];
         const rawTheme =
           focusTheme ||

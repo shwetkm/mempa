@@ -512,6 +512,83 @@ export async function upsertMempaSnapshot(sql, userId, snapshot) {
     }
   }
 
+  // Upsert Phase 2 Living Themes & Derived Insights (migration 0008, optional/additive)
+  const livingMap =
+    snapshot.livingThemeSyntheses && typeof snapshot.livingThemeSyntheses === 'object'
+      ? snapshot.livingThemeSyntheses
+      : {};
+  let livingThemesSynced = 0;
+  for (const [themeKey, lt] of Object.entries(livingMap).slice(0, 30)) {
+    if (!lt || typeof lt !== 'object' || !lt.currentUnderstanding) continue;
+    try {
+      const cleanKey = String(themeKey || lt.theme || 'core ideas').toLowerCase().trim();
+      const id = `lt-${userId}-${cleanKey.replace(/[^a-z0-9]+/g, '-').slice(0, 48)}`;
+      await sql`
+        INSERT INTO mempa.living_themes (
+          id, user_id, theme_key, theme_name, current_understanding,
+          evolution_json, source_book_ids, source_book_titles, last_trigger_book_id, updated_at
+        ) VALUES (
+          ${id}, ${userId}, ${cleanKey}, ${String(lt.theme || themeKey).slice(0, 80)},
+          ${String(lt.currentUnderstanding).slice(0, 1200)},
+          ${JSON.stringify(Array.isArray(lt.evolutionLog) ? lt.evolutionLog.slice(0, 20) : [])}::jsonb,
+          ${JSON.stringify(Array.isArray(lt.sourceBookIds) ? lt.sourceBookIds.slice(0, 20) : [])}::jsonb,
+          ${JSON.stringify(Array.isArray(lt.sourceBookTitles) ? lt.sourceBookTitles.slice(0, 20) : [])}::jsonb,
+          ${lt.lastTriggerBookId || null},
+          ${lt.updatedAt || new Date().toISOString()}
+        )
+        ON CONFLICT (user_id, theme_key) DO UPDATE SET
+          theme_name = EXCLUDED.theme_name,
+          current_understanding = EXCLUDED.current_understanding,
+          evolution_json = EXCLUDED.evolution_json,
+          source_book_ids = EXCLUDED.source_book_ids,
+          source_book_titles = EXCLUDED.source_book_titles,
+          last_trigger_book_id = EXCLUDED.last_trigger_book_id,
+          updated_at = EXCLUDED.updated_at
+      `;
+      livingThemesSynced += 1;
+    } catch {
+      // ignore if migration 0008 not applied yet
+    }
+  }
+
+  const derivedInsightsList = Array.isArray(snapshot.derivedInsights) ? snapshot.derivedInsights : [];
+  let derivedInsightsSynced = 0;
+  for (const ins of derivedInsightsList.slice(0, 60)) {
+    if (!ins?.id || !ins?.title) continue;
+    try {
+      const themeName = String(ins.theme || 'Core Ideas').slice(0, 80);
+      const themeKey = themeName.toLowerCase().trim();
+      await sql`
+        INSERT INTO mempa.derived_insights (
+          id, user_id, theme_key, theme_name, kind, title, insight, actionable_step,
+          source_book_ids, source_book_titles, applied, created_by, created_at, updated_at
+        ) VALUES (
+          ${ins.id}, ${userId}, ${themeKey}, ${themeName},
+          ${ins.kind || 'pattern'}, ${String(ins.title).slice(0, 200)},
+          ${String(ins.insight || '').slice(0, 1000)},
+          ${ins.actionableStep ? String(ins.actionableStep).slice(0, 400) : null},
+          ${JSON.stringify(Array.isArray(ins.sourceBookIds) ? ins.sourceBookIds.slice(0, 10) : [])}::jsonb,
+          ${JSON.stringify(Array.isArray(ins.sourceBookTitles) ? ins.sourceBookTitles.slice(0, 10) : [])}::jsonb,
+          ${Boolean(ins.applied)},
+          ${ins.createdBy || 'synthesize_button'},
+          ${ins.createdAt || new Date().toISOString()},
+          ${ins.updatedAt || new Date().toISOString()}
+        )
+        ON CONFLICT (id) DO UPDATE SET
+          theme_key = EXCLUDED.theme_key,
+          theme_name = EXCLUDED.theme_name,
+          title = EXCLUDED.title,
+          insight = EXCLUDED.insight,
+          actionable_step = EXCLUDED.actionable_step,
+          applied = EXCLUDED.applied,
+          updated_at = EXCLUDED.updated_at
+      `;
+      derivedInsightsSynced += 1;
+    } catch {
+      // ignore if migration 0008 not applied yet
+    }
+  }
+
   // Upsert semantic knowledge embeddings (pgvector when enabled + JSONB fallback)
   let embeddingsIndexed = 0;
   try {
@@ -577,7 +654,115 @@ export async function upsertMempaSnapshot(sql, userId, snapshot) {
     reviewSchedules: schedules.length,
     knowledgeBriefs: briefs.length,
     userMemories: memories.length,
+    livingThemesSynced,
+    derivedInsightsSynced,
     embeddingsIndexed,
     embeddingProvider: getEmbeddingProviderInfo().provider,
+  };
+}
+
+/**
+ * Paginated server-side Memory query for large libraries (500–1,000+ books).
+ * Returns bounded Living Themes + paginated structured memories without loading full workspace snapshots.
+ */
+export async function queryPaginatedMemoryFeed(
+  sql,
+  { userId, category = null, theme = null, limit = 12, offset = 0 },
+) {
+  const safeLimit = Math.min(50, Math.max(1, Number(limit) || 12));
+  const safeOffset = Math.max(0, Number(offset) || 0);
+
+  let themes = [];
+  try {
+    const tRows = theme
+      ? await sql`
+          SELECT theme_name, current_understanding, evolution_json, source_book_ids, source_book_titles, last_trigger_book_id, updated_at
+          FROM mempa.living_themes
+          WHERE user_id = ${userId} AND theme_key = ${theme.toLowerCase().trim()}
+          ORDER BY updated_at DESC
+          LIMIT 16
+        `
+      : await sql`
+          SELECT theme_name, current_understanding, evolution_json, source_book_ids, source_book_titles, last_trigger_book_id, updated_at
+          FROM mempa.living_themes
+          WHERE user_id = ${userId}
+          ORDER BY updated_at DESC
+          LIMIT 16
+        `;
+    themes = (tRows || []).map((r) => ({
+      theme: r.theme_name,
+      currentUnderstanding: r.current_understanding,
+      evolutionLog: Array.isArray(r.evolution_json) ? r.evolution_json : [],
+      sourceBookIds: Array.isArray(r.source_book_ids) ? r.source_book_ids : [],
+      sourceBookTitles: Array.isArray(r.source_book_titles) ? r.source_book_titles : [],
+      lastTriggerBookId: r.last_trigger_book_id || undefined,
+      updatedAt: r.updated_at,
+    }));
+  } catch {
+    themes = [];
+  }
+
+  let items = [];
+  let totalCount = 0;
+  try {
+    const countRows = category
+      ? await sql`
+          SELECT COUNT(*)::int AS total
+          FROM mempa.structured_memories
+          WHERE user_id = ${userId} AND deleted_at IS NULL AND category = ${category}
+        `
+      : await sql`
+          SELECT COUNT(*)::int AS total
+          FROM mempa.structured_memories
+          WHERE user_id = ${userId} AND deleted_at IS NULL
+        `;
+    totalCount = Number(countRows?.[0]?.total || 0);
+
+    const rows = category
+      ? await sql`
+          SELECT id, category, origin, epistemic_stage, content, evidence_quote,
+                 source_book_id, source_book_title, confidence, user_confirmed, user_corrected,
+                 created_at, updated_at
+          FROM mempa.structured_memories
+          WHERE user_id = ${userId} AND deleted_at IS NULL AND category = ${category}
+          ORDER BY updated_at DESC
+          LIMIT ${safeLimit} OFFSET ${safeOffset}
+        `
+      : await sql`
+          SELECT id, category, origin, epistemic_stage, content, evidence_quote,
+                 source_book_id, source_book_title, confidence, user_confirmed, user_corrected,
+                 created_at, updated_at
+          FROM mempa.structured_memories
+          WHERE user_id = ${userId} AND deleted_at IS NULL
+          ORDER BY updated_at DESC
+          LIMIT ${safeLimit} OFFSET ${safeOffset}
+        `;
+    items = (rows || []).map((r) => ({
+      id: r.id,
+      category: r.category,
+      origin: r.origin,
+      epistemicStage: r.epistemic_stage,
+      content: r.content,
+      evidenceQuote: r.evidence_quote || undefined,
+      sourceBookId: r.source_book_id || undefined,
+      sourceBookTitle: r.source_book_title || undefined,
+      confidence: Number(r.confidence || 0.85),
+      userConfirmed: Boolean(r.user_confirmed),
+      userCorrected: Boolean(r.user_corrected),
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
+  } catch {
+    items = [];
+    totalCount = 0;
+  }
+
+  const hasMore = safeOffset + items.length < totalCount;
+  return {
+    themes,
+    items,
+    totalCount,
+    hasMore,
+    nextOffset: hasMore ? safeOffset + items.length : null,
   };
 }

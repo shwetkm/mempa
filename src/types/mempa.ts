@@ -118,6 +118,29 @@ export type EpistemicStage = 'saved' | 'read' | 'understood' | 'recalled' | 'app
 
 export type DerivedInsightKind = 'pattern' | 'playbook' | 'question' | 'connection';
 
+export type ThemeEvolutionRelation = 'reinforces' | 'nuances' | 'contradicts' | 'extends';
+
+export type ThemeEvolutionEntry = {
+  id: string;
+  relation: ThemeEvolutionRelation;
+  summary: string;
+  fromBookId?: string;
+  fromBookTitle?: string;
+  toBookId?: string;
+  toBookTitle?: string;
+  createdAt: string;
+};
+
+export type LivingThemeSynthesis = {
+  theme: string;
+  currentUnderstanding: string;
+  evolutionLog: ThemeEvolutionEntry[];
+  sourceBookIds: string[];
+  sourceBookTitles: string[];
+  lastTriggerBookId?: string;
+  updatedAt: string;
+};
+
 export type DerivedInsight = {
   id: string;
   kind: DerivedInsightKind;
@@ -129,7 +152,7 @@ export type DerivedInsight = {
   sourceBookIds: string[];
   sourceBookTitles: string[];
   applied?: boolean;
-  createdBy: 'voice_agent' | 'synthesize_button';
+  createdBy: 'voice_agent' | 'synthesize_button' | 'auto_distill';
   createdAt: string;
   updatedAt: string;
 };
@@ -763,6 +786,7 @@ export type MempaReadState = {
   activeVoiceSessionId?: string | null;
   structuredMemories?: StructuredMemoryItem[];
   derivedInsights?: DerivedInsight[];
+  livingThemeSyntheses?: Record<string, LivingThemeSynthesis>;
   accountabilityCheckIns?: AccountabilityCheckInRecord[];
   coachPreferences?: CoachPreferences;
   feedbackLog?: AppFeedbackEntry[];

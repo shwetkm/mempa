@@ -14,6 +14,7 @@ import type {
   KnowledgeBrief,
   KnowledgeBriefSourceLink,
   LanguagePreferences,
+  LivingThemeSynthesis,
   OntologyRelation,
   PrismRecallAnswers,
   ReaderBlock,
@@ -25,6 +26,7 @@ import type {
   SarvamTelemetryEvent,
   StructuredMemoryItem,
   SupportedLanguageCode,
+  ThemeEvolutionRelation,
   UserMemory,
   UserMemoryCategory,
   VoiceAgentToolCall,
@@ -1189,6 +1191,7 @@ export async function searchMemorySemantically(params: {
   collections: Collection[];
   memories: StructuredMemoryItem[];
   derivedInsights: DerivedInsight[];
+  livingThemeSyntheses?: Record<string, LivingThemeSynthesis>;
   recalls: RecallSession[];
   limit?: number;
 }): Promise<{
@@ -1226,7 +1229,7 @@ export async function searchMemorySemantically(params: {
       sourceBookId: m.sourceBookId,
       sourceBookTitle: m.sourceBookTitle,
     })),
-    derivedInsights: params.derivedInsights.slice(0, 40).map((d) => ({
+    derivedInsights: params.derivedInsights.slice(0, 60).map((d) => ({
       id: d.id,
       kind: d.kind,
       theme: d.theme,
@@ -1236,6 +1239,7 @@ export async function searchMemorySemantically(params: {
       sourceBookIds: d.sourceBookIds,
       sourceBookTitles: d.sourceBookTitles,
     })),
+    livingThemeSyntheses: params.livingThemeSyntheses || {},
     recalls: params.recalls.slice(0, 50).map((r) => ({
       id: r.id,
       bookId: r.bookId,
@@ -1244,6 +1248,141 @@ export async function searchMemorySemantically(params: {
     })),
   });
   return data;
+}
+
+export async function distillLivingTheme(params: {
+  triggerBook?: Book | null;
+  themeName?: string;
+  triggerReason: 'chapter_completed' | 'book_finished' | 'highlights_milestone' | 'manual_evolve';
+  books: Book[];
+  collections: Collection[];
+  memories: StructuredMemoryItem[];
+  recalls: RecallSession[];
+  existingInsights: DerivedInsight[];
+  existingSynthesis?: LivingThemeSynthesis | null;
+  existingThemes?: string[];
+  responseLanguage?: SupportedLanguageCode;
+}): Promise<{
+  mode: 'live' | 'preview';
+  model: string;
+  latencyMs: number;
+  theme: string;
+  currentUnderstanding: string;
+  evolutionEntry: {
+    relation: ThemeEvolutionRelation;
+    summary: string;
+    fromBookId?: string;
+    fromBookTitle?: string;
+    toBookId?: string;
+    toBookTitle?: string;
+  } | null;
+  newInsight: {
+    kind: DerivedInsightKind;
+    theme: string;
+    title: string;
+    insight: string;
+    actionableStep?: string;
+    sourceBookIds: string[];
+    sourceBookTitles: string[];
+  } | null;
+  sourceBookIds: string[];
+  sourceBookTitles: string[];
+}> {
+  const colNameById = new Map(params.collections.map((c) => [c.id, c.name]));
+  const serializeBook = (b: Book) => {
+    const colIds = Array.from(
+      new Set([...(b.collectionIds || []), ...(b.collectionId ? [b.collectionId] : [])]),
+    );
+    return {
+      id: b.id,
+      title: b.title,
+      category: b.category,
+      chapterTitle: b.chapterTitle,
+      progressPct: b.progressPct,
+      collectionNames: colIds.map((cid) => colNameById.get(cid)).filter(Boolean),
+      highlights: b.highlights.slice(0, 8),
+      notes: b.notes.filter((n) => !n.deleted).map((n) => n.text).slice(0, 6),
+    };
+  };
+
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    model: string;
+    latencyMs: number;
+    theme: string;
+    currentUnderstanding: string;
+    evolutionEntry: {
+      relation: ThemeEvolutionRelation;
+      summary: string;
+      fromBookId?: string;
+      fromBookTitle?: string;
+      toBookId?: string;
+      toBookTitle?: string;
+    } | null;
+    newInsight: {
+      kind: DerivedInsightKind;
+      theme: string;
+      title: string;
+      insight: string;
+      actionableStep?: string;
+      sourceBookIds: string[];
+      sourceBookTitles: string[];
+    } | null;
+    sourceBookIds: string[];
+    sourceBookTitles: string[];
+  }>('distill-theme', {
+    triggerBook: params.triggerBook ? serializeBook(params.triggerBook) : null,
+    themeName: params.themeName || '',
+    triggerReason: params.triggerReason,
+    books: params.books.slice(0, 120).map(serializeBook),
+    memories: params.memories.slice(0, 60).map((m) => ({
+      category: m.category,
+      content: m.content,
+      sourceBookId: m.sourceBookId,
+      sourceBookTitle: m.sourceBookTitle,
+    })),
+    recalls: params.recalls.slice(0, 30).map((r) => ({
+      bookId: r.bookId,
+      bookTitle: r.bookTitle,
+      memoryCrystal: r.memoryCrystal,
+    })),
+    existingInsights: params.existingInsights.slice(0, 20).map((d) => ({
+      title: d.title,
+      theme: d.theme,
+      kind: d.kind,
+      insight: d.insight,
+    })),
+    existingSynthesis: params.existingSynthesis || null,
+    existingThemes: params.existingThemes || [],
+    responseLanguage: params.responseLanguage || 'en-IN',
+  });
+
+  emitTelemetry({
+    apiName: 'Living Theme Distillation',
+    model: data.model,
+    endpoint: '/api/sarvam/distill-theme',
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `Evolved “${data.theme}” (${params.triggerReason})${data.evolutionEntry ? ` · ${data.evolutionEntry.relation}` : ''}`,
+  });
+  return data;
+}
+
+export async function fetchPaginatedMemoryFeed(params: {
+  category?: string;
+  theme?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<{
+  source: 'neon' | 'local';
+  configured: boolean;
+  themes: LivingThemeSynthesis[];
+  items: StructuredMemoryItem[];
+  totalCount: number;
+  hasMore: boolean;
+  nextOffset: number | null;
+}> {
+  return callGateway('memory-feed', params);
 }
 
 export async function synthesizeDerivedInsights(params: {
@@ -1342,6 +1481,7 @@ export async function runVoiceAgentTurn(params: {
   commitments: ReadingCommitment[];
   memories: StructuredMemoryItem[];
   derivedInsights?: DerivedInsight[];
+  livingThemeSyntheses?: Record<string, LivingThemeSynthesis>;
   recalls?: RecallSession[];
   pastSessions?: Array<{ id: string; title: string; updatedAt: string; summary: string }>;
   preferences: {
@@ -1493,6 +1633,7 @@ export async function runVoiceAgentTurn(params: {
       sourceBookTitles: d.sourceBookTitles,
       applied: Boolean(d.applied),
     })),
+    livingThemeSyntheses: params.livingThemeSyntheses || {},
     recalls: (params.recalls || []).slice(0, 50).map((r) => ({
       id: r.id,
       bookId: r.bookId,

@@ -305,7 +305,7 @@ export function buildChunksFromSnapshot(snapshot) {
   }
 
   const derivedInsights = Array.isArray(snapshot?.derivedInsights) ? snapshot.derivedInsights : [];
-  for (const d of derivedInsights.slice(0, 50)) {
+  for (const d of derivedInsights.slice(0, 60)) {
     const txt = [d.theme, d.title, d.insight, d.actionableStep].filter(Boolean).join(' — ').slice(0, 900);
     if (!txt) continue;
     chunks.push({
@@ -318,7 +318,27 @@ export function buildChunksFromSnapshot(snapshot) {
     });
   }
 
-  return chunks.slice(0, 400);
+  const livingMap =
+    snapshot?.livingThemeSyntheses && typeof snapshot.livingThemeSyntheses === 'object'
+      ? snapshot.livingThemeSyntheses
+      : {};
+  for (const [k, lt] of Object.entries(livingMap).slice(0, 24)) {
+    if (!lt?.currentUnderstanding) continue;
+    const evSummary = Array.isArray(lt.evolutionLog)
+      ? lt.evolutionLog.slice(0, 3).map((e) => `[${e.relation}] ${e.summary}`).join(' | ')
+      : '';
+    const txt = [lt.theme || k, lt.currentUnderstanding, evSummary].filter(Boolean).join(' — ').slice(0, 1000);
+    chunks.push({
+      id: `emb-theme-${k.replace(/[^a-z0-9]+/g, '-').slice(0, 40)}`,
+      itemId: Array.isArray(lt.sourceBookIds) ? lt.sourceBookIds[0] || null : null,
+      chunkKind: 'theme',
+      sourceTitle: lt.theme || k,
+      sourceLocation: 'Living Theme',
+      contentText: txt,
+    });
+  }
+
+  return chunks.slice(0, 440);
 }
 
 /**
@@ -330,6 +350,7 @@ export function rankWorkspaceKnowledge({
   books = [],
   memories = [],
   derivedInsights = [],
+  livingThemeSyntheses = {},
   recalls = [],
   topK = 10,
   minScore = 0.08,
@@ -340,6 +361,27 @@ export function rankWorkspaceKnowledge({
   const qVec = computeLocalSemanticVector(cleanQ);
   const qTokens = new Set(tokenizeText(cleanQ).filter((t) => t.length >= 3));
   const candidates = [];
+
+  if (livingThemeSyntheses && typeof livingThemeSyntheses === 'object') {
+    for (const [k, lt] of Object.entries(livingThemeSyntheses)) {
+      if (!lt?.currentUnderstanding) continue;
+      const evLines = Array.isArray(lt.evolutionLog)
+        ? lt.evolutionLog.slice(0, 4).map((e) => `${e.relation}: ${e.summary}`).join(' | ')
+        : '';
+      const searchBody = [lt.theme || k, lt.currentUnderstanding, evLines].filter(Boolean).join(' — ');
+      candidates.push({
+        id: `theme-${k}`,
+        kind: 'insight',
+        title: `Living Theme · ${lt.theme || k}`,
+        text: evLines ? `${lt.currentUnderstanding} (${evLines.slice(0, 140)})` : lt.currentUnderstanding,
+        theme: lt.theme || k,
+        sourceBookId: Array.isArray(lt.sourceBookIds) ? lt.sourceBookIds[0] : undefined,
+        sourceBookTitle: Array.isArray(lt.sourceBookTitles) ? lt.sourceBookTitles.join(', ') : undefined,
+        searchBody,
+        boost: 1.18,
+      });
+    }
+  }
 
   for (const d of Array.isArray(derivedInsights) ? derivedInsights : []) {
     const text = [d.theme, d.title, d.insight, d.actionableStep].filter(Boolean).join(' — ');

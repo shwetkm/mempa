@@ -29,6 +29,10 @@ export default async function handler(req, res) {
   const books = Array.isArray(body.books) ? body.books : [];
   const memories = Array.isArray(body.memories) ? body.memories : [];
   const derivedInsights = Array.isArray(body.derivedInsights) ? body.derivedInsights : [];
+  const livingThemeSyntheses =
+    body.livingThemeSyntheses && typeof body.livingThemeSyntheses === 'object'
+      ? body.livingThemeSyntheses
+      : {};
   const recalls = Array.isArray(body.recalls) ? body.recalls : [];
 
   // 1. Local full-workspace 768-dim hybrid ranking (covers unsynced/local edits instantaneously)
@@ -37,6 +41,7 @@ export default async function handler(req, res) {
     books,
     memories,
     derivedInsights,
+    livingThemeSyntheses,
     recalls,
     topK: limit,
     minScore: 0.08,

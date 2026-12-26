@@ -369,6 +369,7 @@ export default async function handler(req, res) {
     commitments = [],
     memories = [],
     derivedInsights = [],
+    livingThemeSyntheses = {},
     recalls = [],
     pastSessions = [],
     preferences = {},
@@ -411,6 +412,8 @@ export default async function handler(req, res) {
     books: Array.isArray(books) ? books : [],
     memories: Array.isArray(memories) ? memories : [],
     derivedInsights: Array.isArray(derivedInsights) ? derivedInsights : [],
+    livingThemeSyntheses:
+      livingThemeSyntheses && typeof livingThemeSyntheses === 'object' ? livingThemeSyntheses : {},
     recalls: Array.isArray(recalls) ? recalls : [],
     topK: 10,
     minScore: 0.1,
@@ -534,6 +537,23 @@ export default async function handler(req, res) {
     )
     .join('\n');
 
+  const livingThemesSummary =
+    livingThemeSyntheses && typeof livingThemeSyntheses === 'object'
+      ? Object.values(livingThemeSyntheses)
+          .slice(0, 10)
+          .map((lt) => {
+            const evStr =
+              Array.isArray(lt?.evolutionLog) && lt.evolutionLog.length > 0
+                ? ` | Evolution/Tensions: ${lt.evolutionLog
+                    .slice(0, 3)
+                    .map((e) => `[${e.relation}] ${String(e.summary || '').slice(0, 140)}`)
+                    .join('; ')}`
+                : '';
+            return `- [${lt.theme}] ${String(lt.currentUnderstanding || '').slice(0, 220)}${evStr}`;
+          })
+          .join('\n')
+      : '';
+
   const siblingChaptersBlock =
     activeBook && Array.isArray(activeBook.siblingChapters) && activeBook.siblingChapters.length > 0
       ? `Other Sections/Parts Verbatim Excerpts (copy exact sentences from here if user asks to highlight across multiple parts!):\n${activeBook.siblingChapters
@@ -633,7 +653,10 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
     `\nACTIVE COMMITMENTS:\n${commitmentsSummary || '(None active)'}`,
     `\nSAVED TAKEAWAYS & RECALLS:\n${recallsSummary || '(None yet)'}`,
     `\nVERIFIED MEMORIES:\n${memoriesSummary || '(None saved yet)'}`,
-    `\nSTORED DERIVED INSIGHTS (persisted in Memory -> Synthesized Insights):\n${derivedInsightsSummary || '(None synthesized yet — user can tap "Synthesize from my reading" or ask Mempa to derive & store one via save_derived_insight)'}`,
+    livingThemesSummary
+      ? `\nLIVING THEMES & HOW UNDERSTANDING EVOLVED (use when user asks about evolving views, contradictions, or mental models across reads):\n${livingThemesSummary}`
+      : '',
+    `\nSTORED DERIVED INSIGHTS (persisted in Memory -> Living Themes):\n${derivedInsightsSummary || '(None synthesized yet — user can tap "Synthesize from my reading" or ask Mempa to derive & store one via save_derived_insight)'}`,
     pastSessionsSummary
       ? `\nPREVIOUS CHAT SESSIONS (Cross-session memory — use this when the user refers to earlier conversations or wants to pick up where you left off):\n${pastSessionsSummary}`
       : '',

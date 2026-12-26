@@ -6956,6 +6956,34 @@ html[data-theme='dark'] .commitment-chip.selected {
   color: var(--ink-primary);
 }
 
+.memory-theme-synthesis {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.9rem 1.05rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-sage-soft, rgba(11, 59, 46, 0.055));
+  border: 1px solid rgba(11, 59, 46, 0.16);
+}
+
+.memory-evolution-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding-block-start: 0.5rem;
+  border-block-start: 1px solid var(--border-hairline);
+}
+
+.memory-evolution-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.55rem 0.72rem;
+  border-radius: 8px;
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-hairline);
+}
+
 .memory-archive-toggle {
   display: inline-flex;
   align-items: center;

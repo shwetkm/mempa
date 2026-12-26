@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
   BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  GitBranch,
   Layers,
   Loader2,
   Mic,
@@ -19,9 +21,11 @@ import type {
   Collection,
   DerivedInsight,
   DerivedInsightKind,
+  LivingThemeSynthesis,
   RecallSession,
   StructuredMemoryCategory,
   StructuredMemoryItem,
+  ThemeEvolutionRelation,
   UserMemory,
 } from '../types/mempa';
 import {
@@ -39,9 +43,11 @@ type MyMemoryViewProps = {
   userMemories: UserMemory[];
   structuredMemories: StructuredMemoryItem[];
   derivedInsights: DerivedInsight[];
+  livingThemeSyntheses?: Record<string, LivingThemeSynthesis>;
   synthesizingInsights: boolean;
   synthesizingTheme?: string | null;
   onSynthesizeInsights: (focusTheme?: string) => void;
+  onEvolveTheme?: (themeName: string) => void;
   onToggleInsightApplied: (insightId: string) => void;
   onDeleteInsight: (insightId: string) => void;
   onDiscussInsight: (insight: DerivedInsight) => void;
@@ -84,6 +90,13 @@ const HIT_KIND_LABELS: Record<SemanticMemoryHit['kind'], string> = {
   book: 'Source',
 };
 
+const EVOLUTION_RELATION_META: Record<ThemeEvolutionRelation, { label: string; tone: string }> = {
+  contradicts: { label: 'Tension', tone: 'coral' },
+  nuances: { label: 'Nuance', tone: 'amber' },
+  reinforces: { label: 'Reinforces', tone: 'forest' },
+  extends: { label: 'Extends', tone: 'ink' },
+};
+
 const RAW_ARCHIVE_PAGE_SIZE = 6;
 
 export function MyMemoryView({
@@ -93,9 +106,11 @@ export function MyMemoryView({
   userMemories,
   structuredMemories,
   derivedInsights,
+  livingThemeSyntheses = {},
   synthesizingInsights,
   synthesizingTheme = null,
   onSynthesizeInsights,
+  onEvolveTheme,
   onToggleInsightApplied,
   onDeleteInsight,
   onDiscussInsight,
@@ -133,10 +148,10 @@ export function MyMemoryView({
     [structuredMemories, books, recalls, userMemories],
   );
 
-  // Layer 1: Living Themes (bounded pillars so Memory stays calm at 10 -> 100+ books)
+  // Layer 1: Living Themes (auto-evolved syntheses + compounded insights)
   const livingThemes = useMemo(
-    () => buildLivingThemes({ derivedInsights, books, collections }),
-    [derivedInsights, books, collections],
+    () => buildLivingThemes({ derivedInsights, livingThemeSyntheses, books, collections }),
+    [derivedInsights, livingThemeSyntheses, books, collections],
   );
 
   const visibleThemes = useMemo(() => {
@@ -145,14 +160,20 @@ export function MyMemoryView({
       .filter((t) => selectedTheme === 'all' || t.theme === selectedTheme)
       .map((t) => {
         if (!q) return t;
+        const synMatches = Boolean(
+          t.synthesis &&
+            `${t.theme} ${t.synthesis.currentUnderstanding} ${t.synthesis.evolutionLog.map((e) => e.summary).join(' ')}`
+              .toLowerCase()
+              .includes(q),
+        );
         const matched = t.insights.filter((ins) =>
           `${t.theme} ${ins.title} ${ins.insight} ${ins.actionableStep || ''} ${ins.sourceBookTitles.join(' ')}`
             .toLowerCase()
             .includes(q),
         );
-        return { ...t, insights: matched };
+        return { ...t, insights: matched, _synMatches: synMatches };
       })
-      .filter((t) => t.insights.length > 0);
+      .filter((t) => t.insights.length > 0 || ('_synMatches' in t && t._synMatches) || (!q && Boolean(t.synthesis)));
   }, [livingThemes, selectedTheme, query]);
 
   // Live debounced hybrid semantic search across the ENTIRE library
@@ -174,6 +195,7 @@ export function MyMemoryView({
           collections,
           memories: structuredMemories,
           derivedInsights,
+          livingThemeSyntheses,
           recalls,
           limit: 8,
         });
@@ -192,7 +214,7 @@ export function MyMemoryView({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, books, collections, structuredMemories, derivedInsights, recalls]);
+  }, [query, books, collections, structuredMemories, derivedInsights, livingThemeSyntheses, recalls]);
 
   const counts = useMemo(() => {
     const out: Record<StructuredMemoryCategory, number> = {
@@ -445,22 +467,87 @@ export function MyMemoryView({
                       className="btn btn-ghost btn-sm"
                       style={{ fontSize: '0.73rem', color: 'var(--brand-forest)', flexShrink: 0 }}
                       disabled={synthesizingInsights}
-                      onClick={() => onSynthesizeInsights(group.theme)}
+                      onClick={() =>
+                        onEvolveTheme ? onEvolveTheme(group.theme) : onSynthesizeInsights(group.theme)
+                      }
                     >
                       {isDeepeningThis ? (
                         <>
-                          <Loader2 size={12} className="spin" /> Deepening…
+                          <Loader2 size={12} className="spin" /> Evolving…
                         </>
                       ) : (
                         <>
-                          <Sparkles size={12} /> Deepen
+                          <GitBranch size={12} /> Evolve theme
                         </>
                       )}
                     </button>
                   </div>
 
                   {!isCollapsed && (
-                    <div className="memory-insights-grid">
+                    <>
+                      {/* Phase 2: Living Synthesis + Conflict / Evolution Detection */}
+                      {group.synthesis && (
+                        <div className="memory-theme-synthesis">
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                            <span className="font-mono-sm" style={{ color: 'var(--brand-forest)', letterSpacing: '0.07em' }}>
+                              CURRENT UNDERSTANDING
+                            </span>
+                            <span className="font-mono-sm" style={{ color: 'var(--ink-muted)', fontSize: '0.68rem' }}>
+                              Updated {formatTimestamp(group.synthesis.updatedAt)}
+                            </span>
+                          </div>
+                          <p style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.02rem', lineHeight: 1.54, color: 'var(--ink-primary)' }}>
+                            {group.synthesis.currentUnderstanding}
+                          </p>
+
+                          {group.synthesis.evolutionLog && group.synthesis.evolutionLog.length > 0 && (
+                            <div className="memory-evolution-list" aria-label="How your view evolved">
+                              <span className="font-mono-sm" style={{ color: 'var(--ink-muted)', letterSpacing: '0.07em' }}>
+                                HOW YOUR VIEW EVOLVED
+                              </span>
+                              {group.synthesis.evolutionLog.slice(0, 4).map((ev) => {
+                                const rel = EVOLUTION_RELATION_META[ev.relation] || EVOLUTION_RELATION_META.extends;
+                                return (
+                                  <div key={ev.id} className="memory-evolution-item">
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                      <span className={`memory-insight-kind tone-${rel.tone}`}>
+                                        {rel.label}
+                                      </span>
+                                      {ev.fromBookId && ev.fromBookTitle && (
+                                        <button
+                                          type="button"
+                                          className="voice-citation-chip"
+                                          onClick={() => onOpenBook(ev.fromBookId!)}
+                                        >
+                                          {ev.fromBookTitle}
+                                        </button>
+                                      )}
+                                      {ev.fromBookTitle && ev.toBookTitle && (
+                                        <ArrowRight size={11} style={{ color: 'var(--ink-muted)' }} aria-hidden="true" />
+                                      )}
+                                      {ev.toBookId && ev.toBookTitle && (
+                                        <button
+                                          type="button"
+                                          className="voice-citation-chip"
+                                          onClick={() => onOpenBook(ev.toBookId!)}
+                                        >
+                                          {ev.toBookTitle}
+                                        </button>
+                                      )}
+                                    </div>
+                                    <p style={{ margin: 0, fontSize: '0.84rem', lineHeight: 1.48, color: 'var(--ink-secondary)' }}>
+                                      {ev.summary}
+                                    </p>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {group.insights.length > 0 && (
+                        <div className="memory-insights-grid">
                       {group.insights.map((ins) => {
                         const meta = INSIGHT_KIND_META[ins.kind] || INSIGHT_KIND_META.pattern;
                         return (
@@ -501,8 +588,11 @@ export function MyMemoryView({
 
                             <div className="memory-insight-foot">
                               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', alignItems: 'center' }}>
-                                {ins.sourceBookIds.map((bid, idx) => {
-                                  const title = ins.sourceBookTitles[idx] || books.find((b) => b.id === bid)?.title;
+                                {Array.from(new Set(ins.sourceBookIds)).map((bid) => {
+                                  const origIdx = ins.sourceBookIds.indexOf(bid);
+                                  const title =
+                                    (origIdx >= 0 ? ins.sourceBookTitles[origIdx] : '') ||
+                                    books.find((b) => b.id === bid)?.title;
                                   if (!title) return null;
                                   return (
                                     <button
@@ -539,6 +629,8 @@ export function MyMemoryView({
                         );
                       })}
                     </div>
+                      )}
+                    </>
                   )}
                 </div>
               );
