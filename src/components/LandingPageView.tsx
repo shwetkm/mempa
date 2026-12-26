@@ -412,22 +412,22 @@ export function LandingPageView({
                 <div className="stitch-eyebrow-pill">
                   <span className="mempa-dot-coral" aria-hidden="true" />
                   <span className="font-mono-sm" style={{ color: 'var(--ink-secondary)', letterSpacing: '0.07em' }}>
-                    VOICE-FIRST READING COMPANION
+                    FINISH WHAT YOU START · REMEMBER WHAT YOU READ
                   </span>
                 </div>
 
                 <h1 id="hero-heading" className="landing-hero-h1">
-                  Read what you meant to. Remember what{' '}
+                  Stop hoarding links.{' '}
                   <em style={{ fontStyle: 'italic', fontWeight: 400, color: 'var(--brand-forest)' }}>
-                    actually
+                    Finish
                   </em>{' '}
-                  mattered.
+                  what you read. Remember it months later.
                 </h1>
 
                 <p className="landing-hero-sub">
-                  Mempa doesn’t help you collect more things to read. It stays beside you as a calm
-                  voice companion—helping you lighten the backlog, stay with a book, and keep your
-                  own thoughts alive.
+                  Mempa is your always-on voice reading companion. It clears your unread backlog,
+                  keeps your reading commitments realistic, and turns passive reading into ideas you
+                  actually recall and apply.
                 </p>
 
                 {/* Google Sign-In Box */}
@@ -480,10 +480,19 @@ export function LandingPageView({
                   )}
                 </div>
 
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.65rem', paddingBlockStart: '0.2rem', color: 'var(--ink-muted)' }}>
-                  <span className="font-mono-sm">NO FEEDS · NO STREAKS</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-sm">7 LANGUAGES</span>
+                <div className="stitch-impact-strip" aria-label="Direct impact on reading habits">
+                  <div>
+                    <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>01 · BACKLOG</span>
+                    <strong>47 saved tabs → 1 calm read today</strong>
+                  </div>
+                  <div>
+                    <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>02 · FOLLOW-THROUGH</span>
+                    <strong>Dropped at Ch. 2 → Finished without guilt</strong>
+                  </div>
+                  <div>
+                    <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>03 · RETENTION</span>
+                    <strong>Forgotten in a week → Recalled &amp; applied</strong>
+                  </div>
                 </div>
               </div>
 
@@ -587,16 +596,15 @@ export function LandingPageView({
           <div className="stitch-manifesto-grid">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
               <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
-                THREE MOMENTS IN A READING LIFE
+                BEFORE &amp; AFTER MEMPA
               </span>
               <h2 id="highlights-heading" className="landing-h2" style={{ fontSize: 'clamp(1.65rem, 3vw, 2.35rem)' }}>
-                Mempa doesn’t help you collect more things to read. It helps you actually read,
-                follow through, and remember what matters.
+                Saving isn’t reading. Highlighting isn’t remembering. Mempa fixes both.
               </h2>
             </div>
             <p style={{ margin: 0, fontSize: '0.94rem', color: 'var(--ink-secondary)', lineHeight: 1.6 }}>
-              From an overflowing reading list to a single quiet session—and the thoughts that stay
-              with you months later.
+              Most reading apps help you save more. Mempa closes the loop — from unread backlog to
+              finished chapters to ideas you actually use.
             </p>
           </div>
 
@@ -605,15 +613,14 @@ export function LandingPageView({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
                 <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', letterSpacing: '0.07em' }}>
-                  STORY 01 · LETTING GO
+                  HABIT SHIFT 01 · BREAK OVERLOAD
                 </span>
                 <span style={{ flex: 1, blockSize: '1px', background: 'var(--border-hairline)' }} aria-hidden="true" />
               </div>
-              <h3 className="landing-h2">Forty-seven saved articles. Zero guilt.</h3>
+              <h3 className="landing-h2">Cut a 47-item backlog down to what matters today.</h3>
               <p className="landing-lead">
-                When your reading list feels heavier than your curiosity, Mempa sits down with you
-                and goes through four items at a time. Keep what matters now, defer the rest, or let
-                it go cleanly.
+                Every time you add a book, article, or PDF, Mempa asks if you’re truly committing to
+                it now — or parks it in Waiting so your daily desk stays light and doable.
               </p>
               <div className="stitch-quote-callout">
                 “You saved this six months ago during a busy sprint. Still want it on your desk, or
@@ -811,15 +818,14 @@ export function LandingPageView({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
                 <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', letterSpacing: '0.07em' }}>
-                  STORY 02 · QUIET FOCUS
+                  HABIT SHIFT 02 · STAY CONSISTENT
                 </span>
                 <span style={{ flex: 1, blockSize: '1px', background: 'var(--border-hairline)' }} aria-hidden="true" />
               </div>
-              <h3 className="landing-h2">Quiet while you read. Present the moment you want to talk.</h3>
+              <h3 className="landing-h2">15 quiet minutes. One spoken thought before you close.</h3>
               <p className="landing-lead">
-                Scrub the Margin-Tick ruler or summon Mempa right inside the page. Your Library
-                stays neatly organised into nested topic collections, while your reading stays calm
-                and uninterrupted.
+                No noisy feeds or broken-streak shame. Open right where you left off, read
+                distraction-free, and talk out what stood out — interrupting Mempa naturally anytime.
               </p>
               <div>
                 <button type="button" className="btn btn-ghost btn-sm" style={{ paddingInline: 0, color: 'var(--brand-forest)', fontWeight: 600 }} onClick={scrollToSignIn}>
@@ -834,15 +840,14 @@ export function LandingPageView({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
                 <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', letterSpacing: '0.07em' }}>
-                  STORY 03 · LIVING MEMORY
+                  HABIT SHIFT 03 · ACTUALLY REMEMBER
                 </span>
                 <span style={{ flex: 1, blockSize: '1px', background: 'var(--border-hairline)' }} aria-hidden="true" />
               </div>
-              <h3 className="landing-h2">Commitments kept with empathy. Ideas that stay connected.</h3>
+              <h3 className="landing-h2">Turn fleeting highlights into ideas you recall and apply.</h3>
               <p className="landing-lead">
-                Instead of guilt-inducing streaks, Mempa remembers what you promised to read and
-                adapts when life gets busy. Click any memory category on the right to see how your
-                thoughts evolve.
+                When a busy week hits, Mempa reschedules calmly so you never quit — and organises
+                what you’ve Learned, Connected, Evolved, and Applied with exact source provenance.
               </p>
 
               <div className="stitch-playground-box" style={{ gap: '0.45rem' }}>
@@ -949,14 +954,14 @@ export function LandingPageView({
         <section id="restraint" aria-labelledby="closing-heading" className="stitch-paper-grain">
           <div className="landing-container" style={{ maxInlineSize: '780px', paddingBlock: '4rem', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem' }}>
             <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', letterSpacing: '0.07em' }}>
-              NO FEEDS · NO STREAKS · NO NOISE
+              ONE HABIT SHIFT · ZERO GUILT
             </span>
             <h2 id="closing-heading" className="landing-h2" style={{ fontSize: 'clamp(1.75rem, 3vw, 2.35rem)' }}>
-              Make room for the books and ideas that genuinely matter.
+              Read less noise. Finish what matters. Keep the ideas.
             </h2>
             <p className="landing-lead" style={{ maxInlineSize: '560px' }}>
-              Sign in with Google to step into today’s reading desk, lighten an old backlog without
-              guilt, or start an always-on voice conversation with Mempa.
+              Sign in with Google to turn your reading list into a calm, consistent daily habit —
+              backed by an always-on voice companion that remembers.
             </p>
             <div style={{ paddingBlockStart: '0.35rem' }}>
               {configured && googleClientId ? (

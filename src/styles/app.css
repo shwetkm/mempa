@@ -6291,6 +6291,33 @@ html[data-theme='dark'] .commitment-chip.selected {
   border: 1px solid var(--border-hairline);
 }
 
+.stitch-impact-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  padding-block-start: 0.85rem;
+  border-block-start: 1px solid var(--border-hairline);
+}
+
+.stitch-impact-strip > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+}
+
+.stitch-impact-strip strong {
+  font-size: 0.8rem;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+@media (max-width: 640px) {
+  .stitch-impact-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
 .stitch-forest-stage {
   background-color: #032517;
   background-image: radial-gradient(rgba(213, 250, 226, 0.07) 0.75px, transparent 0.75px);
