@@ -82,6 +82,17 @@ function buildDeterministicFallback(body) {
   const toolCalls = [];
   const citations = [];
 
+  // 0. Natural greeting handling for deterministic fallback
+  if (/^(hi|hello|hey|namaste|good morning|good afternoon|good evening)[!.?\s]*$/i.test(lower)) {
+    return {
+      reply: targetBook
+        ? `Hey! Good to hear from you. Want to continue ${targetBook.title}, or talk through something else?`
+        : 'Hey! Good to hear from you. What would you like to read or talk through today?',
+      toolCalls: [],
+      citations: [],
+    };
+  }
+
   // 1. Theme / language / daily goal / skip today
   if (/\b(dark mode|night mode|candlelight)\b/.test(lower)) {
     toolCalls.push({ tool: 'update_preferences', args: { appTheme: 'night' } });
@@ -396,7 +407,12 @@ export default async function handler(req, res) {
         .join('\n')
     : 'No single book open right now.';
 
+  // Filter out any malformed/JSON assistant turns from older sessions so they never poison few-shot behavior
   const priorTurns = (Array.isArray(history) ? history : [])
+    .filter((h) => {
+      const txt = String(h.content || h.text || '').trim();
+      return txt.length > 0 && !/^\s*[\[{]/.test(txt);
+    })
     .slice(-8)
     .map((h) => ({
       role: h.role === 'assistant' || h.role === 'mempa' ? 'assistant' : 'user',
@@ -432,13 +448,14 @@ AVAILABLE TOOLS (include zero, one, or multiple items in "toolCalls" ONLY when e
 
 RULES FOR TOOL CALLS:
 - Always use exact IDs from the provided Library / Memories context.
-- If the user asks a pure discussion question about a book/idea without requesting any change or note, return "toolCalls": [].
+- NEVER call log_reading_progress unless the user explicitly states they ALREADY read minutes or pages just now (never log progress when they only ask what to read).
+- If the user asks a pure discussion question or asks for a suggestion without requesting a state change, return "toolCalls": [].
 - If the user shares a meaningful personal reflection, reading preference, obstacle, or real-life application of an idea, call save_memory (with category matched accurately) AND acknowledge briefly in "reply".
 - If the user asks to do multiple things at once (e.g., "archive X, move Y to Psychology, and set a 15 minute plan"), include ALL needed tool calls in "toolCalls".
 
-Return ONLY valid JSON:
+Return ONLY valid JSON with a NON-EMPTY natural spoken "reply" field every single time (even for short greetings like "Hello"):
 {
-  "reply": "natural spoken response (1-3 sentences, no markdown)",
+  "reply": "REQUIRED natural spoken response (1-3 warm sentences, plain text, no markdown — e.g. 'Hey! Want to pick up Thinking, Fast and Slow or talk through an idea?')",
   "toolCalls": [ { "tool": "<tool_name>", "args": { ... } } ],
   "citations": [ { "bookId": "<exact id>", "title": "<book title>", "location": "<optional chapter/page>" } ]
 }`;
@@ -455,6 +472,8 @@ Return ONLY valid JSON:
     .filter(Boolean)
     .join('\n');
 
+  const fullSystemPrompt = `${systemPrompt}\n\nLIVE WORKSPACE STATE:\n${stateContext}`;
+
   try {
     const resp = await sarvamFetchJson(
       `${cfg.baseUrl}/v2/chat/completions`,
@@ -465,11 +484,10 @@ Return ONLY valid JSON:
           model: 'sarvam-105b',
           reasoning_effort: 'none',
           response_format: { type: 'json_object' },
-          temperature: 0.3,
+          temperature: 0.35,
           max_tokens: 900,
           messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: `Live workspace state:\n${stateContext}` },
+            { role: 'system', content: fullSystemPrompt },
             ...priorTurns,
             { role: 'user', content: message.slice(0, 1500) },
           ],
@@ -493,25 +511,41 @@ Return ONLY valid JSON:
     const rawContent = resp.data?.choices?.[0]?.message?.content || '';
     const parsed = extractJsonObject(rawContent);
 
-    if (!parsed || typeof parsed.reply !== 'string') {
-      const fb = buildDeterministicFallback(body);
-      return res.status(200).json({
-        mode: 'live',
-        model: 'sarvam-105b',
-        latencyMs: resp.latencyMs,
-        reply: stripMarkdownForVoice(rawContent) || fb.reply,
-        toolCalls: fb.toolCalls,
-        citations: fb.citations,
-      });
-    }
+    const candidateReply =
+      typeof parsed?.reply === 'string'
+        ? parsed.reply
+        : typeof parsed?.response === 'string'
+          ? parsed.response
+          : typeof parsed?.answer === 'string'
+            ? parsed.answer
+            : typeof parsed?.message === 'string'
+              ? parsed.message
+              : '';
+    const cleanedReply = stripMarkdownForVoice(candidateReply);
+    const looksLikeRawJson = (s) => /^\s*[\[{]/.test(s) || /"toolCalls"\s*:/.test(s);
 
-    const sanitizedTools = (Array.isArray(parsed.toolCalls) ? parsed.toolCalls : [])
+    const sanitizedTools = (Array.isArray(parsed?.toolCalls) ? parsed.toolCalls : [])
       .filter((tc) => tc && typeof tc.tool === 'string' && VALID_TOOLS.has(tc.tool))
       .slice(0, 6)
       .map((tc) => ({
         tool: tc.tool,
         args: tc.args && typeof tc.args === 'object' ? tc.args : {},
       }));
+
+    if (!cleanedReply || looksLikeRawJson(cleanedReply)) {
+      const fb = buildDeterministicFallback(body);
+      const safeRaw = stripMarkdownForVoice(rawContent);
+      const finalReply =
+        safeRaw && !looksLikeRawJson(safeRaw) ? safeRaw : fb.reply;
+      return res.status(200).json({
+        mode: 'live',
+        model: 'sarvam-105b',
+        latencyMs: resp.latencyMs,
+        reply: finalReply,
+        toolCalls: sanitizedTools.length > 0 ? sanitizedTools : fb.toolCalls,
+        citations: fb.citations,
+      });
+    }
 
     const validBookIds = new Set((Array.isArray(books) ? books : []).map((b) => b.id));
     if (activeBook?.id) validBookIds.add(activeBook.id);
@@ -529,7 +563,7 @@ Return ONLY valid JSON:
       mode: 'live',
       model: 'sarvam-105b',
       latencyMs: resp.latencyMs,
-      reply: stripMarkdownForVoice(parsed.reply),
+      reply: cleanedReply,
       toolCalls: sanitizedTools,
       citations: sanitizedCitations,
     });

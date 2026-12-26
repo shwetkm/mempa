@@ -236,7 +236,11 @@ export function loadMempaState(): MempaReadState {
             (c) => c && typeof c.id === 'string' && evidenceBackedBooks.some((b) => b.id === c.bookId),
           )
         : [],
-      voiceCompanionTurns: Array.isArray(parsed.voiceCompanionTurns) ? parsed.voiceCompanionTurns.slice(-60) : [],
+      voiceCompanionTurns: Array.isArray(parsed.voiceCompanionTurns)
+        ? parsed.voiceCompanionTurns
+            .filter((t) => t && typeof t.text === 'string' && !/^\s*\{\s*"toolCalls"/.test(t.text))
+            .slice(-60)
+        : [],
       structuredMemories: Array.isArray(parsed.structuredMemories) ? parsed.structuredMemories : [],
       accountabilityCheckIns: Array.isArray(parsed.accountabilityCheckIns) ? parsed.accountabilityCheckIns.slice(0, 80) : [],
       coachPreferences: {

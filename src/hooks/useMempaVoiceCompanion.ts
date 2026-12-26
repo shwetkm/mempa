@@ -369,10 +369,13 @@ export function useMempaVoiceCompanion({
           message: context.extraSystemContext
             ? `${cleaned}\n[Context hint: ${context.extraSystemContext}]`
             : cleaned,
-          history: turnsRef.current.slice(-8).map((t) => ({
-            role: t.role,
-            text: t.text,
-          })),
+          history: turnsRef.current
+            .filter((t) => !/^\s*[\[{]/.test(t.text))
+            .slice(-8)
+            .map((t) => ({
+              role: t.role,
+              text: t.text,
+            })),
           surface: context.surface,
           activeBook: context.focusBook || null,
           selectedPassage: context.selectedPassage,
@@ -486,13 +489,30 @@ export function useMempaVoiceCompanion({
         setLivePartialTranscript('');
         processingUtteranceRef.current = false;
 
-        // Ignore empty or single-character ambient clicks/noise
-        if (!transcript || transcript.replace(/[^\p{L}\p{N}]/gu, '').length < 2) {
+        const cleanCore = transcript.replace(/[^\p{L}\p{N}\s]/gu, '').trim();
+        // Ignore empty, 1-char clicks, or ultra-short ambient filler hallucinations (e.g. "हाँ", "और" from speaker/room clicks)
+        const isTinyAmbientNoise =
+          !cleanCore ||
+          cleanCore.length < 2 ||
+          (recorded.durationSec < 0.75 && cleanCore.length <= 3 && /^(हाँ|हा|और|हम्म|अ|uh|um|hm|ah)$/i.test(cleanCore));
+        if (isTinyAmbientNoise) {
           if (alwaysOnRef.current && monitorRef.current) {
             await resumeAlwaysOnListening(runIdRef.current);
           } else {
             setVoiceState('idle');
           }
+          return;
+        }
+
+        // Instant voice stop/mute command so saying "Stop" immediately pauses Mempa cleanly
+        if (/^(stop|stop listening|mute|mute mic|be quiet|pause listening|never mind)$/i.test(cleanCore)) {
+          setMicMuted(true);
+          alwaysOnRef.current = false;
+          stopPlayback();
+          closeWsSession();
+          monitorRef.current?.setMode('muted');
+          setVadSpeechActive(false);
+          setVoiceState('idle');
           return;
         }
 
