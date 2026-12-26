@@ -1,80 +1,133 @@
-# Mempa × Sarvam AI
+# Mempa — Voice-First AI Reading Agent
 
-> **Sarvam AI Year-End Hackathon — Resolution 01: Read More Books**  
-> *"Build something that helps people read more and remember it."*
+> **Powered end-to-end by Sarvam AI** · Live at [https://www.mempa.online/readloop](https://www.mempa.online/readloop)
 
-**Mempa** is an AI-native reading habit & personal memory app: physical/digital books, PDFs and web articles in one library; spoken recall in Indian languages; an auto-learning Personal Memory; "Ask My Memory"; tags, color highlights, and a cosmic Star Map of your ideas. (Live demo path: `/readloop`.)
+**Mempa** (*Memory Personal Assistant*) is a voice-first AI reading agent designed to change reading habits: **less collecting, more finishing, real memory.**
 
-*Originally prototyped as "Mempa Read" — an editorial reading companion* that closes the entire **Read More → Understand Deeper → Remember Forever** loop using **6 native Sarvam AI APIs** — built for how India actually reads (physical paperbacks with penciled margin notes, bilingual Hindi/English classics, commute audio, and natural Hinglish spoken recall).
+Instead of summarizing articles you never read or burying you in passive bookmarks and note graphs, Mempa operates your reading desk by voice, catches procrastination early, breaks long books into reachable checkpoints, and learns how you actually finish what you start.
 
 ---
 
-## Why Mempa Read?
+## What Makes Mempa Different
 
-People don't fail their "Read More Books" resolution from lack of summaries — they fail because:
-1. **Paper books stay trapped offline** (underlines and handwritten margin notes never enter digital memory).
-2. **Dense English or busy schedules create friction** (stopping daily reading streaks by February).
-3. **Passive reading creates an illusion of competence** (you nod along while reading, then forget 90% a week later).
+- **Voice-First AI Agent (16 Live Workspace Tools):** Not a sidebar chatbot. Mempa stays live across **Today**, **Library**, **Reader**, and **Memory** with <100ms natural **barge-in** (interrupt mid-sentence anytime). Ask it by voice to open a book, highlight an exact sentence verbatim, create checkpoints, reschedule a target, navigate pages, or start a fresh chat session.
+- **Hidden Procrastination Detector & Non-Destructive Checkpoints:** Silently tracks repeated deadline slips (`gentle → firm → strict`) and pushes back kindly when you stall—offering to split long books into **non-destructive Checkpoints** (`CP 1..N`) without altering or overwriting your original chapters.
+- **Proactive Honest Completion (100% Check-In):** Reaching the last page never fakes "finished." Mempa speaks aloud via Bulbul TTS to ask whether you truly read the book (clearing it from *Continue Reading*) or logs honest partial progress.
+- **3-Pillar Personalization Memory:** Replaces confusing knowledge graphs with a transparent, user-editable profile:
+  1. **Current Priorities & Goals** — ranks matching reads #1 on Today.
+  2. **When You Finish vs. Drop Off** — learns your empirical session patterns and offers checkpoints before you stall.
+  3. **Ways of Working & Preferences** — adapts language, tone, check-in timing, and accountability style.
+- **Priority-Ranked Backlog Reset & Nested Collections:** Triage overdue books, PDFs, papers, and web links with `Priority match` / `High drop-off risk` signals (*Read Now*, *Commit to Later*, *Keep in Background*, *Archive & Let Go*), while organizing your library into nested collections and subcollections.
+- **Built for English, Hinglish & 7 Indian Languages:** Speak naturally and code-mix across English, Hindi, Kannada, Tamil, Telugu, Bengali, and Malayalam.
 
-Mempa Read solves all three by combining Mempa's calm Editorial Reader with Sarvam AI's full sovereign stack:
+---
 
-| Feature in Mempa Read | Sarvam AI Model & Endpoint | Why It Matters |
+## Sarvam AI Stack Used in Mempa
+
+Mempa orchestrates **6 native Sarvam AI APIs** in production (`bom1` region):
+
+| Sarvam Model / API | Role in Mempa | Backend Route |
 |---|---|---|
-| **Physical Book & Margin Note Scanner** | **`sarvam-vision`** (`POST /doc-ai/v1/job/parse`, `content_type: "mixed"`) | Snap a paperback page or PDF in 23 Indian languages + English; converts printed text into Editorial Reader blocks and automatically attaches handwritten margin notes as inline Discuss annotations. |
-| **Follow-Along Audio Reader & 2-Voice Book Club Recap** | **`bulbul:v4-flash`** *(+ `bulbul:v4-pro` switcher)* (`POST /text-to-speech`) + **Pronunciation Dictionary** (`POST /text-to-speech/pronunciation-dictionary`) | Live paragraph-synced narration with Indian personas + auto-generated book glossary (`dict_id`) so author names & Sanskrit/technical terms are pronounced cleanly, plus a lively 2-host audio recap. |
-| **Bilingual & Hinglish Comprehension Lens** | **`mayura:v1`** (colloquial / `code-mixed`) & **`sarvam-translate:v1`** (formal literary) (`POST /translate`) | Tap any dense paragraph to unfold an instant Hinglish, easy Hindi, Tamil, Bengali, Marathi, or plain English explanation right underneath. |
-| **30-Second Spoken Feynman Recall** | **`saaras:v4`** (`POST /speech-to-text`, `mode: "codemix"`, dynamic book `keyterms`) + **`sarvam-105b-conversations`** | Explain what you just read aloud in English, Hindi, or Hinglish; Saaras biases up to 50 book concepts so nothing gets mangled, and your Reading Companion replies with one sharp Socratic probe. |
-| **44ms Calibrated Memory Forgetting Curve & Mood Router** | **`sarvam-prism`** (`POST /v2/systemone`, `output_tokens: 0`) | Our signature technical centerpiece: calibrated `noul` + `score` + `choice` probabilities directly compute your adaptive Spaced Repetition (FSRS/SM-2) review interval and match the right book to your current reading window. |
-| **Curiosity Pull Reminders & Cross-Book Synthesis** | **`sarvam-105b`** (`POST /v2/chat/completions`) | Replaces guilt-inducing streaks with spoiler-free Curiosity Hooks and connects contrasting ideas across books into a lasting mental lattice. |
+| **`sarvam-105b`** *(+ `sarvam-105b-conversations`)* | Voice agent reasoning, 16-tool orchestration, Personalization Memory synthesis, and conversational recall | `/api/sarvam/agent`, `/api/sarvam/personalize-memory`, `/api/sarvam/recall` |
+| **`saaras:v4`** | Live multilingual speech-to-text, Hinglish code-mixing, and real-time barge-in (WebSocket VAD + REST fallback) | `/api/sarvam/stt`, `/ws/sarvam-stt` |
+| **`bulbul:v4-flash`** *(+ `bulbul:v3`)* | Low-latency conversational voice synthesis across English and Indian languages | `/api/sarvam/tts` |
+| **`sarvam-prism`** | Structured recall grading and reading-state classification (`output_tokens: 0`) | `/api/sarvam/prism`, `/api/sarvam/recall` |
+| **`sarvam-vision`** | Document AI for PDF & scanned page extraction with layout/figure preservation | `/api/sarvam/vision` |
+| **`mayura:v1`** *(+ `sarvam-translate:v1`)* | Multilingual & Indic reading translation | `/api/sarvam/translate` |
 
 ---
 
 ## Architecture
 
-```
-Browser (React 19 + Vite + Native <dialog> + Web Audio 16kHz WAV Encoder)
+```text
+Browser (React 19 + TypeScript + Vite + Web Audio 16kHz VAD)
    │
-   ▼
-Vercel Serverless Gateway (/api/sarvam/*, Mumbai bom1 region)
-   ├── /api/sarvam/vision        ──► POST /doc-ai/v1/job/parse (sarvam-vision)
-   ├── /api/sarvam/tts           ──► POST /text-to-speech (bulbul:v4-flash / v4-pro)
-   ├── /api/sarvam/pronunciation ──► POST /text-to-speech/pronunciation-dictionary
-   ├── /api/sarvam/translate     ──► POST /translate (mayura:v1 / sarvam-translate:v1)
-   ├── /api/sarvam/stt           ──► POST /speech-to-text (saaras:v4, codemix + keyterms)
-   ├── /api/sarvam/prism         ──► POST /v2/systemone (sarvam-prism, ~44ms, 0 output tokens)
-   ├── /api/sarvam/recall        ──► Parallel sarvam-prism + sarvam-105b-conversations + bulbul
-   ├── /api/sarvam/synthesize    ──► POST /v2/chat/completions (sarvam-105b)
-   └── /api/sarvam/podcast       ──► sarvam-105b 2-host script + dual bulbul:v4 voices
+   ├── Auth: Google OAuth (/api/auth/google) + Demo Account (/api/auth/demo)
+   ├── Voice Streaming: WebSocket STT Relay (/ws/sarvam-stt) ──► Saaras v4
+   └── API Layer (/api/*)
+         ├── /api/sarvam/agent              ──► sarvam-105b (16 live tools)
+         ├── /api/sarvam/stt                ──► saaras:v4
+         ├── /api/sarvam/tts                ──► bulbul:v4-flash / v3
+         ├── /api/sarvam/personalize-memory ──► sarvam-105b (3-pillar profile)
+         ├── /api/sarvam/prism              ──► sarvam-prism
+         ├── /api/sarvam/recall             ──► sarvam-prism + sarvam-105b + bulbul
+         ├── /api/sarvam/vision             ──► sarvam-vision (Document AI)
+         ├── /api/sarvam/translate          ──► mayura:v1 / sarvam-translate:v1
+         ├── /api/readloop-sync             ──► Neon PostgreSQL persistence
+         └── /api/readloop-fetch-page       ──► Web article & URL importer
 ```
-
-Open the floating **Sarvam Stack Telemetry Inspector** in the bottom-right corner of the app at any time to see live endpoints, model IDs, latencies, and `sarvam-prism` `output_tokens: 0` calibration logs.
 
 ---
 
-## Quick Start (Local Development)
+## Local Setup & Installation
 
+### Prerequisites
+- **Node.js 20+** (tested on Node 22)
+- **Sarvam AI API Key** (`SARVAM_API_KEY`)
+- *(Optional)* **Neon PostgreSQL** database (`DATABASE_URL`) for cross-device cloud sync
+- *(Optional)* **Google OAuth Client ID** (`GOOGLE_CLIENT_ID`) for Google Sign-In
+
+### 1. Clone & Install
 ```bash
-git clone <your-public-repo-url>
-cd mempa-read-sarvam
+git clone https://github.com/shwetkm/mempa.git
+cd mempa
 npm install
+```
+
+### 2. Configure Environment Variables
+```bash
 cp .env.example .env
-# Add your SARVAM_API_KEY inside .env (or paste it in the in-app Telemetry Inspector)
+```
+
+Edit `.env` and add your keys:
+```env
+# Required for live Sarvam AI voice, agent, PDF, and translation features
+SARVAM_API_KEY=your_sarvam_api_key
+
+# Optional overrides
+SARVAM_TTS_MODEL=bulbul:v4-flash
+SARVAM_API_BASE=https://api.sarvam.ai
+
+# Optional: Neon PostgreSQL for persistent user library, commitments & memory
+DATABASE_URL=postgresql://user:pass@host/db?sslmode=require
+
+# Optional: Google OAuth for sign-in
+GOOGLE_CLIENT_ID=your_google_oauth_client_id
+```
+
+### 3. Run Database Migrations *(only if using `DATABASE_URL`)*
+```bash
+npm run db:migrate
+```
+*(Incremental, reversible migrations live in `db/migrations/`. Roll back with `npm run db:rollback`.)*
+
+### 4. Start the Local Dev Server
+```bash
 npm run dev
 ```
+Open **`http://localhost:3000/`**. Vite automatically mounts all `/api/*` serverless handlers locally—no separate backend server is required.
 
-Vite automatically mounts every route in `api/sarvam/*.js` on `/api/sarvam/*` locally — no separate backend server required!
-
-## Deploy to Vercel
-
-1. Import this repository into Vercel (or run `vercel --prod`).
-2. Add `SARVAM_API_KEY` in **Project Settings → Environment Variables**.
-3. Optional: set `SARVAM_TTS_MODEL=bulbul:v4-pro` if you have Beta Tester access.
+*(Optional)* For live streaming WebSocket STT locally, run the relay in a second terminal:
+```bash
+npm run ws-relay
+```
 
 ---
 
-## Functional Highlights & Gamified Reading Loop
+## Trying the Demo Account
 
-- **Multi-Source Ingestion:** Scan physical paperback pages or PDFs (`sarvam-vision`), import any live web essay/article URL (`/api/fetch-page`), paste or upload `.txt`/`.md` chapters, and append multiple chapters to any book.
-- **Prism-Driven Gamification:** Earn Reading XP, level up from *Page Turner* to *Polymath Sage*, complete 3 Daily Reading Quests to claim the `+75 XP` Daily Chest, maintain your streak (with Streak Freeze tokens), unlock 8 achievement badges, and get up to a **×2.0 XP Mastery Multiplier** from `sarvam-prism` on Teachable recalls.
-- **44ms Sarvam Prism Recall Blitz:** Rapid-fire combo recall arena across your bookshelf — speak (`saaras:v4`) or type quick answers graded in milliseconds (`output_tokens: 0`) to build combo multipliers while strengthening your forgetting curves.
-- **Live Reading Timer, Browser Curiosity Alerts & JSON Backup:** Real active timer in the Reader logs minutes toward your customizable yearly/daily reading goals, fires browser Curiosity Pull notifications, and exports/restores your full library as portable JSON.
+On the homepage (locally or at [https://www.mempa.online/readloop](https://www.mempa.online/readloop)):
+1. Click **`Have Username/Password?`**
+2. Sign in with username **`sarvam`** and password **`ai4india`**
+3. To reset the demo workspace back to its clean initial state at any time, click the **`S`** avatar in the top-right corner → **`Reset Sarvam demo`**.
+
+---
+
+## Production Build & Deployment
+
+```bash
+# Type-check and build for /readloop/
+VITE_BASE_PATH=/readloop/ npm run build
+```
+
+When deploying on Vercel Hobby (12-function limit), all `/api/sarvam/*` and `/api/auth/*` handlers can be routed through dynamic catch-all functions (`api/sarvam/[route].js` and `api/auth/[route].js`) with `SARVAM_API_KEY`, `DATABASE_URL`, and `GOOGLE_CLIENT_ID` configured in Vercel Environment Variables.
