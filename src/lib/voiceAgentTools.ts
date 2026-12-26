@@ -21,9 +21,11 @@ export type VoiceAgentToolHandlers = {
   collections: Collection[];
   commitments: ReadingCommitment[];
   memories: StructuredMemoryItem[];
+  currentSurface?: string;
   focusBook: Book | null;
   onOpenBook: (bookId: string, autoListen?: boolean) => void;
   onNavigateTab: (tab: NavTab) => void;
+  onControlVoiceAgent?: (action: 'sleep' | 'mute' | 'minimize') => void;
   onSaveCommitment: (
     bookId: string,
     draft: {
@@ -149,13 +151,35 @@ export function executeVoiceAgentTools(
       case 'open_book': {
         const book = resolveBook(h.books, h.focusBook, args.bookId, args.title);
         if (!book) break;
-        h.onOpenBook(book.id, Boolean(args.autoListen));
+        // Never redundantly re-open a book that is already open in Reader, and NEVER auto-start Listen mode (prevents double audio!)
+        if (h.currentSurface === 'reader' && h.focusBook?.id === book.id) {
+          break;
+        }
+        h.onOpenBook(book.id, false);
         receipts.push({
           id: receiptId,
           tool: 'open_book',
           label: `Opened “${book.title}”`,
-          detail: args.autoListen ? 'Listening aloud' : 'In Reader',
+          detail: 'In Reader',
           bookId: book.id,
+        });
+        break;
+      }
+
+      case 'control_voice_agent': {
+        const rawAction = String(args.action || 'sleep').toLowerCase();
+        const action: 'sleep' | 'mute' | 'minimize' =
+          rawAction === 'minimize' ? 'minimize' : rawAction === 'mute' ? 'mute' : 'sleep';
+        h.onControlVoiceAgent?.(action);
+        receipts.push({
+          id: receiptId,
+          tool: 'control_voice_agent',
+          label:
+            action === 'minimize'
+              ? 'Minimized Mempa'
+              : action === 'mute'
+                ? 'Microphone muted'
+                : 'Mempa is asleep',
         });
         break;
       }

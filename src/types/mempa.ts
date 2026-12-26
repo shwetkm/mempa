@@ -73,7 +73,8 @@ export type VoiceAgentToolCall = {
     | 'update_or_delete_memory'
     | 'log_reading_progress'
     | 'update_preferences'
-    | 'triage_backlog';
+    | 'triage_backlog'
+    | 'control_voice_agent';
   args: Record<string, unknown>;
 };
 

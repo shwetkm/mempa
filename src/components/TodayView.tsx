@@ -7,6 +7,7 @@ import {
   FileText,
   Globe,
   Mic,
+  MicOff,
   Plus,
   Square,
 } from 'lucide-react';
@@ -80,11 +81,14 @@ type TodayViewProps = {
   onOpenLibrary?: () => void;
   onOpenTalk?: () => void;
   voiceState?: CompanionVoiceState;
+  alwaysOnActive?: boolean;
+  micMuted?: boolean;
   voiceError?: string | null;
   canRetryVoice?: boolean;
   recentVoiceTurns?: VoiceCompanionTurn[];
   onStartVoice?: () => void;
   onStopVoice?: (focusBook: Book | null) => void;
+  onSleepVoice?: () => void;
   onSendVoiceText?: (text: string, focusBook: Book | null) => void;
   onInterruptVoice?: () => void;
   onRetryVoice?: () => void;
@@ -130,10 +134,12 @@ export function TodayView({
   onOpenLibrary,
   onOpenTalk,
   voiceState = 'idle',
+  alwaysOnActive = false,
+  micMuted = false,
   voiceError,
   recentVoiceTurns = [],
   onStartVoice,
-  onStopVoice,
+  onSleepVoice,
   onSendVoiceText,
   onInterruptVoice,
   onStartRecall,
@@ -424,13 +430,13 @@ export function TodayView({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flex: 1, minInlineSize: 0 }}>
             <button
               type="button"
-              className={`today-voice-mic-btn ${voiceState === 'listening' ? 'active' : ''}`}
-              aria-label={voiceState === 'listening' ? 'Send voice message' : 'Talk to Mempa'}
+              className={`today-voice-mic-btn ${alwaysOnActive && !micMuted ? 'active' : ''}`}
+              aria-label={alwaysOnActive && !micMuted ? 'Put Mempa to sleep and mute mic' : 'Talk to Mempa'}
               onClick={() => {
-                if (voiceState === 'listening' && onStopVoice) {
-                  onStopVoice(activeReadingItem);
-                } else if ((voiceState === 'thinking' || voiceState === 'speaking') && onInterruptVoice) {
-                  onInterruptVoice();
+                if (voiceState === 'speaking' || voiceState === 'thinking') {
+                  onInterruptVoice?.();
+                } else if (alwaysOnActive && !micMuted) {
+                  onSleepVoice?.();
                 } else {
                   onStartVoice?.();
                 }
@@ -438,17 +444,29 @@ export function TodayView({
             >
               {voiceState === 'speaking' || voiceState === 'thinking' ? (
                 <Square size={15} />
+              ) : alwaysOnActive && !micMuted ? (
+                <MicOff size={18} />
               ) : (
                 <Mic size={18} />
               )}
             </button>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', flex: 1, minInlineSize: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
                 <span className="font-mono-sm" style={{ color: '#fd6f49', letterSpacing: '0.07em' }}>
                   MEMPA · VOICE AGENT
                 </span>
                 {voiceState !== 'idle' && <MempaPresenceRibbon state={voiceState} compact />}
+                {alwaysOnActive && !micMuted && onSleepVoice && (
+                  <button
+                    type="button"
+                    className="mempa-stage-chip"
+                    style={{ marginInlineStart: 'auto', fontSize: '0.72rem', padding: '0.16rem 0.55rem' }}
+                    onClick={onSleepVoice}
+                  >
+                    <MicOff size={11} /> Sleep / Mute
+                  </button>
+                )}
               </div>
               {lastUserTurn && (
                 <span style={{ fontSize: '0.78rem', color: 'rgba(213, 250, 226, 0.78)' }}>

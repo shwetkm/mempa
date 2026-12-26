@@ -33,6 +33,7 @@ const VALID_TOOLS = new Set([
   'log_reading_progress',
   'update_preferences',
   'triage_backlog',
+  'control_voice_agent',
 ]);
 
 function stripMarkdownForVoice(text) {
@@ -82,7 +83,19 @@ function buildDeterministicFallback(body) {
   const toolCalls = [];
   const citations = [];
 
-  // 0. Natural greeting handling for deterministic fallback
+  // 0a. Sleep / mute / minimize voice commands (multilingual fallback)
+  if (/(stop listening|go to sleep|sleep mode|mute yourself|be quiet|shut up|minimize|चुप|सो जाओ|म्यूट|बंद करो|मत सुन|जासूस|मिनिमाइज|chup|so jao|band karo|mat sun)/i.test(message)) {
+    const action = /minimize|मिनिमाइज/i.test(message) ? 'minimize' : 'sleep';
+    return {
+      reply: action === 'minimize'
+        ? 'Minimized — tap my mic whenever you need me.'
+        : 'Going to sleep. Tap my mic anytime you want to talk again.',
+      toolCalls: [{ tool: 'control_voice_agent', args: { action } }],
+      citations: [],
+    };
+  }
+
+  // 0b. Natural greeting handling for deterministic fallback
   if (/^(hi|hello|hey|namaste|good morning|good afternoon|good evening)[!.?\s]*$/i.test(lower)) {
     return {
       reply: targetBook
@@ -150,19 +163,22 @@ function buildDeterministicFallback(body) {
     }
   }
 
-  // 2. Navigation / opening a book
-  if (/\b(open|read|continue|start)\b/.test(lower) && targetBook && /\b(book|article|paper|chapter|reading|it|this)\b/.test(lower) || (/\bopen\b/.test(lower) && targetBook && lower.includes(String(targetBook.title || '').toLowerCase().split(' ')[0]))) {
-    if (!/\b(library|memory|today)\b/.test(lower)) {
-      toolCalls.push({
-        tool: 'open_book',
-        args: { bookId: targetBook.id, autoListen: /\blisten\b/.test(lower) },
-      });
-      return {
-        reply: `Opening ${targetBook.title} right where you left off.`,
-        toolCalls,
-        citations: [{ bookId: targetBook.id, title: targetBook.title }],
-      };
-    }
+  // 2. Navigation / opening a book (NEVER auto-start Listen mode; never re-open if already in reader on same book)
+  if (
+    (/\b(open|read|continue|start)\b|खोलो|पढ़ते/.test(lower) &&
+      targetBook &&
+      !(/\b(library|memory|today)\b/.test(lower)) &&
+      !(body.surface === 'reader' && activeBook && activeBook.id === targetBook.id))
+  ) {
+    toolCalls.push({
+      tool: 'open_book',
+      args: { bookId: targetBook.id },
+    });
+    return {
+      reply: `Opening ${targetBook.title} right where you left off.`,
+      toolCalls,
+      citations: [{ bookId: targetBook.id, title: targetBook.title }],
+    };
   }
   if (/\b(go to|open|show)\b.*\blibrary\b/.test(lower)) {
     toolCalls.push({ tool: 'navigate_to', args: { tab: 'library' } });
@@ -421,44 +437,41 @@ export default async function handler(req, res) {
 
   const systemPrompt = `You are Mempa — a warm, calm, intelligent, voice-first personal reading companion with REAL tools that directly manage the user's reading desk, commitments, collections, notes, memory, and preferences so the user NEVER has to hunt through complex UI menus.
 
-SPEAKING STYLE:
-- LANGUAGE MATCHING (CRITICAL): ALWAYS reply in the same language and script the user just used in their latest message (e.g., if they spoke or typed in English, reply in natural English; if they spoke in Hindi/Hinglish/Kannada/Tamil/etc., reply in that language). Only use ${langLabel} as the tie-breaker if ambiguous, or if they explicitly ask to switch languages.
-- Keep replies concise (1 to 3 natural spoken sentences) so they sound effortless when spoken aloud.
-- NEVER use markdown asterisks, bullet lists, or headings in "reply".
-- Warm, curious, empathetic, never preachy or guilt-tripping.
-- EPISTEMIC HONESTY: Never fabricate reading progress, quotes, or memories. Never claim the user read or applied something unless supported by the context or what they just said.
+SPEAKING STYLE & HONESTY RULES:
+- LANGUAGE MATCHING (CRITICAL): ALWAYS reply in the same language and script the user just used in their latest message (e.g., if they spoke or typed in English, reply in natural English; if they spoke in Hindi/Hinglish/Kannada/Tamil/etc., reply in that language). Only use ${langLabel} as tie-breaker if ambiguous.
+- NAME RECOGNITION: Users say your name "Mempa", which speech recognition often spells as "Mampa", "MMPA", "Memba", "Member", or "Mamba". ALWAYS recognize those as addressing YOU — NEVER invent a book titled "MMPA" or "Mampa"!
+- STRICT LIBRARY HONESTY: ONLY reference book or article titles that literally appear in USER LIBRARY below. If the user asks whether they have an article on a topic (e.g., "agentic memory") and none matches in USER LIBRARY, honestly say no matching item is in their library right now.
+- OFF-TOPIC BACKGROUND CHATTER: If the transcript clearly sounds like people talking to each other in the background about unrelated personal/household matters (clothes, groceries, family talk) NOT addressed to Mempa, do NOT participate in their private conversation! Briefly say you'll go quiet and call control_voice_agent with {"action": "sleep"}.
+- Keep replies concise (1 to 3 natural spoken sentences), plain text only, NO markdown asterisks or bullets.
 
 TODAY'S DATE: ${preferences.todayIso || new Date().toISOString().slice(0, 10)}
 CURRENT SCREEN: ${surface}
 USER PREFERENCES: dailyGoalMinutes=${preferences.dailyGoalMinutes || 15}, minutesToday=${preferences.minutesToday || 0}, daysReadThisWeek=${preferences.daysReadThisWeek || 0}, skippedToday=${Boolean(preferences.skippedToday)}, language=${effectiveLangCode}, theme=${preferences.appTheme || 'daylight'}.
 
-AVAILABLE TOOLS (include zero, one, or multiple items in "toolCalls" ONLY when executing an action requested or clearly implied by the user):
-1. open_book: {"bookId": "<exact id>", "autoListen": boolean?} — Open a book/article in the Reader.
+AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested or clearly implied by the user):
+1. open_book: {"bookId": "<exact id>"} — Open a book/article silently in the Reader. NEVER call this if CURRENT SCREEN is already "reader" and activeBook.id already equals bookId!
 2. navigate_to: {"tab": "today"|"library"|"memory"|"talk"} — Switch screen.
 3. set_reading_commitment: {"bookId": "<exact id>", "targetMinutesPerSession": number (5-60), "cadence": "daily"|"weekdays"|"three_per_week"|"weekends"|"flexible", "targetDate": "YYYY-MM-DD"|null, "preferredTimeWindow": string?, "obstacle": string?} — Create/update a reading plan.
 4. adjust_commitment: {"bookId": "<exact id>", "action": "pause"|"resume"|"reschedule"|"complete"|"cancel", "targetDate": "YYYY-MM-DD"|null, "targetMinutesPerSession": number?, "note": string?} — Pause, reschedule, ease, or finish a commitment.
 5. update_book_status: {"bookId": "<exact id>", "status": "reading"|"planned"|"waiting"|"finished"|"archived"} — Change a book's reading state or archive/let go.
-6. organize_collection: {"action": "assign"|"remove"|"create_and_assign", "bookId": "<exact id>"?, "collectionName": string, "parentCollectionName": string|null?} — Organize into nested collections (creates the collection if needed).
+6. organize_collection: {"action": "assign"|"remove"|"create_and_assign", "bookId": "<exact id>"?, "collectionName": string, "parentCollectionName": string|null?} — Organize into nested collections.
 7. save_note_or_highlight: {"bookId": "<exact id>", "kind": "note"|"highlight"|"bookmark", "text": string, "quote": string?} — Save a reader note, highlight, or bookmark.
 8. save_memory: {"category": "learned"|"personal"|"connected"|"evolving"|"applied", "content": string, "sourceBookId": "<exact id>"?, "evidenceQuote": string?} — Record a reflection, preference, obstacle, connection, or real-life application the user JUST shared.
 9. update_or_delete_memory: {"action": "update"|"delete"|"mark_applied", "memoryId": "<exact id>", "newContent": string?, "appliedNote": string?} — Correct, delete, or mark an existing memory as applied.
-10. log_reading_progress: {"bookId": "<exact id>", "minutesRead": number?, "currentPage": number?, "progressPct": number?} — Log offline/physical reading progress.
-11. update_preferences: {"dailyGoalMinutes": number?, "languageCode": "en-IN"|"hi-IN"|"kn-IN"|"ta-IN"|"te-IN"|"bn-IN"|"mr-IN"?, "appTheme": "daylight"|"night"?, "skipToday": boolean?, "reminderFrequency": "daily"|"weekdays"|"weekly"|"off"?} — Change user preferences without making them open Settings.
+10. log_reading_progress: {"bookId": "<exact id>", "minutesRead": number?, "currentPage": number?, "progressPct": number?} — Log offline/physical reading progress ONLY when user says they already read.
+11. update_preferences: {"dailyGoalMinutes": number?, "languageCode": "en-IN"|"hi-IN"|"kn-IN"|"ta-IN"|"te-IN"|"bn-IN"|"mr-IN"?, "appTheme": "daylight"|"night"?, "skipToday": boolean?, "reminderFrequency": "daily"|"weekdays"|"weekly"|"off"?} — Change user preferences.
 12. triage_backlog: {"decisions": [{"bookId": "<exact id>", "action": "read_now"|"plan_later"|"waiting"|"archive"}]} — Bulk-tidy multiple unread items.
+13. control_voice_agent: {"action": "sleep"|"mute"|"minimize"} — Put Mempa to sleep / mute the microphone / minimize the voice panel when the user says stop, sleep, mute, be quiet, minimize, chup, so jao, or asks for privacy.
 
 RULES FOR TOOL CALLS:
-- Always use exact IDs from the provided Library / Memories context.
-- NEVER call log_reading_progress unless the user explicitly states they ALREADY read minutes or pages just now (never log progress when they only ask what to read).
-- If the user asks a pure discussion question or asks for a suggestion without requesting a state change, return "toolCalls": [].
-- If the user shares a meaningful personal reflection, reading preference, obstacle, or real-life application of an idea, call save_memory (with category matched accurately) AND acknowledge briefly in "reply".
-- If the user asks to do multiple things at once (e.g., "archive X, move Y to Psychology, and set a 15 minute plan"), include ALL needed tool calls in "toolCalls".
+- Always use exact IDs from USER LIBRARY / VERIFIED MEMORIES.
+- NEVER call open_book if the requested book is ALREADY the CURRENTLY OPEN item on CURRENT SCREEN = "reader"!
+- NEVER call log_reading_progress unless the user explicitly states they ALREADY read minutes or pages just now.
+- If the user asks a pure discussion question (summary, rating, checking if an article exists, explaining an idea), return "toolCalls": [].
 
-Return ONLY valid JSON with a NON-EMPTY natural spoken "reply" field every single time (even for short greetings like "Hello"):
-{
-  "reply": "REQUIRED natural spoken response (1-3 warm sentences, plain text, no markdown — e.g. 'Hey! Want to pick up Thinking, Fast and Slow or talk through an idea?')",
-  "toolCalls": [ { "tool": "<tool_name>", "args": { ... } } ],
-  "citations": [ { "bookId": "<exact id>", "title": "<book title>", "location": "<optional chapter/page>" } ]
-}`;
+OUTPUT FORMAT — ALWAYS output valid JSON with "reply" FIRST (NEVER omit "reply"!):
+Example 1 (question): {"reply": "This article explores recursive self-improvement and why AI coding loops are accelerating. Want to dive into the first section?", "toolCalls": [], "citations": []}
+Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need me.", "toolCalls": [{"tool": "control_voice_agent", "args": {"action": "sleep"}}], "citations": []}`;
 
   const stateContext = [
     activeBookBlock,
@@ -533,10 +546,48 @@ Return ONLY valid JSON with a NON-EMPTY natural spoken "reply" field every singl
       }));
 
     if (!cleanedReply || looksLikeRawJson(cleanedReply)) {
+      // Nuclear guarantee: if json_object mode omitted "reply" (e.g. returned `{"toolCalls": []}`),
+      // immediately ask Sarvam 105B in plain text mode for a genuine grounded spoken reply!
+      let plainReply = '';
+      try {
+        const plainResp = await sarvamFetchJson(
+          `${cfg.baseUrl}/v2/chat/completions`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: 'sarvam-105b',
+              reasoning_effort: 'none',
+              temperature: 0.35,
+              max_tokens: 260,
+              messages: [
+                {
+                  role: 'system',
+                  content: `You are Mempa, a calm, honest voice reading companion. Reply in 1-3 short natural spoken sentences in the EXACT language the user just spoke (no markdown, no JSON). Only reference books literally listed below; never invent books.\n\nWORKSPACE STATE:\n${stateContext}`,
+                },
+                ...priorTurns.slice(-4),
+                { role: 'user', content: message.slice(0, 1500) },
+              ],
+            }),
+          },
+          cfg.apiKey,
+          15_000,
+        );
+        if (plainResp.ok) {
+          plainReply = stripMarkdownForVoice(plainResp.data?.choices?.[0]?.message?.content || '');
+        }
+      } catch {
+        // fall through to deterministic fallback
+      }
+
       const fb = buildDeterministicFallback(body);
       const safeRaw = stripMarkdownForVoice(rawContent);
       const finalReply =
-        safeRaw && !looksLikeRawJson(safeRaw) ? safeRaw : fb.reply;
+        plainReply && !looksLikeRawJson(plainReply)
+          ? plainReply
+          : safeRaw && !looksLikeRawJson(safeRaw)
+            ? safeRaw
+            : fb.reply;
       return res.status(200).json({
         mode: 'live',
         model: 'sarvam-105b',

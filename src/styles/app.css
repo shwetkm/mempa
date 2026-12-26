@@ -6878,6 +6878,26 @@ html[data-theme='dark'] .commitment-chip.selected {
   border-color: #fd6f49;
 }
 
+.floating-voice-sleep-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.62rem 0.88rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card, #ffffff);
+  color: var(--ink-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(3, 37, 23, 0.16);
+}
+
+.floating-voice-sleep-btn:hover {
+  border-color: var(--brand-coral);
+  color: var(--brand-coral);
+}
+
 .floating-voice-sheet {
   position: fixed;
   inset-block-end: 1.25rem;

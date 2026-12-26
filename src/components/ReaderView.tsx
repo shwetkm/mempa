@@ -644,7 +644,23 @@ export function ReaderView({
       setTimeout(resolve, 1400);
     });
 
+  // Single-audio coordination: stop Reader Listen Aloud immediately whenever Mempa Voice Agent takes over
+  useEffect(() => {
+    const onAudioClaim = (ev: Event) => {
+      const owner = (ev as CustomEvent<{ owner?: string }>).detail?.owner;
+      if (owner && owner !== 'reader-listen') {
+        stopAudio();
+      }
+    };
+    window.addEventListener('mempa:audio-claim', onAudioClaim);
+    return () => window.removeEventListener('mempa:audio-claim', onAudioClaim);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const playFromBlockId = async (startBlockId?: string) => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('mempa:audio-claim', { detail: { owner: 'reader-listen' } }));
+    }
     stopAudio();
     stopFlagRef.current = false;
     setShowAudioDock(true);

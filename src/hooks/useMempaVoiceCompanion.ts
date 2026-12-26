@@ -99,6 +99,8 @@ type UseMempaVoiceCompanionArgs = {
   userMemories: UserMemory[];
   personalizationEnabled: boolean;
   languagePreferences?: LanguagePreferences;
+  currentSurface?: VoiceCompanionSurface;
+  currentActiveBook?: Book | null;
   agentPreferences?: {
     dailyGoalMinutes: number;
     minutesToday: number;
@@ -112,14 +114,25 @@ type UseMempaVoiceCompanionArgs = {
     calls: VoiceAgentToolCall[],
     focusBook: Book | null,
   ) => VoiceAgentToolReceipt[];
+  onVoiceMinimize?: () => void;
 };
+
+const SLEEP_COMMAND_RE =
+  /^(stop|stop listening|go to sleep|sleep|sleep now|mute|mute mic|mute yourself|be quiet|quiet|shut up|hush|pause listening|never mind|bye|goodbye|bye mempa|goodnight|stand by|चुप|चुप हो जाओ|चुप रहो|ए चुप|अरे चुप|सो जाओ|म्यूट|म्यूट करो|बंद करो|रुक जाओ|बस करो|मत सुनो|chup|chup ho jao|chup raho|so jao|mute karo|band karo|mat suno|bas karo)$/i;
+
+const SLEEP_PHRASE_RE =
+  /\b(go to sleep|stop listening|put yourself to sleep|mute yourself|stop eavesdropping|don't listen)\b|(बातें मत सुन|मत सुनिए|जासूस मत बन|चुप हो जाओ|चुप रहो|सो जाओ|म्यूट कर)/i;
+
+const MINIMIZE_COMMAND_RE =
+  /^(minimize|minimize yourself|hide|hide yourself|minimize हो जाओ|मिनिमाइज|मिनिमाइज हो जाओ|छुप जाओ|नीचे जाओ)$/i;
 
 /**
  * Always-On, Full-Duplex Tool-Calling Voice Agent Engine:
  * - Keeps microphone continuously active with AEC (`AlwaysOnVoiceMonitor`)
  * - Streams live 16kHz WAV chunks to Sarvam Saaras v4 WS VAD (`/ws/sarvam-stt`) with automatic Adaptive VAD fallback
  * - Watches for instant voice barge-in while Mempa is speaking/thinking
- * - Calls `/api/sarvam/agent` (Sarvam 105B with full workspace context & 12 typed tools) and executes real app actions
+ * - Calls `/api/sarvam/agent` (Sarvam 105B with full workspace context & 13 typed tools) and executes real app actions
+ * - Supports instant multilingual Sleep / Mute / Minimize voice commands and single-audio coordination with Reader Listen Mode
  */
 export function useMempaVoiceCompanion({
   books,
@@ -128,10 +141,13 @@ export function useMempaVoiceCompanion({
   commitments,
   structuredMemories = [],
   languagePreferences,
+  currentSurface = 'today',
+  currentActiveBook = null,
   agentPreferences,
   turns,
   onAppendTurns,
   onExecuteToolCalls,
+  onVoiceMinimize,
 }: UseMempaVoiceCompanionArgs) {
   const [voiceState, setVoiceState] = useState<CompanionVoiceState>('idle');
   const [alwaysOnActive, setAlwaysOnActive] = useState(false);
@@ -158,6 +174,12 @@ export function useMempaVoiceCompanion({
   alwaysOnRef.current = alwaysOnActive && !micMuted;
   const turnsRef = useRef(turns);
   turnsRef.current = turns;
+  const currentSurfaceRef = useRef<VoiceCompanionSurface>(currentSurface);
+  currentSurfaceRef.current = currentSurface;
+  const currentActiveBookRef = useRef<Book | null>(currentActiveBook);
+  currentActiveBookRef.current = currentActiveBook;
+  const onVoiceMinimizeRef = useRef(onVoiceMinimize);
+  onVoiceMinimizeRef.current = onVoiceMinimize;
 
   const activeLanguage: SupportedLanguageCode =
     languagePreferences?.preferredExplanationLanguage || 'en-IN';
@@ -243,10 +265,20 @@ export function useMempaVoiceCompanion({
   );
 
   const speakWithBulbul = useCallback(
-    async (text: string, langCode: SupportedLanguageCode, myRunId: number) => {
+    async (
+      text: string,
+      langCode: SupportedLanguageCode,
+      myRunId: number,
+      opts?: { sleepAfter?: boolean },
+    ) => {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('mempa:audio-claim', { detail: { owner: 'voice-agent' } }));
+      }
       if (!audioOutputEnabled || !text.trim()) {
         if (runIdRef.current === myRunId) {
-          if (alwaysOnRef.current && monitorRef.current) {
+          if (opts?.sleepAfter) {
+            await stopAlwaysOnRef.current?.();
+          } else if (alwaysOnRef.current && monitorRef.current) {
             await resumeAlwaysOnListening(myRunId);
           } else {
             setVoiceState('idle');
@@ -313,7 +345,9 @@ export function useMempaVoiceCompanion({
         // Silent fallback — transcript is always visible
       } finally {
         if (runIdRef.current === myRunId) {
-          if (alwaysOnRef.current && monitorRef.current) {
+          if (opts?.sleepAfter) {
+            await stopAlwaysOnRef.current?.();
+          } else if (alwaysOnRef.current && monitorRef.current) {
             // Brief 260ms room-reverb cooldown before reopening mic so speaker tail never triggers a phantom turn
             await new Promise((r) => window.setTimeout(r, 260));
             if (runIdRef.current === myRunId && alwaysOnRef.current && monitorRef.current) {
@@ -350,15 +384,19 @@ export function useMempaVoiceCompanion({
         monitorRef.current.setMode('barge_in_watch');
       }
 
+      const effectiveSurface = context.surface || currentSurfaceRef.current;
+      const effectiveFocusBook =
+        context.focusBook !== undefined ? context.focusBook : currentActiveBookRef.current;
+
       const userTurn: VoiceCompanionTurn = {
         id: `vturn-u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         role: 'user',
         text: cleaned,
         modality,
         languageCode: activeLanguage,
-        surface: context.surface,
-        bookId: context.focusBook?.id,
-        bookTitle: context.focusBook?.title,
+        surface: effectiveSurface,
+        bookId: effectiveFocusBook?.id,
+        bookTitle: effectiveFocusBook?.title,
         createdAt: new Date().toISOString(),
       };
       onAppendTurns([userTurn]);
@@ -376,8 +414,8 @@ export function useMempaVoiceCompanion({
               role: t.role,
               text: t.text,
             })),
-          surface: context.surface,
-          activeBook: context.focusBook || null,
+          surface: effectiveSurface,
+          activeBook: effectiveFocusBook || null,
           selectedPassage: context.selectedPassage,
           books,
           collections,
@@ -397,9 +435,15 @@ export function useMempaVoiceCompanion({
 
         if (runIdRef.current !== myRunId) return null;
 
+        const wantsSleep = (res.toolCalls || []).some(
+          (tc) =>
+            tc.tool === 'control_voice_agent' &&
+            (tc.args?.action === 'sleep' || tc.args?.action === 'mute'),
+        );
+
         const toolReceipts =
           res.toolCalls && res.toolCalls.length > 0 && onExecuteToolCalls
-            ? onExecuteToolCalls(res.toolCalls, context.focusBook || null)
+            ? onExecuteToolCalls(res.toolCalls, effectiveFocusBook || null)
             : [];
 
         const replyText =
@@ -410,16 +454,16 @@ export function useMempaVoiceCompanion({
           text: replyText,
           modality: 'voice',
           languageCode: activeLanguage,
-          surface: context.surface,
-          bookId: context.focusBook?.id,
-          bookTitle: context.focusBook?.title,
+          surface: effectiveSurface,
+          bookId: effectiveFocusBook?.id,
+          bookTitle: effectiveFocusBook?.title,
           citations: (res.citations || []).slice(0, 3),
           toolActions: toolReceipts.length > 0 ? toolReceipts : undefined,
           createdAt: new Date().toISOString(),
         };
         onAppendTurns([mempaTurn]);
 
-        await speakWithBulbul(replyText, activeLanguage, myRunId);
+        await speakWithBulbul(replyText, activeLanguage, myRunId, { sleepAfter: wantsSleep });
         return replyText;
       } catch (err) {
         if (runIdRef.current !== myRunId) return null;
@@ -458,7 +502,19 @@ export function useMempaVoiceCompanion({
     async (recorded: RecordedAudio) => {
       if (processingUtteranceRef.current) return;
       processingUtteranceRef.current = true;
-      const context = activeContextRef.current;
+      // Always sync live surface & open book right before processing a spoken utterance
+      const liveContext: VoiceTurnContext = {
+        ...activeContextRef.current,
+        surface:
+          activeContextRef.current.surface === 'commitment_onboarding'
+            ? 'commitment_onboarding'
+            : currentSurfaceRef.current,
+        focusBook:
+          activeContextRef.current.surface === 'commitment_onboarding'
+            ? activeContextRef.current.focusBook
+            : currentActiveBookRef.current,
+      };
+      const context = liveContext;
 
       // Switch mic to barge_in_watch while transcribing & thinking
       if (monitorRef.current && alwaysOnRef.current) {
@@ -504,15 +560,19 @@ export function useMempaVoiceCompanion({
           return;
         }
 
-        // Instant voice stop/mute command so saying "Stop" immediately pauses Mempa cleanly
-        if (/^(stop|stop listening|mute|mute mic|be quiet|pause listening|never mind)$/i.test(cleanCore)) {
-          setMicMuted(true);
-          alwaysOnRef.current = false;
-          stopPlayback();
-          closeWsSession();
-          monitorRef.current?.setMode('muted');
-          setVadSpeechActive(false);
-          setVoiceState('idle');
+        // Instant multilingual voice Sleep / Mute / Minimize commands (releases mic completely so red dot turns off!)
+        if (MINIMIZE_COMMAND_RE.test(cleanCore)) {
+          onVoiceMinimizeRef.current?.();
+          if (alwaysOnRef.current && monitorRef.current) {
+            await resumeAlwaysOnListening(runIdRef.current);
+          } else {
+            setVoiceState('idle');
+          }
+          return;
+        }
+        if (SLEEP_COMMAND_RE.test(cleanCore) || SLEEP_PHRASE_RE.test(transcript)) {
+          await stopAlwaysOnRef.current?.();
+          onVoiceMinimizeRef.current?.();
           return;
         }
 
@@ -545,6 +605,9 @@ export function useMempaVoiceCompanion({
    */
   const startAlwaysOn = useCallback(
     async (context?: VoiceTurnContext) => {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('mempa:audio-claim', { detail: { owner: 'voice-agent' } }));
+      }
       if (context) activeContextRef.current = context;
       setErrorMsg(null);
       setMicMuted(false);
@@ -657,6 +720,21 @@ export function useMempaVoiceCompanion({
     setLivePartialTranscript('');
     setVoiceState('idle');
   }, [closeWsSession, stopPlayback]);
+
+  const stopAlwaysOnRef = useRef(stopAlwaysOn);
+  stopAlwaysOnRef.current = stopAlwaysOn;
+
+  // Single-audio coordination: if Reader's Listen Mode claims audio, put Voice Agent to sleep so two voices never overlap!
+  useEffect(() => {
+    const onAudioClaim = (ev: Event) => {
+      const owner = (ev as CustomEvent<{ owner?: string }>).detail?.owner;
+      if (owner && owner !== 'voice-agent') {
+        void stopAlwaysOnRef.current();
+      }
+    };
+    window.addEventListener('mempa:audio-claim', onAudioClaim);
+    return () => window.removeEventListener('mempa:audio-claim', onAudioClaim);
+  }, []);
 
   const interrupt = useCallback(async () => {
     // Interrupt stops Mempa speaking immediately and switches right back to listening if Always-On is active!

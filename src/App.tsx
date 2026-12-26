@@ -36,6 +36,7 @@ import type {
   StructuredMemoryItem,
   SupportedLanguageCode,
   UserMemory,
+  VoiceCompanionSurface,
   VoiceCompanionTurn,
   WeeklyReflectionEntry,
 } from './types/mempa';
@@ -2379,6 +2380,17 @@ export default function App() {
     }
   };
 
+  const currentVoiceSurface: VoiceCompanionSurface =
+    activeTab === 'reader'
+      ? 'reader'
+      : activeTab === 'library'
+        ? 'library'
+        : activeTab === 'memory'
+          ? 'memory'
+          : activeTab === 'talk'
+            ? 'talk'
+            : 'today';
+
   const voiceCompanion = useMempaVoiceCompanion({
     books: state.books,
     collections,
@@ -2390,6 +2402,8 @@ export default function App() {
     userMemories: state.userMemories || [],
     personalizationEnabled,
     languagePreferences: state.languagePreferences,
+    currentSurface: currentVoiceSurface,
+    currentActiveBook: activeTab === 'reader' ? activeBook || null : null,
     agentPreferences: {
       dailyGoalMinutes: state.goal.dailyGoalMinutes,
       minutesToday: state.gamification.dailyQuests.minutesLogged,
@@ -2399,15 +2413,25 @@ export default function App() {
     },
     turns: state.voiceCompanionTurns || [],
     onAppendTurns: handleAppendVoiceTurns,
+    onVoiceMinimize: () => setVoiceDockOpen(false),
     onExecuteToolCalls: (calls, focusBook) => {
       const receipts = executeVoiceAgentTools(calls, {
         books: state.books,
         collections,
         commitments: state.readingCommitments || [],
         memories: state.structuredMemories || [],
+        currentSurface: currentVoiceSurface,
         focusBook,
-        onOpenBook: (bookId, listen) => handleOpenBook(bookId, Boolean(listen)),
+        onOpenBook: (bookId) => handleOpenBook(bookId, false),
         onNavigateTab: (tab) => setActiveTab(tab),
+        onControlVoiceAgent: (action) => {
+          if (action === 'minimize') {
+            setVoiceDockOpen(false);
+          } else {
+            setVoiceDockOpen(false);
+            enqueueNotice('Mempa is asleep', 'Tap the mic anytime to wake.');
+          }
+        },
         onSaveCommitment: (bookId, draft) => {
           const existing = getActiveCommitmentForBook(state.readingCommitments, bookId);
           const book = state.books.find((b) => b.id === bookId);
@@ -2676,6 +2700,8 @@ export default function App() {
                 setActiveTab('talk');
               }}
               voiceState={voiceCompanion.voiceState}
+              alwaysOnActive={voiceCompanion.alwaysOnActive}
+              micMuted={voiceCompanion.micMuted}
               voiceError={voiceCompanion.errorMsg}
               canRetryVoice={voiceCompanion.canRetry}
               recentVoiceTurns={(state.voiceCompanionTurns || []).slice(-2)}
@@ -2688,6 +2714,7 @@ export default function App() {
               onStopVoice={(focusBook) =>
                 void voiceCompanion.stopListeningAndSend({ surface: 'today', focusBook })
               }
+              onSleepVoice={() => void voiceCompanion.stopAlwaysOn()}
               onSendVoiceText={(text, focusBook) =>
                 void voiceCompanion.sendTextTurn(text, 'text', { surface: 'today', focusBook })
               }
@@ -3091,14 +3118,15 @@ export default function App() {
         onApply={handleApplyPersonalizedCollections}
       />
 
-      {activeTab !== 'talk' && (activeTab !== 'reader' || voiceDockOpen) && (
+      {activeTab !== 'talk' &&
+        (activeTab !== 'reader' ||
+          voiceDockOpen ||
+          voiceCompanion.alwaysOnActive ||
+          voiceCompanion.voiceState !== 'idle') && (
         <FloatingVoiceDock
           open={voiceDockOpen}
           onToggleOpen={(nextOpen) => {
             setVoiceDockOpen(nextOpen);
-            if (!nextOpen && voiceCompanion.alwaysOnActive) {
-              void voiceCompanion.stopAlwaysOn();
-            }
           }}
           surface={
             activeTab === 'reader'
@@ -3124,6 +3152,10 @@ export default function App() {
           errorMsg={voiceCompanion.errorMsg}
           audioOutputEnabled={voiceCompanion.audioOutputEnabled}
           onToggleAudioOutput={() => voiceCompanion.setAudioOutputEnabled((v) => !v)}
+          onSleep={() => {
+            void voiceCompanion.stopAlwaysOn();
+            setVoiceDockOpen(false);
+          }}
           onToggleMute={() => {
             const focus =
               justAddedBookId

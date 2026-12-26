@@ -37,6 +37,7 @@ type FloatingVoiceDockProps = {
   audioOutputEnabled: boolean;
   onToggleAudioOutput: () => void;
   onToggleMute: () => void;
+  onSleep?: () => void;
   onInterrupt: () => void;
   onSendText: (text: string) => void;
   onOpenFullTalk: () => void;
@@ -101,6 +102,7 @@ export function FloatingVoiceDock({
   audioOutputEnabled,
   onToggleAudioOutput,
   onToggleMute,
+  onSleep,
   onInterrupt,
   onSendText,
   onOpenFullTalk,
@@ -130,7 +132,7 @@ export function FloatingVoiceDock({
 
   if (!open) {
     return (
-      <div className="floating-voice-pill-wrap">
+      <div className="floating-voice-pill-wrap" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
         <button
           type="button"
           className={`floating-voice-pill ${isLive ? 'live' : ''}`}
@@ -157,6 +159,19 @@ export function FloatingVoiceDock({
                   : 'Ask Mempa'}
           </span>
         </button>
+
+        {(isLive || voiceState === 'speaking' || voiceState === 'thinking') && (
+          <button
+            type="button"
+            className="floating-voice-sleep-btn"
+            onClick={() => (onSleep ? onSleep() : onToggleMute())}
+            aria-label="Put Mempa to sleep and mute mic"
+            title="Put Mempa to sleep (or say 'sleep' / 'chup')"
+          >
+            <MicOff size={14} aria-hidden="true" />
+            <span>Sleep</span>
+          </button>
+        )}
       </div>
     );
   }
@@ -246,14 +261,14 @@ export function FloatingVoiceDock({
           <MempaPresenceRibbon state={voiceState} compact />
           <span style={{ fontSize: '0.73rem', color: '#d5fae2' }}>
             {!isLive
-              ? 'Tap mic to talk — Mempa can organize, plan & take notes'
+              ? 'Asleep · Tap mic to wake (or say “sleep” / “chup” anytime)'
               : voiceState === 'speaking'
-                ? 'Speaking · talk anytime to interrupt'
+                ? 'Speaking · tap stop or say “sleep” to mute'
                 : voiceState === 'thinking'
                   ? 'Working on it…'
                   : vadSpeechActive
                     ? 'Hearing you…'
-                    : 'Listening… just speak naturally'}
+                    : 'Listening · say “sleep” or “chup” anytime to mute'}
           </span>
         </div>
 
