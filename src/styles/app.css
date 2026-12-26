@@ -5956,3 +5956,305 @@ html[data-theme='dark'] .commitment-chip.selected {
     scroll-behavior: auto !important;
   }
 }
+
+/* ==========================================================================
+   Google Auth User Pill & Public Editorial Landing Page
+   ========================================================================== */
+.editorial-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.5rem 0.22rem 0.24rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-low);
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.editorial-user-pill:hover {
+  border-color: var(--brand-coral);
+  color: var(--brand-coral);
+}
+
+.editorial-user-avatar,
+.editorial-user-initial {
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 9999px;
+  object-fit: cover;
+}
+
+.editorial-user-initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #032517;
+  color: #fcf9f4;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.landing-page-root {
+  min-block-size: 100dvh;
+  background: var(--bg-canvas, #fcf9f4);
+  color: var(--ink-primary);
+}
+
+.landing-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 30;
+  background: var(--bg-canvas, #fcf9f4);
+  border-block-end: 1px solid var(--border-hairline);
+}
+
+.landing-header-inner {
+  max-inline-size: 1120px;
+  margin-inline: auto;
+  padding: 0.85rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.landing-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.landing-nav-links a {
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.landing-nav-links a:hover {
+  color: var(--brand-forest);
+}
+
+.landing-main {
+  max-inline-size: 1120px;
+  margin-inline: auto;
+  padding: 2.75rem 1.5rem 4.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4.5rem;
+}
+
+.landing-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+  gap: 2.5rem;
+  align-items: center;
+}
+
+.landing-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.landing-hero-h1 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(2.25rem, 4.2vw, 3.35rem);
+  line-height: 1.08;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+}
+
+.landing-hero-sub {
+  margin: 0;
+  font-size: 1.02rem;
+  line-height: 1.62;
+  color: var(--ink-secondary);
+  max-inline-size: 540px;
+}
+
+.landing-auth-box {
+  padding-block-start: 0.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.landing-google-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.62rem 1.25rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border-strong);
+  background: #ffffff;
+  color: #1b1c19;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(20, 26, 22, 0.06);
+}
+
+.landing-google-btn:hover {
+  border-color: var(--brand-forest);
+}
+
+.landing-hero-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.landing-preview-stage {
+  background: #032517;
+  color: #fcf9f4;
+  border-radius: var(--radius-md);
+  padding: 1.25rem 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.landing-preview-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  font-size: 0.84rem;
+  line-height: 1.48;
+}
+
+.landing-preview-card {
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.landing-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.6rem;
+}
+
+.landing-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-inline-size: 640px;
+}
+
+.landing-h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(1.65rem, 2.8vw, 2.2rem);
+  font-weight: 600;
+  line-height: 1.18;
+  color: var(--ink-primary);
+}
+
+.landing-lead {
+  margin: 0;
+  font-size: 0.96rem;
+  line-height: 1.58;
+  color: var(--ink-secondary);
+}
+
+.landing-capabilities-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.15rem;
+}
+
+.landing-cap-card {
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 1.2rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.landing-cap-icon {
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 8px;
+  background: var(--bg-surface-low);
+  color: var(--brand-forest);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.landing-steps-grid,
+.landing-stories-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.15rem;
+}
+
+.landing-step-card,
+.landing-story-card {
+  background: var(--bg-surface-low);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.landing-step-card h3 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.landing-step-card p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.landing-cta-band {
+  background: #032517;
+  color: #fcf9f4;
+  border-radius: var(--radius-md);
+  padding: 2rem 2.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+
+@media (max-width: 960px) {
+  .landing-nav-links {
+    display: none;
+  }
+  .landing-hero,
+  .landing-capabilities-grid,
+  .landing-steps-grid,
+  .landing-stories-grid {
+    grid-template-columns: 1fr;
+  }
+  .landing-main {
+    padding: 1.75rem 1.1rem 3rem;
+    gap: 3rem;
+  }
+  .landing-cta-band {
+    padding: 1.5rem 1.25rem;
+  }
+}

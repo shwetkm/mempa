@@ -70,6 +70,13 @@ import type { AssistantSubTab } from './components/AssistantView';
 import { VoiceRecallDialog } from './components/VoiceRecallDialog';
 import { CommitmentPlannerModal } from './components/CommitmentPlannerModal';
 import { BacklogResetModal, type BacklogDecision } from './components/BacklogResetModal';
+import { LandingPageView } from './components/LandingPageView';
+import {
+  enterLocalPreviewSession,
+  fetchAuthSession,
+  signOutAuth,
+  type AuthSessionState,
+} from './lib/googleAuth';
 
 const ReaderView = lazy(() =>
   import('./components/ReaderView').then((m) => ({ default: m.ReaderView })),
@@ -102,6 +109,26 @@ type CalmNotice = {
 
 export default function App() {
   const [state, setState] = useState<MempaReadState>(() => loadMempaState());
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authSession, setAuthSession] = useState<AuthSessionState>({
+    authenticated: false,
+    configured: false,
+    googleClientId: null,
+    user: null,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchAuthSession().then((session) => {
+      if (!cancelled) {
+        setAuthSession(session);
+        setAuthLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [activeTab, setActiveTab] = useState<NavTab>(() => {
     if (typeof window === 'undefined') return 'today';
     const hash = window.location.hash.replace(/^#\/?/, '').trim();
@@ -2364,6 +2391,37 @@ export default function App() {
     onAppendTurns: handleAppendVoiceTurns,
   });
 
+  const handleSignOut = async () => {
+    await voiceCompanion.stopAlwaysOn();
+    await signOutAuth();
+    setAuthSession((prev) => ({ ...prev, authenticated: false, user: null }));
+  };
+
+  if (authLoading) {
+    return (
+      <div className="mempa-view-loading" role="status" aria-live="polite" style={{ marginBlockStart: '4rem' }}>
+        <span className="mempa-coral-dot" aria-hidden="true" />
+        <span>Opening Mempa…</span>
+      </div>
+    );
+  }
+
+  if (!authSession.authenticated) {
+    return (
+      <LandingPageView
+        googleClientId={authSession.googleClientId}
+        configured={authSession.configured}
+        onSignedIn={(user) =>
+          setAuthSession((prev) => ({ ...prev, authenticated: true, user }))
+        }
+        onEnterLocalPreview={() => {
+          const previewUser = enterLocalPreviewSession();
+          setAuthSession((prev) => ({ ...prev, authenticated: true, user: previewUser }));
+        }}
+      />
+    );
+  }
+
   return (
     <div className="app-shell-v2">
       <a href="#main-content" className="skip-to-main">
@@ -2375,6 +2433,8 @@ export default function App() {
           languagePreferences={state.languagePreferences}
           dueCount={dueCount}
           appTheme={appTheme}
+          authUser={authSession.user}
+          onSignOut={() => void handleSignOut()}
           onSelectTab={(tab) => {
             if (tab === 'memory') setAssistantSubTab('ideas');
             if (tab === 'talk') setAssistantSubTab('chat');

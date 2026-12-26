@@ -1,0 +1,154 @@
+export type AuthUser = {
+  id: string;
+  email: string;
+  name: string;
+  picture?: string;
+  provider: 'google' | 'local-preview';
+};
+
+export type AuthSessionState = {
+  authenticated: boolean;
+  configured: boolean;
+  googleClientId: string | null;
+  user: AuthUser | null;
+};
+
+const PREVIEW_USER_KEY = 'mempa_preview_auth_user_v1';
+
+function apiBase(): string {
+  const configured = (import.meta.env?.VITE_API_BASE as string | undefined)?.trim();
+  if (configured) return configured.replace(/\/+$/, '');
+  return '';
+}
+
+export async function fetchAuthSession(): Promise<AuthSessionState> {
+  const clientEnvId = (import.meta.env?.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() || null;
+  try {
+    const res = await fetch(`${apiBase()}/api/auth/google`, {
+      method: 'GET',
+      credentials: 'same-origin',
+    });
+    if (res.ok) {
+      const data = (await res.json()) as AuthSessionState;
+      const googleClientId = data.googleClientId || clientEnvId;
+      if (data.authenticated && data.user) {
+        return {
+          authenticated: true,
+          configured: Boolean(googleClientId),
+          googleClientId,
+          user: data.user,
+        };
+      }
+      // Check local preview session ONLY when Google OAuth is not configured on this host
+      if (!googleClientId) {
+        const preview = readPreviewUser();
+        if (preview) {
+          return {
+            authenticated: true,
+            configured: false,
+            googleClientId: null,
+            user: preview,
+          };
+        }
+      }
+      return {
+        authenticated: false,
+        configured: Boolean(googleClientId),
+        googleClientId,
+        user: null,
+      };
+    }
+  } catch {
+    // Offline or static-only preview fallback
+  }
+
+  const preview = !clientEnvId ? readPreviewUser() : null;
+  return {
+    authenticated: Boolean(preview),
+    configured: Boolean(clientEnvId),
+    googleClientId: clientEnvId,
+    user: preview,
+  };
+}
+
+export async function verifyGoogleCredential(credential: string): Promise<AuthUser> {
+  const res = await fetch(`${apiBase()}/api/auth/google`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ credential }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.authenticated || !data.user) {
+    throw new Error(data.error || 'Google sign-in verification failed.');
+  }
+  return data.user as AuthUser;
+}
+
+export function enterLocalPreviewSession(): AuthUser {
+  const user: AuthUser = {
+    id: 'local-preview-reader',
+    email: 'reader@local.mempa',
+    name: 'Local Reader',
+    provider: 'local-preview',
+  };
+  try {
+    window.localStorage.setItem(PREVIEW_USER_KEY, JSON.stringify(user));
+  } catch {
+    // ignore
+  }
+  return user;
+}
+
+function readPreviewUser(): AuthUser | null {
+  try {
+    const raw = window.localStorage.getItem(PREVIEW_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AuthUser;
+    return parsed && parsed.id ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function signOutAuth(): Promise<void> {
+  try {
+    window.localStorage.removeItem(PREVIEW_USER_KEY);
+  } catch {
+    // ignore
+  }
+  try {
+    const g = (window as unknown as { google?: { accounts?: { id?: { disableAutoSelect?: () => void } } } }).google;
+    g?.accounts?.id?.disableAutoSelect?.();
+  } catch {
+    // ignore
+  }
+  try {
+    await fetch(`${apiBase()}/api/auth/google`, {
+      method: 'DELETE',
+      credentials: 'same-origin',
+    });
+  } catch {
+    // ignore
+  }
+}
+
+let gsiScriptPromise: Promise<void> | null = null;
+
+export function loadGoogleIdentityScript(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve();
+  const win = window as unknown as { google?: { accounts?: { id?: unknown } } };
+  if (win.google?.accounts?.id) return Promise.resolve();
+  if (gsiScriptPromise) return gsiScriptPromise;
+
+  gsiScriptPromise = new Promise<void>((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error('Could not load Google Sign-In script.'));
+    document.head.appendChild(script);
+  });
+  return gsiScriptPromise;
+}

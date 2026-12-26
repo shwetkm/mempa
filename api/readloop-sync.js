@@ -1,4 +1,5 @@
 import { handlePreflight, readJsonBody } from './_lib/sarvamClient.js';
+import { getVerifiedSession } from './_lib/authSession.js';
 import {
   checkVectorSupport,
   fetchMempaSnapshot,
@@ -30,7 +31,10 @@ export default async function handler(req, res) {
           note: 'Neon DATABASE_URL not configured on server.',
         });
       }
-      const userId = String(req.query?.userId || 'local-reader').slice(0, 120);
+      const session = getVerifiedSession(req);
+      const userId = session
+        ? `google:${session.sub}`
+        : String(req.query?.userId || 'local-reader').slice(0, 120);
       const pulled = await fetchMempaSnapshot(sql, userId);
       return res.status(200).json({
         configured: true,
@@ -69,7 +73,10 @@ export default async function handler(req, res) {
   }
 
   try {
-    const userId = String(body.userId || 'local-reader').slice(0, 120);
+    const session = getVerifiedSession(req);
+    const userId = session
+      ? `google:${session.sub}`
+      : String(body.userId || 'local-reader').slice(0, 120);
 
     if (action === 'semantic-search') {
       const searchRes = await semanticSearchMempa(sql, {

@@ -7,6 +7,7 @@ import {
   FileText,
   Globe,
   Library,
+  LogOut,
   MessageCircle,
   Moon,
   Plus,
@@ -19,6 +20,7 @@ import type {
   NavTab,
   SupportedLanguageCode,
 } from '../types/mempa';
+import type { AuthUser } from '../lib/googleAuth';
 import type { ImportSourceTab } from './AddBookDialog';
 import { MempaBookmarkLogo } from './MempaCompanionVisuals';
 
@@ -27,11 +29,13 @@ type PrimaryNavShellProps = {
   languagePreferences?: LanguagePreferences;
   dueCount: number;
   appTheme: AppTheme;
+  authUser?: AuthUser | null;
   onSelectTab: (tab: NavTab) => void;
   onChangePreferredLanguage: (code: SupportedLanguageCode) => void;
   onOpenAddBook: (mode: ImportSourceTab) => void;
   onToggleAppTheme: () => void;
   onOpenSettings: () => void;
+  onSignOut?: () => void;
 };
 
 const DESKTOP_NAV: Array<{
@@ -61,11 +65,13 @@ export function PrimaryNavShell({
   languagePreferences,
   dueCount,
   appTheme,
+  authUser = null,
   onSelectTab,
   onChangePreferredLanguage,
   onOpenAddBook,
   onToggleAppTheme,
   onOpenSettings,
+  onSignOut,
 }: PrimaryNavShellProps) {
   const [addChooserOpen, setAddChooserOpen] = useState(false);
   const addChooserRef = useRef<HTMLDivElement | null>(null);
@@ -243,6 +249,30 @@ export function PrimaryNavShell({
             >
               <Settings size={16} />
             </button>
+
+            {authUser && onSignOut && (
+              <button
+                type="button"
+                className="editorial-user-pill"
+                onClick={onSignOut}
+                title={`Signed in as ${authUser.name} (${authUser.email}) — click to sign out`}
+                aria-label={`Sign out ${authUser.name}`}
+              >
+                {authUser.picture ? (
+                  <img
+                    src={authUser.picture}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="editorial-user-avatar"
+                  />
+                ) : (
+                  <span className="editorial-user-initial" aria-hidden="true">
+                    {(authUser.name || 'R').slice(0, 1).toUpperCase()}
+                  </span>
+                )}
+                <LogOut size={13} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
       </header>
