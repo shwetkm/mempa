@@ -5,7 +5,7 @@ import {
   CheckCircle2,
   Highlighter,
   Layers,
-  Play,
+  RotateCcw,
   Square,
   Volume2,
 } from 'lucide-react';
@@ -198,16 +198,10 @@ export function LandingPageView({
   const [gsiReady, setGsiReady] = useState(false);
   const [signInHighlight, setSignInHighlight] = useState(false);
 
-  // Hero Voice Agent Simulation
-  const [heroState, setHeroState] = useState<CompanionVoiceState>('listening');
-  const [heroTag, setHeroTag] = useState('MEMPA · 3RD DEADLINE SLIP');
-  const [heroQuote, setHeroQuote] = useState(
-    '“You’ve pushed this book three times at 8%. Want me to split it into 4 checkpoints and open Chapter 1 for 15 minutes?”',
-  );
-  const [heroProgress, setHeroProgress] = useState(25);
-  const [heroFooterLeft, setHeroFooterLeft] = useState('DATA-INTENSIVE APPLICATIONS');
-  const [heroFooterRight, setHeroFooterRight] = useState('8% READ');
-  const [simRunning, setSimRunning] = useState(false);
+  // Hero Voice Agent Interactive Card
+  type HeroOutcome = 'prompt' | 'acting_split' | 'done_split' | 'acting_archive' | 'done_archive';
+  const [heroOutcome, setHeroOutcome] = useState<HeroOutcome>('prompt');
+  const [heroAudioPlaying, setHeroAudioPlaying] = useState(false);
   const [langAudioPlaying, setLangAudioPlaying] = useState(false);
   const simTimersRef = useRef<number[]>([]);
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -330,6 +324,7 @@ export function LandingPageView({
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
+    setHeroAudioPlaying(false);
     setLangAudioPlaying(false);
   };
 
@@ -425,99 +420,72 @@ export function LandingPageView({
     simTimersRef.current = [];
   };
 
-  const applyHeroPreset = (st: CompanionVoiceState) => {
-    clearSimTimers();
-    stopAllDemoAudio();
-    setSimRunning(false);
-    setHeroState(st);
-    if (st === 'listening') {
-      setHeroTag('MEMPA · 3RD DEADLINE SLIP');
-      setHeroQuote(
-        '“You’ve pushed this book three times at 8%. Want me to split it into 4 checkpoints and open Chapter 1 for 15 minutes?”',
-      );
-      setHeroProgress(25);
-      setHeroFooterLeft('DATA-INTENSIVE APPLICATIONS');
-      setHeroFooterRight('8% READ');
-    } else if (st === 'thinking') {
-      setHeroTag('RUNNING · split_into_checkpoints');
-      setHeroQuote('“Creating 4 non-destructive checkpoints over Chapters 1–12 and opening Chapter 1…”');
-      setHeroProgress(58);
-      setHeroFooterLeft('CHAPTERS 1–12 INTACT');
-      setHeroFooterRight('4 CHECKPOINTS');
-    } else {
-      setHeroTag('MEMPA · CHECKPOINT 1 READY');
-      setHeroQuote(
-        '“Done! I added 4 checkpoints without altering your chapters, opened Chapter 1, and set a 15-minute goal for tonight.”',
-      );
-      setHeroProgress(82);
-      setHeroFooterLeft('CHECKPOINT 1 OF 4 · CH. 1–2');
-      setHeroFooterRight('15 MIN TONIGHT');
-    }
+  const HERO_PROMPT_TEXT =
+    'You pushed this book 3 times at 8%. Want me to split it into 4 checkpoints and start Chapter 1?';
+  const HERO_SPLIT_REPLY =
+    'Done! Split into 4 checkpoints without changing your chapters — Chapter 1 is open for 15 minutes.';
+  const HERO_ARCHIVE_REPLY =
+    'Archived cleanly — no guilt. One less overdue book weighing on your desk.';
+
+  const warmHeroTts = (text: string) => {
+    const key = `en-IN:${text}`;
+    if (ttsCacheRef.current.has(key)) return;
+    void synthesizeBulbulSpeech({
+      text,
+      languageCode: 'en-IN',
+      speaker: 'simran_en_customer',
+      pace: 1.0,
+    })
+      .then((res) => {
+        if (res.audioBase64) {
+          ttsCacheRef.current.set(key, {
+            audioBase64: res.audioBase64,
+            mimeType: res.mimeType || 'audio/wav',
+          });
+        }
+      })
+      .catch(() => {});
   };
 
-  const handleToggleHeroSim = () => {
-    if (simRunning) {
-      applyHeroPreset('listening');
+  const handleResetHeroCard = () => {
+    clearSimTimers();
+    stopAllDemoAudio();
+    setHeroOutcome('prompt');
+  };
+
+  const handleHeroReply = (choice: 'split' | 'archive') => {
+    clearSimTimers();
+    stopAllDemoAudio();
+    const runId = simRunIdRef.current;
+    const replyText = choice === 'split' ? HERO_SPLIT_REPLY : HERO_ARCHIVE_REPLY;
+    warmHeroTts(replyText);
+
+    setHeroOutcome(choice === 'split' ? 'acting_split' : 'acting_archive');
+    const t1 = window.setTimeout(() => {
+      if (simRunIdRef.current !== runId) return;
+      setHeroOutcome(choice === 'split' ? 'done_split' : 'done_archive');
+      setHeroAudioPlaying(true);
+      void playDemoSpeech(replyText, 'en-IN', runId, () => setHeroAudioPlaying(false));
+    }, 850);
+    simTimersRef.current = [t1];
+  };
+
+  const handleHearHeroVoice = () => {
+    if (heroAudioPlaying) {
+      stopAllDemoAudio();
       return;
     }
     clearSimTimers();
     stopAllDemoAudio();
     const runId = simRunIdRef.current;
-
-    const replyText =
-      'Done! I added 4 checkpoints without altering your chapters, opened Chapter 1, and set a 15-minute goal for tonight.';
-
-    const warmKey = `en-IN:${replyText}`;
-    if (!ttsCacheRef.current.has(warmKey)) {
-      void synthesizeBulbulSpeech({
-        text: replyText,
-        languageCode: 'en-IN',
-        speaker: 'simran_en_customer',
-        pace: 1.0,
-      })
-        .then((res) => {
-          if (res.audioBase64) {
-            ttsCacheRef.current.set(warmKey, {
-              audioBase64: res.audioBase64,
-              mimeType: res.mimeType || 'audio/wav',
-            });
-          }
-        })
-        .catch(() => {});
-    }
-
-    setSimRunning(true);
-    setHeroState('listening');
-    setHeroTag('YOU · SPEAKING');
-    setHeroQuote('“Haan, split kar do into 4 checkpoints and open Chapter 1 right now.”');
-    setHeroProgress(35);
-
-    const t1 = window.setTimeout(() => {
-      if (simRunIdRef.current !== runId) return;
-      setHeroState('thinking');
-      setHeroTag('RUNNING · split_into_checkpoints');
-      setHeroQuote('“Creating 4 non-destructive checkpoints and opening Chapter 1…”');
-      setHeroProgress(58);
-      setHeroFooterLeft('CHAPTERS 1–12 INTACT');
-      setHeroFooterRight('4 CHECKPOINTS');
-    }, 1500);
-
-    const t2 = window.setTimeout(() => {
-      if (simRunIdRef.current !== runId) return;
-      setHeroState('speaking');
-      setHeroTag('MEMPA · CHECKPOINT 1 READY');
-      setHeroQuote(`“${replyText}”`);
-      setHeroProgress(82);
-      setHeroFooterLeft('CHECKPOINT 1 OF 4 · CH. 1–2');
-      setHeroFooterRight('15 MIN TONIGHT');
-      void playDemoSpeech(replyText, 'en-IN', runId, () => setSimRunning(false));
-    }, 2800);
-
-    const t3 = window.setTimeout(() => {
-      if (simRunIdRef.current === runId) setSimRunning(false);
-    }, 15000);
-
-    simTimersRef.current = [t1, t2, t3];
+    const text =
+      heroOutcome === 'done_split'
+        ? HERO_SPLIT_REPLY
+        : heroOutcome === 'done_archive'
+          ? HERO_ARCHIVE_REPLY
+          : HERO_PROMPT_TEXT;
+    setHeroAudioPlaying(true);
+    void playDemoSpeech(text, 'en-IN', runId, () => setHeroAudioPlaying(false));
   };
 
   const handlePlayLangSample = () => {
@@ -527,7 +495,6 @@ export function LandingPageView({
     }
     clearSimTimers();
     stopAllDemoAudio();
-    setSimRunning(false);
     const runId = simRunIdRef.current;
     const sample = SITE_LANG_QUOTES[siteLang];
     setLangAudioPlaying(true);
@@ -589,13 +556,60 @@ export function LandingPageView({
     }
   };
 
-  const heroCaption =
-    heroState === 'listening'
-      ? 'ALWAYS-ON · BARGE-IN READY'
-      : heroState === 'thinking'
-        ? 'CALLING WORKSPACE TOOLS…'
-        : 'SPEAKING · INTERRUPT ANYTIME';
-  const heroProgressX = Math.round((heroProgress / 100) * 300);
+  const heroRibbonState: CompanionVoiceState =
+    heroOutcome === 'acting_split' || heroOutcome === 'acting_archive'
+      ? 'thinking'
+      : heroAudioPlaying || heroOutcome === 'done_split' || heroOutcome === 'done_archive'
+        ? 'speaking'
+        : 'listening';
+
+  const heroStatusText =
+    heroOutcome === 'acting_split'
+      ? 'Splitting into 4 checkpoints…'
+      : heroOutcome === 'acting_archive'
+        ? 'Archiving cleanly…'
+        : heroAudioPlaying
+          ? 'Speaking…'
+          : heroOutcome === 'done_split'
+            ? 'Checkpoint 1 ready'
+            : heroOutcome === 'done_archive'
+              ? 'Desk cleared'
+              : 'Tap an answer to try Mempa';
+
+  const heroQuoteDisplay =
+    heroOutcome === 'acting_split'
+      ? 'Creating 4 checkpoints over Chapters 1–12 and opening Chapter 1…'
+      : heroOutcome === 'acting_archive'
+        ? 'Moving out of your active queue…'
+        : heroOutcome === 'done_split'
+          ? `“${HERO_SPLIT_REPLY}”`
+          : heroOutcome === 'done_archive'
+            ? `“${HERO_ARCHIVE_REPLY}”`
+            : `“${HERO_PROMPT_TEXT}”`;
+
+  const heroFooterLeft =
+    heroOutcome === 'done_split'
+      ? 'Checkpoint 1 of 4 · Ch. 1–2'
+      : heroOutcome === 'done_archive'
+        ? 'Designing Data-Intensive Applications'
+        : 'Designing Data-Intensive Applications';
+
+  const heroFooterRight =
+    heroOutcome === 'done_split'
+      ? '15 min tonight'
+      : heroOutcome === 'done_archive'
+        ? 'Archived'
+        : '8% read';
+
+  const heroProgressX =
+    heroOutcome === 'done_split'
+      ? 96
+      : heroOutcome === 'done_archive'
+        ? 0
+        : heroOutcome === 'acting_split'
+          ? 64
+          : 24;
+
   const activePillar = PERSONALIZATION_PILLARS[memPillar];
   const activeLangQuote = SITE_LANG_QUOTES[siteLang];
 
@@ -876,74 +890,94 @@ export function LandingPageView({
                 </div>
               </div>
 
-              {/* Clean Hero Voice Agent Card */}
-              <div className="stitch-forest-stage">
+              {/* Clean, Clickable Hero Voice Agent Card */}
+              <div className="stitch-forest-stage" style={{ gap: '1.15rem', padding: '1.5rem 1.6rem' }}>
+                {/* Row 1: Minimal Header + Hear Voice button */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
-                    <span className="mempa-dot-coral" aria-hidden="true" />
+                  <div className="lp-hero-ribbon-row">
+                    <MempaPresenceRibbon state={heroRibbonState} compact />
                     <span className="font-mono-sm" style={{ color: '#d5fae2', letterSpacing: '0.06em' }}>
-                      MEMPA · VOICE AGENT
+                      MEMPA
                     </span>
-                  </span>
-                  <button type="button" className="stitch-sim-btn" onClick={handleToggleHeroSim}>
-                    {simRunning ? <Square size={12} aria-hidden="true" /> : <Play size={12} aria-hidden="true" />}
-                    <span>{simRunning ? 'Stop' : 'Simulate Voice'}</span>
+                  </div>
+                  <button type="button" className="stitch-sim-btn" onClick={handleHearHeroVoice}>
+                    {heroAudioPlaying ? <Square size={11} aria-hidden="true" /> : <Volume2 size={12} aria-hidden="true" />}
+                    <span>{heroAudioPlaying ? 'Stop' : 'Hear voice'}</span>
                   </button>
                 </div>
 
-                <div role="group" aria-label="Preview voice state" className="mempa-state-pills" style={{ alignSelf: 'flex-start' }}>
-                  {(['listening', 'thinking', 'speaking'] as const).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      aria-pressed={heroState === st}
-                      className={`mempa-state-pill ${heroState === st ? 'active' : ''}`}
-                      onClick={() => applyHeroPreset(st)}
-                    >
-                      {st === 'listening' ? 'Listening' : st === 'thinking' ? 'Acting' : 'Speaking'}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="stitch-presence-well">
-                  <MempaPresenceRibbon state={heroState} />
-                  <span className="font-mono-sm" style={{ color: '#d5fae2', letterSpacing: '0.05em' }}>
-                    {heroCaption}
+                {/* Row 2: One clear prompt from Mempa */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }} aria-live="polite">
+                  <span style={{ fontSize: '0.78rem', color: '#fd6f49', fontWeight: 500 }}>
+                    {heroStatusText}
                   </span>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }} aria-live="polite">
-                  <span className="font-mono-sm" style={{ color: '#fd6f49' }}>{heroTag}</span>
                   <blockquote
                     style={{
                       margin: 0,
                       fontFamily: 'var(--font-serif)',
-                      fontSize: '1.12rem',
+                      fontSize: '1.22rem',
                       lineHeight: 1.44,
                       color: '#fcf9f4',
                     }}
                   >
-                    {heroQuote}
+                    {heroQuoteDisplay}
                   </blockquote>
                 </div>
 
+                {/* Row 3: Direct clickable replies */}
+                <div className="lp-hero-voice-actions">
+                  {heroOutcome === 'prompt' ? (
+                    <>
+                      <button
+                        type="button"
+                        className="lp-hero-reply-primary"
+                        onClick={() => handleHeroReply('split')}
+                      >
+                        <Layers size={14} aria-hidden="true" />
+                        <span>Yes, split into 4 checkpoints</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="lp-hero-reply-secondary"
+                        onClick={() => handleHeroReply('archive')}
+                      >
+                        <span>Archive &amp; let go</span>
+                      </button>
+                    </>
+                  ) : heroOutcome === 'done_split' || heroOutcome === 'done_archive' ? (
+                    <button
+                      type="button"
+                      className="lp-hero-reply-secondary"
+                      onClick={handleResetHeroCard}
+                    >
+                      <RotateCcw size={13} aria-hidden="true" />
+                      <span>Try another answer</span>
+                    </button>
+                  ) : (
+                    <span style={{ fontSize: '0.8rem', color: 'rgba(213, 250, 226, 0.78)' }}>
+                      Updating your reading desk…
+                    </span>
+                  )}
+                </div>
+
+                {/* Row 4: Live Book State Footer */}
                 <div
                   style={{
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: '0.32rem',
-                    paddingBlockStart: '0.55rem',
+                    gap: '0.35rem',
+                    paddingBlockStart: '0.7rem',
                     borderBlockStart: '1px solid rgba(213,250,226,0.16)',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: '#d5fae2', gap: '0.5rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', color: '#d5fae2', gap: '0.5rem' }}>
                     <span>{heroFooterLeft}</span>
-                    <span>{heroFooterRight}</span>
+                    <span style={{ color: '#fd6f49', fontWeight: 600 }}>{heroFooterRight}</span>
                   </div>
-                  <svg viewBox="0 0 300 14" style={{ inlineSize: '100%', blockSize: '14px', overflow: 'visible' }} aria-hidden="true">
-                    <line x1="0" y1="7" x2="300" y2="7" stroke="#D5FAE2" strokeOpacity="0.28" strokeWidth="1" />
-                    <line x1="0" y1="7" x2={heroProgressX} y2="7" stroke="#D5FAE2" strokeWidth="1.75" />
-                    <circle cx={heroProgressX} cy="7" r="4" fill="#FD6F49" />
+                  <svg viewBox="0 0 300 10" style={{ inlineSize: '100%', blockSize: '10px', overflow: 'visible' }} aria-hidden="true">
+                    <line x1="0" y1="5" x2="300" y2="5" stroke="#D5FAE2" strokeOpacity="0.25" strokeWidth="1.5" />
+                    <line x1="0" y1="5" x2={heroProgressX} y2="5" stroke="#D5FAE2" strokeWidth="2" />
+                    <circle cx={heroProgressX} cy="5" r="4" fill="#FD6F49" />
                   </svg>
                 </div>
               </div>

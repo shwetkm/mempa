@@ -6350,6 +6350,57 @@ html[data-theme='dark'] .commitment-chip.selected {
   background: #e05a36;
 }
 
+.lp-hero-voice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.lp-hero-reply-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.95rem;
+  border-radius: 9999px;
+  border: 1px solid #ab3513;
+  background: #ab3513;
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.lp-hero-reply-primary:hover {
+  background: #c9441e;
+}
+
+.lp-hero-reply-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(213, 250, 226, 0.28);
+  background: rgba(213, 250, 226, 0.08);
+  color: #d5fae2;
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.lp-hero-reply-secondary:hover {
+  background: rgba(213, 250, 226, 0.16);
+  border-color: rgba(213, 250, 226, 0.45);
+}
+
+.lp-hero-ribbon-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
 .stitch-presence-well {
   display: flex;
   flex-direction: column;
