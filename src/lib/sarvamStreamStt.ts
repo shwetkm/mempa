@@ -44,6 +44,8 @@ export class SarvamWsUnavailableError extends Error {
  */
 export class SarvamStreamingSttSession {
   private ws: WebSocket | null = null;
+  private ready = false;
+  private pendingChunks: string[] = [];
   private latestTranscript = '';
   private finalSegments: string[] = [];
   private closed = false;
@@ -76,6 +78,21 @@ export class SarvamStreamingSttSession {
         try {
           const msg = JSON.parse(String(ev.data));
           if (msg.type === 'ready') {
+            this.ready = true;
+            // Flush any audio chunks captured right during barge-in while WS was handshaking!
+            if (this.pendingChunks.length > 0 && ws.readyState === WebSocket.OPEN) {
+              const queued = this.pendingChunks.splice(0);
+              for (const b64 of queued) {
+                ws.send(
+                  JSON.stringify({
+                    type: 'audio',
+                    data: b64,
+                    sample_rate: 16000,
+                    encoding: 'audio/wav',
+                  }),
+                );
+              }
+            }
             if (!settled) {
               settled = true;
               window.clearTimeout(timer);
@@ -156,7 +173,14 @@ export class SarvamStreamingSttSession {
   }
 
   sendWavChunk(base64Wav: string) {
-    if (this.closed || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if (this.closed) return;
+    if (!this.ready || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      // Queue up to 12 chunks (~3s) during WS connect so barge-in first words are never dropped
+      if (this.pendingChunks.length < 12) {
+        this.pendingChunks.push(base64Wav);
+      }
+      return;
+    }
     this.ws.send(
       JSON.stringify({
         type: 'audio',
@@ -188,6 +212,8 @@ export class SarvamStreamingSttSession {
 
   close() {
     this.closed = true;
+    this.ready = false;
+    this.pendingChunks = [];
     if (this.ws) {
       try {
         if (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING) {

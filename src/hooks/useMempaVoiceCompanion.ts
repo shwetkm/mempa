@@ -176,6 +176,7 @@ export function useMempaVoiceCompanion({
   const activeContextRef = useRef<VoiceTurnContext>({ surface: 'talk' });
   const processingUtteranceRef = useRef(false);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const playbackResolveRef = useRef<(() => void) | null>(null);
   const runIdRef = useRef(0);
   const alwaysOnRef = useRef(false);
   alwaysOnRef.current = alwaysOnActive && !micMuted;
@@ -197,12 +198,19 @@ export function useMempaVoiceCompanion({
   const stopPlayback = useCallback(() => {
     if (audioElRef.current) {
       try {
+        audioElRef.current.muted = true;
         audioElRef.current.pause();
         audioElRef.current.currentTime = 0;
+        audioElRef.current.src = '';
       } catch {
         // ignore
       }
       audioElRef.current = null;
+    }
+    if (playbackResolveRef.current) {
+      const resolve = playbackResolveRef.current;
+      playbackResolveRef.current = null;
+      resolve();
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -234,6 +242,8 @@ export function useMempaVoiceCompanion({
       latestPartialRef.current = '';
       try {
         const session = new SarvamStreamingSttSession();
+        // Attach immediately so chunks captured during barge-in queue into session.pendingChunks
+        wsSessionRef.current = session;
         await session.connect(activeLanguage, {
           onSpeechStart: () => {
             if (runIdRef.current !== myRunId) return;
@@ -277,12 +287,15 @@ export function useMempaVoiceCompanion({
         });
         if (runIdRef.current !== myRunId) {
           session.close();
+          if (wsSessionRef.current === session) wsSessionRef.current = null;
           return;
         }
-        wsSessionRef.current = session;
         setSttTransport('sarvam-ws');
       } catch {
-        wsSessionRef.current = null;
+        if (wsSessionRef.current) {
+          wsSessionRef.current.close();
+          wsSessionRef.current = null;
+        }
         setSttTransport('adaptive-vad-rest');
       }
     },
@@ -364,17 +377,30 @@ export function useMempaVoiceCompanion({
         if (tts.audioBase64) {
           const audio = new Audio(`data:${tts.mimeType || 'audio/wav'};base64,${tts.audioBase64}`);
           audioElRef.current = audio;
+          // Calibrate speaker-echo floor right as real audio starts playing (not during HTTP fetch!)
+          monitorRef.current?.markPlaybackStarted();
           await new Promise<void>((resolve) => {
-            audio.onended = () => resolve();
-            audio.onerror = () => resolve();
-            void audio.play().catch(() => resolve());
+            const done = () => {
+              if (playbackResolveRef.current === done) playbackResolveRef.current = null;
+              resolve();
+            };
+            playbackResolveRef.current = done;
+            audio.onended = done;
+            audio.onerror = done;
+            void audio.play().catch(done);
           });
         } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          monitorRef.current?.markPlaybackStarted();
           await new Promise<void>((resolve) => {
+            const done = () => {
+              if (playbackResolveRef.current === done) playbackResolveRef.current = null;
+              resolve();
+            };
+            playbackResolveRef.current = done;
             const utter = new SpeechSynthesisUtterance(text.slice(0, 360));
             utter.lang = resolvedLang;
-            utter.onend = () => resolve();
-            utter.onerror = () => resolve();
+            utter.onend = done;
+            utter.onerror = done;
             window.speechSynthesis.speak(utter);
           });
         }
@@ -447,10 +473,16 @@ export function useMempaVoiceCompanion({
           history: turnsRef.current
             .filter((t) => !/^\s*[\[{]/.test(t.text))
             .slice(-8)
-            .map((t) => ({
-              role: t.role,
-              text: t.text,
-            })),
+            .map((t) => {
+              const actionsTag =
+                t.role === 'mempa' && t.toolActions && t.toolActions.length > 0
+                  ? ` [Completed actions: ${t.toolActions.map((a) => `${a.label}${a.detail ? ` (${a.detail})` : ''}`).join('; ')}]`
+                  : '';
+              return {
+                role: t.role,
+                text: `${t.text}${actionsTag}`,
+              };
+            }),
           surface: effectiveSurface,
           activeBook: effectiveFocusBook || null,
           selectedPassage: context.selectedPassage,
@@ -790,6 +822,19 @@ export function useMempaVoiceCompanion({
       setVoiceState('idle');
     }
   }, [closeWsSession, resumeAlwaysOnListening, stopPlayback]);
+
+  // Instant 0ms keyboard interrupt (Escape) whenever Mempa is speaking or thinking
+  useEffect(() => {
+    if (voiceState !== 'speaking' && voiceState !== 'thinking') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      void interrupt();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [interrupt, voiceState]);
 
   const speakPrompt = useCallback(
     async (text: string, langCode: SupportedLanguageCode = activeLanguage) => {

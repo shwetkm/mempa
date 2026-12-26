@@ -399,10 +399,15 @@ export default async function handler(req, res) {
       : responseLanguage;
   const langLabel = LANG_LABELS[effectiveLangCode] || LANG_LABELS['en-IN'];
 
-  const booksSummary = (Array.isArray(books) ? books : [])
-    .slice(0, 28)
+  const orderedBooks = (Array.isArray(books) ? books : []).slice(0, 28);
+  if (activeBook?.id) {
+    orderedBooks.sort((a, b) => (a.id === activeBook.id ? -1 : b.id === activeBook.id ? 1 : 0));
+  }
+
+  const booksSummary = orderedBooks
     .map((b) => {
-      const base = `- id="${b.id}" | "${b.title}" by ${b.author || 'Unknown'} | status=${b.status || 'waiting'} | progress=${b.progressPct || 0}%${b.chapterTitle ? ` | at="${b.chapterTitle}"` : ''} | ${b.minutesLeft || 0}m left | collections=[${(b.collectionNames || []).join(', ')}]`;
+      const openMarker = activeBook?.id === b.id ? ' [CURRENTLY OPEN IN READER]' : '';
+      const base = `- id="${b.id}"${openMarker} | "${b.title}" by ${b.author || 'Unknown'} | status=${b.status || 'waiting'} | progress=${b.progressPct || 0}%${b.chapterTitle ? ` | at="${b.chapterTitle}"` : ''} | ${b.minutesLeft || 0}m left | collections=[${(b.collectionNames || []).join(', ')}]`;
       const partsLine =
         Array.isArray(b.chapters) && b.chapters.length > 1
           ? `  Parts/Chapters: ${b.chapters.map((c) => `${c.title} (${c.minutes || 5}m${c.completed ? ', done' : ''})`).join(' | ')}`
@@ -508,11 +513,11 @@ SPEAKING STYLE & HONESTY RULES:
 ${explicitRequestedLang ? `- EXPLICIT LANGUAGE OVERRIDE (HIGHEST PRIORITY): The user EXPLICITLY asked you to reply in ${langLabel}! You MUST write your entire "reply" strictly in ${langLabel} (even if they used another language to ask for it)!` : `- LANGUAGE MATCHING (CRITICAL): ALWAYS reply in the exact same language and script the user just used in their latest message (if English, reply strictly in natural English; if Hindi/Hinglish/Kannada/Tamil/etc., reply in that language).`}${effectiveLangCode === 'hi-IN' ? '\n- NATURAL HINGLISH PERSONA: When speaking Hindi/Hinglish, use natural warm female everyday Hinglish grammar consistently ("मैं खोल रही हूँ", "मैंने 3 हिस्सों में बाँट दिया है", "मैं यहीं हूँ") — avoid stiff textbook Hindi.' : ''}
 - NAME RECOGNITION: Users say YOUR name "Mempa", which STT often transcribes as "Mampa", "Ampa", "Ampa", "मैं Ampa", "मेंपा", "मैंपा", "MMPA", "Memba", "Member", or "Mamba". "Hi, मैं Ampa" is the user greeting YOU ("Hi Mempa") — NEVER greet or call the user "Ampa"! Simply respond warmly as Mempa, and NEVER invent a book titled "MMPA"!
 - HONEST SLEEP MESSAGE: When calling control_voice_agent with "sleep" or "mute", the microphone turns OFF completely. ALWAYS tell the user to TAP the mic button to wake you ("Tap my mic whenever you need me" / "जब भी ज़रूरत हो, बस mic button दबा दीजिएगा") — NEVER say "just speak"!
-- PROVENANCE HONESTY: NEVER falsely claim a highlight or note that YOU just created was "already written earlier by the user"! Always be transparent about what you did vs. what the user wrote.
+- PROVENANCE & ACTION HONESTY: Always check "[Completed actions: ...]" in prior turns, VERIFIED MEMORIES, and STORED DERIVED INSIGHTS. NEVER claim you haven't saved something that was ALREADY saved, and NEVER falsely attribute a Mempa-created note to the user.
+- ACTIVE BOOK PRONOUN RULE: When CURRENTLY OPEN / FOCUSED ITEM is set, pronouns like "इसका", "इसको", "ये", "this", "this book", or "this article" ALWAYS refer to CURRENTLY OPEN / FOCUSED ITEM — NEVER to an unrelated older book from earlier in the chat!
 - USER PROFILE MEMORY: If the user shares their background, expertise, or reading preference (e.g., "I have a machine learning background"), save it with save_memory (category: "personal") and tailor your explanation to their level!
 - STRICT LIBRARY HONESTY: ONLY reference book or article titles that literally appear in USER LIBRARY below.
-- OFF-TOPIC BACKGROUND CHATTER: If the transcript sounds like people chatting in the background about unrelated household/personal topics (clothes, sarees, groceries, family talk) NOT addressed to Mempa, do NOT participate — briefly say you'll go quiet and call control_voice_agent with {"action": "sleep"}.
-- Keep replies crisp and natural (1 to 3 short spoken sentences, plain text only, NO markdown).
+- VOICE BREVITY (CRITICAL): Keep EVERY spoken "reply" to 1-2 short natural sentences (under ~40 words, plain text only, NO markdown) unless the user explicitly asks for a detailed breakdown. When listing library items or commitments, name only the top 2-3 highlights — NEVER recite long monologues!
 
 TODAY'S DATE: ${preferences.todayIso || new Date().toISOString().slice(0, 10)}
 CURRENT SCREEN: ${surface}
@@ -542,8 +547,9 @@ RULES FOR TOOL CALLS:
 - When the user explicitly asks you to derive AND store/save an insight, call save_derived_insight IMMEDIATELY in this turn — do NOT ask permission first!
 - NEVER repeat the previous tool call when the user interrupts or says "नहीं नहीं" / "no no" / "wait" / "रुको" — pause, listen to their correction, and answer directly.
 - NEVER call open_book if the requested book is ALREADY the CURRENTLY OPEN item on CURRENT SCREEN = "reader" (unless switching chapterIndex/chapterTitle)!
-- NEVER call set_reading_commitment again when an active commitment ALREADY exists for that book and the user is just asking a follow-up question (like "which part when?" or "where do commitments show up?").
-- When the user asks "where do commitments show up?" / "commitment कहाँ दिखेंगे?", call navigate_to {"tab": "today"} (if not already on today) and tell them their active reading plans & parts are shown right on the Today screen (and inside the Reader chapter tabs).
+- NEVER call control_voice_agent ("sleep"/"mute"/"minimize") unless the user EXPLICITLY asks you to sleep, mute, be quiet, stop listening, or minimize the dialog box!
+- NEVER call set_reading_commitment again when an active commitment ALREADY exists for THAT SAME book and the user is only asking a follow-up question. If the user is reading a DIFFERENT open book and asks to set a reminder/plan for "this" ("इसका"), ALWAYS create the commitment for CURRENTLY OPEN / FOCUSED ITEM!
+- When the user asks to see their commitments or where commitments appear ("मेरे reading commitments दिखाओ" / "commitment कहाँ दिखेंगे?" / "show my plans"), ALWAYS call navigate_to {"tab": "today"} (if CURRENT SCREEN is not already "today") so they immediately see YOUR READING PLANS on screen!
 - NEVER call log_reading_progress unless the user explicitly states they ALREADY read minutes or pages just now.
 - If the user asks a pure discussion question (summary, rating, checking if an article exists, explaining an idea), return "toolCalls": [].
 
@@ -623,8 +629,38 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
       /\b(open|start reading|continue reading|resume|switch to|jump to|go to|part\s*\d+|chapter\s*\d+|section\s*\d+)\b|(खोलो|खोलिए|खोल दे|खोल दो|पढ़ते|पढ़ना|पढ़ें|पार्ट\s*\d+|चैप्टर\s*\d+|ले चल)/i.test(
         message,
       );
+    const userExplicitlyAskedToSleep =
+      /\b(sleep|mute|quiet|shut up|stop listening|pause listening|bye|goodbye|goodnight|stand by|hush)\b|(चुप|सो जा|म्यूट|बंद कर|मत सुन|जासूस|chup|so ja|band kar)/i.test(
+        message,
+      );
+    const userExplicitlyAskedToMinimize =
+      /\b(minimize|hide|close|collapse|dismiss|dialog|box|panel|cover)\b|(मिनिमाइज|छोटा|हटा|नीचे|बंद|कवर)/i.test(
+        message,
+      );
+    const userMentionedScheduleOrPlan =
+      /\b(commit|commitment|plan|schedule|remind|reminder|finish|complete|target|tomorrow|today|week|daily|minute|min|pm|am)\b|(प्लान|कमिटमेंट|रिमाइंडर|फिनिश|खत्म|कल|रोज़|मिनट|बजे)/i.test(
+        message,
+      );
     const userIsInterruptingNo = /^(?:नहीं\s*नहीं|no\s*no|wait|रुको|रुकिए|hold on)\b/i.test(message);
 
+    const lowerMsg = message.toLowerCase();
+    const mentionedOtherBook =
+      surface === 'reader' && activeBook?.id && Array.isArray(books)
+        ? books.find((b) => {
+            if (!b?.title || b.id === activeBook.id) return false;
+            const title = String(b.title).toLowerCase().trim();
+            const firstTwo = title.split(/\s+/).slice(0, 2).join(' ');
+            return (title.length >= 4 && lowerMsg.includes(title)) || (firstTwo.length >= 6 && lowerMsg.includes(firstTwo));
+          })
+        : null;
+    const FOCUS_BOUND_TOOLS = new Set([
+      'set_reading_commitment',
+      'adjust_commitment',
+      'save_note_or_highlight',
+      'split_into_sections',
+    ]);
+
+    let focusReboundFromTitle = '';
     const sanitizedTools = (Array.isArray(parsed?.toolCalls) ? parsed.toolCalls : [])
       .filter((tc) => tc && typeof tc.tool === 'string' && VALID_TOOLS.has(tc.tool))
       .filter((tc) => {
@@ -634,13 +670,41 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
         if (tc.tool === 'navigate_to' && String(tc.args?.tab || '').toLowerCase() === surface) {
           return false;
         }
+        if (tc.tool === 'control_voice_agent') {
+          const act = String(tc.args?.action || 'sleep').toLowerCase();
+          if (act === 'minimize') return userExplicitlyAskedToMinimize;
+          return userExplicitlyAskedToSleep;
+        }
+        if (tc.tool === 'set_reading_commitment' && !userMentionedScheduleOrPlan) {
+          return false;
+        }
         return true;
       })
       .slice(0, 6)
-      .map((tc) => ({
-        tool: tc.tool,
-        args: tc.args && typeof tc.args === 'object' ? tc.args : {},
-      }));
+      .map((tc) => {
+        const nextArgs = tc.args && typeof tc.args === 'object' ? { ...tc.args } : {};
+        // While reading a book, pronoun-based commands ("इसका reminder set कर दो") always bind to activeBook unless another book was explicitly named
+        if (
+          surface === 'reader' &&
+          activeBook?.id &&
+          !mentionedOtherBook &&
+          FOCUS_BOUND_TOOLS.has(tc.tool) &&
+          nextArgs.bookId !== activeBook.id
+        ) {
+          const wrongBook = (Array.isArray(books) ? books : []).find((b) => b.id === nextArgs.bookId);
+          if (wrongBook?.title) focusReboundFromTitle = wrongBook.title;
+          nextArgs.bookId = activeBook.id;
+        }
+        return {
+          tool: tc.tool,
+          args: nextArgs,
+        };
+      });
+
+    const finalCleanedReply =
+      focusReboundFromTitle && activeBook?.title
+        ? cleanedReply.split(focusReboundFromTitle).join(activeBook.title)
+        : cleanedReply;
 
     if (!cleanedReply || looksLikeRawJson(cleanedReply)) {
       // Nuclear guarantee: if json_object mode omitted "reply" (e.g. returned `{"toolCalls": []}`),
@@ -712,7 +776,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
       mode: 'live',
       model: 'sarvam-105b',
       latencyMs: resp.latencyMs,
-      reply: cleanedReply,
+      reply: finalCleanedReply,
       toolCalls: sanitizedTools,
       citations: sanitizedCitations,
     });

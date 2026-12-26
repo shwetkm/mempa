@@ -2325,16 +2325,29 @@ export default function App() {
   ) => {
     const safe = enforceEpistemicHonesty(item);
     const now = new Date().toISOString();
+    const normKey = safe.content.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 64);
     const created: StructuredMemoryItem = {
       ...safe,
       id: `smem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       createdAt: now,
       updatedAt: now,
     };
-    setState((prev) => ({
-      ...prev,
-      structuredMemories: [created, ...(prev.structuredMemories || [])],
-    }));
+    setState((prev) => {
+      const existing = prev.structuredMemories || [];
+      // Prevent duplicate memory saves when user confirms a previously saved memory
+      if (
+        normKey &&
+        existing.some(
+          (m) => m.content.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 64) === normKey,
+        )
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        structuredMemories: [created, ...existing],
+      };
+    });
   };
 
   const handleUpdateStructuredMemory = (
@@ -2638,6 +2651,8 @@ export default function App() {
         currentSurface: currentVoiceSurface,
         focusBook,
         onOpenBook: (bookId) => {
+          // Auto-collapse drawer when navigating to a book so the article is immediately unobstructed
+          setVoiceDockOpen(false);
           handleOpenBook(bookId, false);
         },
         onSelectChapter: (bookId, chapterId) => handleSelectChapter(bookId, chapterId),
@@ -2646,6 +2661,9 @@ export default function App() {
             setVoiceDockOpen(true);
             return;
           }
+          // Auto-collapse expanded drawer on workspace navigation so Library/Memory/Today are never covered;
+          // the sleek live bottom MempaAgentBar remains visibly active!
+          setVoiceDockOpen(false);
           setActiveTab(tab);
         },
         onControlVoiceAgent: (action) => {

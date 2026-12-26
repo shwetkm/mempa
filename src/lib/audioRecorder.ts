@@ -302,6 +302,8 @@ export class AlwaysOnVoiceMonitor {
   private sampleRate = 44100;
   private mode: AlwaysOnMode = 'listening';
   private bargeInWatchStartedAt = 0;
+  private speakerBleedRms = 0;
+  private speakerBleedSamples = 0;
   private callbacks: AlwaysOnVoiceCallbacks = {};
 
   private preRoll: Float32Array[] = [];
@@ -315,7 +317,7 @@ export class AlwaysOnVoiceMonitor {
   private speechStarted = false;
   private speechFirstAt = 0;
   private lastSpeechAt = 0;
-  private bargeInFrames = 0;
+  private bargeInScore = 0;
   private silenceMs = 1150;
   private minSpeechMs = 260;
 
@@ -349,7 +351,8 @@ export class AlwaysOnVoiceMonitor {
     this.source = this.audioCtx.createMediaStreamSource(this.stream);
     this.analyser = this.audioCtx.createAnalyser();
     this.analyser.fftSize = 256;
-    this.processor = this.audioCtx.createScriptProcessor(4096, 1, 1);
+    // 2048 samples (~42-46ms per frame) for crisp, low-latency voice barge-in
+    this.processor = this.audioCtx.createScriptProcessor(2048, 1, 1);
 
     this.startedAt = Date.now();
     this.mode = 'listening';
@@ -369,29 +372,43 @@ export class AlwaysOnVoiceMonitor {
       const rms = Math.sqrt(sq / copy.length);
       const now = Date.now();
 
-      // Keep ~370ms rolling pre-speech buffer so barge-in / onset never clips the first syllable
+      // Keep ~350ms rolling pre-speech buffer (8 x ~44ms frames) so barge-in never clips first syllable
       this.preRoll.push(copy);
-      if (this.preRoll.length > 4) this.preRoll.shift();
+      if (this.preRoll.length > 8) this.preRoll.shift();
 
       // Calibrate ambient noise floor smoothly when idle/silent
-      if (this.mode === 'listening' && !this.speechStarted && rms < 0.04) {
+      if (this.mode === 'listening' && !this.speechStarted && rms < 0.035) {
         this.noiseSamples = Math.min(40, this.noiseSamples + 1);
         this.noiseFloorRms =
           (this.noiseFloorRms * (this.noiseSamples - 1) + rms) / this.noiseSamples;
       }
 
       if (this.mode === 'barge_in_watch') {
-        // Give 400ms grace right after TTS playback begins so speaker startup transients never self-interrupt,
-        // and require sustained close-mic speech (4 consecutive frames ~370ms above speaker bleed floor)
-        if (now - this.bargeInWatchStartedAt < 400) {
-          this.bargeInFrames = 0;
+        const sinceWatch = now - this.bargeInWatchStartedAt;
+        // During first 220ms after audio playback starts, measure real speaker-echo bleed floor
+        if (sinceWatch < 220) {
+          this.speakerBleedSamples = Math.min(12, this.speakerBleedSamples + 1);
+          this.speakerBleedRms =
+            (this.speakerBleedRms * (this.speakerBleedSamples - 1) + rms) /
+            this.speakerBleedSamples;
+          this.bargeInScore = 0;
           return;
         }
-        const bargeThreshold = Math.max(0.085, this.noiseFloorRms * 6.5);
+        // Adaptive conversational barge-in threshold: stays >2x above measured speaker echo,
+        // while staying comfortably reachable even at soft conversational volume (~0.022 - 0.055 RMS)
+        const adaptiveFloor = Math.max(this.noiseFloorRms * 2.6, this.speakerBleedRms * 2.1);
+        const bargeThreshold = Math.max(0.022, Math.min(0.055, adaptiveFloor));
+
+        // Gently track steady speaker echo below threshold so long TTS replies stay echo-immune
+        if (rms < bargeThreshold * 0.78) {
+          this.speakerBleedRms = this.speakerBleedRms * 0.92 + rms * 0.08;
+        }
+
         if (rms >= bargeThreshold) {
-          this.bargeInFrames += 1;
-          if (this.bargeInFrames >= 4) {
-            this.bargeInFrames = 0;
+          // Strong spike counts faster; leaky decay prevents brief syllable gaps ("रु-को") from resetting
+          this.bargeInScore += rms >= bargeThreshold * 1.45 ? 1.5 : 1.0;
+          if (this.bargeInScore >= 3) {
+            this.bargeInScore = 0;
             this.mode = 'listening';
             this.utteranceChunks = [...this.preRoll];
             this.streamBuffer = [...this.preRoll];
@@ -403,7 +420,7 @@ export class AlwaysOnVoiceMonitor {
             this.callbacks.onSpeechStart?.();
           }
         } else {
-          this.bargeInFrames = 0;
+          this.bargeInScore = Math.max(0, this.bargeInScore - 0.45);
         }
         return;
       }
@@ -480,12 +497,24 @@ export class AlwaysOnVoiceMonitor {
 
   setMode(next: AlwaysOnMode) {
     this.mode = next;
-    this.bargeInFrames = 0;
+    this.bargeInScore = 0;
     if (next === 'barge_in_watch') {
       this.bargeInWatchStartedAt = Date.now();
+      this.speakerBleedRms = this.noiseFloorRms;
+      this.speakerBleedSamples = 0;
     }
     if (next === 'listening') {
       this.resetUtteranceState();
+    }
+  }
+
+  /** Call right when TTS audio actually starts playing through speakers to calibrate echo bleed cleanly */
+  markPlaybackStarted() {
+    if (this.mode === 'barge_in_watch') {
+      this.bargeInWatchStartedAt = Date.now();
+      this.speakerBleedRms = this.noiseFloorRms;
+      this.speakerBleedSamples = 0;
+      this.bargeInScore = 0;
     }
   }
 
@@ -521,7 +550,7 @@ export class AlwaysOnVoiceMonitor {
     this.speechStarted = false;
     this.speechFirstAt = 0;
     this.lastSpeechAt = 0;
-    this.bargeInFrames = 0;
+    this.bargeInScore = 0;
   }
 
   async destroy(): Promise<void> {
