@@ -2529,6 +2529,7 @@ export default function App() {
             setVoiceDockOpen(true);
           }
         },
+        onSelectChapter: (bookId, chapterId) => handleSelectChapter(bookId, chapterId),
         onNavigateTab: (tab) => {
           const wasOnTalk = activeTab === 'talk';
           setActiveTab(tab);
@@ -2638,14 +2639,19 @@ export default function App() {
           if (remove && has) handleToggleBookCollection(bookId, collectionId);
           else if (!remove && !has) handleToggleBookCollection(bookId, collectionId);
         },
-        onSaveNote: (bookId, text) => {
+        onSaveNote: (bookId, text, blockId) => {
           const b = state.books.find((x) => x.id === bookId);
-          handleAddNote(bookId, b?.lastBlockId || 'voice-note', text, {
+          handleAddNote(bookId, blockId || b?.lastBlockId || 'voice-note', text, {
             chapterOrSection: b?.chapterTitle,
             pageNumber: b?.lastPdfPage || b?.currentPage,
           });
         },
-        onSaveHighlight: (bookId, text) => handleToggleHighlight(bookId, text),
+        onSaveHighlight: (bookId, text, color = 'amber') => {
+          const b = state.books.find((x) => x.id === bookId);
+          // Additive highlight — never accidentally remove an already-highlighted passage
+          if (b && b.highlights.includes(text)) return;
+          handleToggleHighlight(bookId, text, color);
+        },
         onToggleBookmark: (bookId, bookmark) => handleToggleBookmark(bookId, bookmark),
         onAddMemory: handleAddStructuredMemory,
         onUpdateMemory: handleUpdateStructuredMemory,

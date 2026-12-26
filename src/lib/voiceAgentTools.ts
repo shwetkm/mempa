@@ -4,6 +4,7 @@ import type {
   CoachPreferences,
   Collection,
   CommitmentCadence,
+  HighlightColor,
   NavTab,
   ReadingBookmark,
   ReadingCommitment,
@@ -15,6 +16,7 @@ import type {
   VoiceAgentToolReceipt,
 } from '../types/mempa';
 import { formatCommitmentDate, getActiveCommitmentForBook } from './commitments';
+import { getBookActiveChapter } from './gamification';
 
 export type VoiceAgentToolHandlers = {
   books: Book[];
@@ -24,6 +26,7 @@ export type VoiceAgentToolHandlers = {
   currentSurface?: string;
   focusBook: Book | null;
   onOpenBook: (bookId: string, autoListen?: boolean) => void;
+  onSelectChapter?: (bookId: string, chapterId: string) => void;
   onNavigateTab: (tab: NavTab) => void;
   onControlVoiceAgent?: (action: 'sleep' | 'mute' | 'minimize') => void;
   onSplitBookIntoSections?: (bookId: string, numParts: number, minutesPerPart?: number) => number;
@@ -45,8 +48,8 @@ export type VoiceAgentToolHandlers = {
   onSetBookStatus: (bookId: string, status: ReadingStatus) => void;
   onCreateCollection: (name: string, parentId?: string | null) => string;
   onAssignBookCollection: (bookId: string, collectionId: string, remove?: boolean) => void;
-  onSaveNote: (bookId: string, text: string) => void;
-  onSaveHighlight: (bookId: string, text: string) => void;
+  onSaveNote: (bookId: string, text: string, blockId?: string) => void;
+  onSaveHighlight: (bookId: string, text: string, color?: HighlightColor) => void;
   onToggleBookmark: (bookId: string, bookmark: Omit<ReadingBookmark, 'id' | 'createdAt'>) => void;
   onAddMemory: (item: Omit<StructuredMemoryItem, 'id' | 'createdAt' | 'updatedAt'>) => void;
   onUpdateMemory: (
@@ -131,6 +134,99 @@ function findCollectionByName(collections: Collection[], name: string): Collecti
   );
 }
 
+const VALID_HIGHLIGHT_COLORS = new Set<HighlightColor>(['amber', 'sage', 'rose', 'sky']);
+
+/**
+ * Matches a candidate highlight string to an EXACT verbatim substring/sentence inside the book's blocks
+ * so ReaderView's inline <RichMathText> marks light up directly on the page!
+ */
+function snapQuoteToBookText(
+  book: Book,
+  candidate: string,
+): { exactText: string; blockId?: string } {
+  const cleaned = candidate.replace(/^[“"']+|[”"']+$/g, '').trim();
+  if (!cleaned) return { exactText: '' };
+
+  const activeCh = getBookActiveChapter(book);
+  const allBlocks = [
+    ...(activeCh?.blocks || []),
+    ...(book.chapters || [])
+      .filter((c) => c.id !== activeCh?.id)
+      .flatMap((c) => c.blocks || []),
+    ...(book.blocks || []),
+  ];
+  const seen = new Set<string>();
+  const uniqueBlocks = allBlocks.filter((b) => {
+    if (!b?.text || seen.has(b.id)) return false;
+    seen.add(b.id);
+    return true;
+  });
+
+  // 1. Exact case-insensitive substring match -> preserve exact original casing from block.text
+  const lowerCand = cleaned.toLowerCase();
+  for (const blk of uniqueBlocks) {
+    const idx = blk.text.toLowerCase().indexOf(lowerCand);
+    if (idx !== -1) {
+      return {
+        exactText: blk.text.slice(idx, idx + cleaned.length),
+        blockId: blk.id,
+      };
+    }
+  }
+
+  // 2. Fuzzy sentence-level match against real sentences in the article
+  const tokenize = (s: string) =>
+    new Set(
+      s
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 3),
+    );
+  const candTokens = tokenize(cleaned);
+  let bestScore = 0;
+  let bestSentence = '';
+  let bestBlockId: string | undefined;
+
+  if (candTokens.size > 0) {
+    for (const blk of uniqueBlocks) {
+      if (blk.type === 'image' || blk.type === 'chart') continue;
+      const sentences = blk.text
+        .split(/(?<=[.!?।])\s+/)
+        .map((s) => s.trim())
+        .filter((s) => s.length >= 18);
+      const pool = sentences.length > 0 ? sentences : [blk.text.trim()];
+      for (const sent of pool) {
+        const sentTokens = tokenize(sent);
+        if (sentTokens.size === 0) continue;
+        let overlap = 0;
+        for (const t of candTokens) {
+          if (sentTokens.has(t)) overlap += 1;
+        }
+        const score = overlap / Math.max(2, Math.min(candTokens.size, sentTokens.size));
+        if (score > bestScore) {
+          bestScore = score;
+          bestSentence = sent;
+          bestBlockId = blk.id;
+        }
+      }
+    }
+  }
+
+  if (bestScore >= 0.32 && bestSentence) {
+    return { exactText: bestSentence, blockId: bestBlockId };
+  }
+
+  // 3. Fallback: pick the most substantive lead paragraph sentence of active chapter if candidate was generic
+  const leadBlock = uniqueBlocks.find((b) => b.type === 'paragraph' && b.text.trim().length >= 45);
+  if (leadBlock && cleaned.length < 35) {
+    const firstSent = leadBlock.text.split(/(?<=[.!?।])\s+/)[0]?.trim() || leadBlock.text.trim();
+    return { exactText: firstSent, blockId: leadBlock.id };
+  }
+
+  return { exactText: cleaned, blockId: bestBlockId };
+}
+
 /**
  * Executes real structured tool calls returned by the Mempa Voice Agent
  * against live app state and returns transparent, human-readable receipts.
@@ -142,6 +238,7 @@ export function executeVoiceAgentTools(
   const receipts: VoiceAgentToolReceipt[] = [];
   // Track collections created mid-batch so a second tool call can reuse them immediately
   const runtimeCollections = [...h.collections];
+  const hasExplicitCommitmentCall = toolCalls.some((tc) => tc.tool === 'set_reading_commitment');
 
   for (let i = 0; i < toolCalls.length; i += 1) {
     const call = toolCalls[i];
@@ -152,16 +249,42 @@ export function executeVoiceAgentTools(
       case 'open_book': {
         const book = resolveBook(h.books, h.focusBook, args.bookId, args.title);
         if (!book) break;
-        // Never redundantly re-open a book that is already open in Reader, and NEVER auto-start Listen mode (prevents double audio!)
+
+        // Optional chapter / part jump (e.g. "Open Part 2" -> chapterIndex: 2 or chapterTitle: "Part 2")
+        let switchedChapterLabel = '';
+        if (h.onSelectChapter && book.chapters && book.chapters.length > 0) {
+          let targetCh = null;
+          if (typeof args.chapterIndex === 'number' && args.chapterIndex >= 1) {
+            targetCh = book.chapters[Math.min(book.chapters.length - 1, Math.round(args.chapterIndex) - 1)] || null;
+          } else if (typeof args.chapterTitle === 'string' && args.chapterTitle.trim()) {
+            const q = args.chapterTitle.trim().toLowerCase();
+            targetCh = book.chapters.find((c) => c.title.toLowerCase().includes(q)) || null;
+          }
+          if (targetCh && targetCh.id !== book.activeChapterId) {
+            h.onSelectChapter(book.id, targetCh.id);
+            switchedChapterLabel = targetCh.title;
+          }
+        }
+
+        // Never redundantly re-open a book that is already open in Reader (unless we just switched parts!)
         if (h.currentSurface === 'reader' && h.focusBook?.id === book.id) {
+          if (switchedChapterLabel) {
+            receipts.push({
+              id: receiptId,
+              tool: 'open_book',
+              label: `Switched to ${switchedChapterLabel}`,
+              detail: book.title,
+              bookId: book.id,
+            });
+          }
           break;
         }
         h.onOpenBook(book.id, false);
         receipts.push({
           id: receiptId,
           tool: 'open_book',
-          label: `Opened “${book.title}”`,
-          detail: 'In Reader',
+          label: switchedChapterLabel ? `Opened ${switchedChapterLabel}` : `Opened “${book.title}”`,
+          detail: switchedChapterLabel ? book.title : 'In Reader',
           bookId: book.id,
         });
         break;
@@ -193,10 +316,17 @@ export function executeVoiceAgentTools(
           typeof args.minutesPerPart === 'number' && args.minutesPerPart >= 3
             ? Math.min(60, Math.round(args.minutesPerPart))
             : undefined;
-        const createdCount = h.onSplitBookIntoSections(book.id, numParts, minutesPerPart);
-        if (args.createCommitment !== false) {
+        // Skip redundant re-split if the book is already split into the requested number of Parts
+        const alreadySplit =
+          book.chapters.length === numParts &&
+          book.chapters[0]?.title.startsWith('Part 1');
+        const createdCount = alreadySplit
+          ? book.chapters.length
+          : h.onSplitBookIntoSections(book.id, numParts, minutesPerPart);
+        if (args.createCommitment !== false && !hasExplicitCommitmentCall) {
           h.onSaveCommitment(book.id, {
-            targetMinutesPerSession: minutesPerPart || Math.max(5, Math.round((book.minutesLeft || 15) / createdCount)),
+            targetMinutesPerSession:
+              minutesPerPart || Math.max(5, Math.round((book.minutesLeft || 15) / createdCount)),
             cadence: 'daily',
             targetDate: null,
             preferredTimeWindow:
@@ -204,6 +334,10 @@ export function executeVoiceAgentTools(
                 ? args.preferredTimeWindow.trim()
                 : 'Evening (8:30 PM)',
           });
+        }
+        // Automatically open the newly split article in Reader so the user immediately sees Part 1 / Part 2 / Part 3!
+        if (args.openInReader !== false && !(h.currentSurface === 'reader' && h.focusBook?.id === book.id)) {
+          h.onOpenBook(book.id, false);
         }
         receipts.push({
           id: receiptId,
@@ -423,6 +557,13 @@ export function executeVoiceAgentTools(
         if (!book) break;
         const kind = String(args.kind || 'note');
         const text = String(args.text || args.quote || '').trim();
+        const rawQuotes = Array.isArray(args.quotes)
+          ? args.quotes.map((q) => String(q || '').trim()).filter(Boolean)
+          : [];
+        const color: HighlightColor = VALID_HIGHLIGHT_COLORS.has(args.color as HighlightColor)
+          ? (args.color as HighlightColor)
+          : 'amber';
+
         if (kind === 'bookmark') {
           h.onToggleBookmark(book.id, {
             label: text && text !== 'Voice bookmark' ? text.slice(0, 70) : book.chapterTitle || `${book.progressPct}% mark`,
@@ -439,17 +580,47 @@ export function executeVoiceAgentTools(
             detail: book.title,
             bookId: book.id,
           });
-        } else if (kind === 'highlight' && text) {
-          h.onSaveHighlight(book.id, text);
-          receipts.push({
-            id: receiptId,
-            tool: 'save_note_or_highlight',
-            label: 'Saved highlight',
-            detail: text.slice(0, 64),
-            bookId: book.id,
-          });
+        } else if (kind === 'highlight' || rawQuotes.length > 0) {
+          const candidates = rawQuotes.length > 0 ? rawQuotes.slice(0, 3) : text ? [text] : [];
+          let highlightedCount = 0;
+          let firstBlockId: string | undefined;
+          let firstExcerpt = '';
+          for (const cand of candidates) {
+            const snapped = snapQuoteToBookText(book, cand);
+            if (!snapped.exactText) continue;
+            h.onSaveHighlight(book.id, snapped.exactText, color);
+            highlightedCount += 1;
+            if (!firstBlockId && snapped.blockId) firstBlockId = snapped.blockId;
+            if (!firstExcerpt) firstExcerpt = snapped.exactText;
+          }
+          // Optionally attach companion note directly to the highlighted block
+          if (typeof args.note === 'string' && args.note.trim()) {
+            h.onSaveNote(book.id, args.note.trim(), firstBlockId);
+          }
+          // Scroll smoothly to the highlighted passage if currently in Reader!
+          if (firstBlockId && typeof document !== 'undefined') {
+            window.setTimeout(() => {
+              const el = document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(firstBlockId!)}"]`);
+              el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 140);
+          }
+          if (highlightedCount > 0) {
+            receipts.push({
+              id: receiptId,
+              tool: 'save_note_or_highlight',
+              label:
+                highlightedCount > 1
+                  ? `Highlighted ${highlightedCount} passages inline`
+                  : 'Highlighted inline in article',
+              detail: firstExcerpt.slice(0, 62),
+              bookId: book.id,
+            });
+          }
         } else if (text) {
-          h.onSaveNote(book.id, text);
+          const snapped = typeof args.quote === 'string' && args.quote.trim()
+            ? snapQuoteToBookText(book, args.quote)
+            : { exactText: '', blockId: undefined };
+          h.onSaveNote(book.id, text, snapped.blockId);
           receipts.push({
             id: receiptId,
             tool: 'save_note_or_highlight',

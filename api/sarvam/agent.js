@@ -370,13 +370,29 @@ export default async function handler(req, res) {
     responseLanguage = 'en-IN',
   } = body;
 
-  // Detect the language the user actually spoke/typed so English input gets clear English replies
-  // (even if an older localStorage profile still had hi-IN saved) unless they explicitly request another language.
+  // Detect explicit target-language requests FIRST (e.g., "English में समझाओ" -> MUST reply in English!)
+  const explicitLangMatches = [
+    [/\b(in english|english mein|english me|only english|speak english|explain in english)\b|english\s*में/i, 'en-IN'],
+    [/\b(in hindi|hindi mein|hindi me|hinglish mein|in hinglish)\b|हिंदी\s*में|हिन्दी\s*में/i, 'hi-IN'],
+    [/\b(in kannada|kannada mein)\b|ಕನ್ನಡದಲ್ಲಿ/i, 'kn-IN'],
+    [/\b(in tamil|tamil mein)\b|தமிழில்/i, 'ta-IN'],
+    [/\b(in telugu|telugu mein)\b|తెలుగులో/i, 'te-IN'],
+    [/\b(in bengali|bengali mein|bangla mein)\b|বাংলায়/i, 'bn-IN'],
+    [/\b(in marathi|marathi mein)\b|मराठीत/i, 'mr-IN'],
+  ];
+  let explicitRequestedLang = null;
+  for (const [re, code] of explicitLangMatches) {
+    if (re.test(message)) {
+      explicitRequestedLang = code;
+      break;
+    }
+  }
+
   const hasIndicScript = /[\u0900-\u0D7F]/.test(message);
   const hasHinglishMarkers = /\b(kya|kaise|mujhe|mera|meri|mere|aaj|kal|yaad|padhna|kitaab|karo|karna|batao|samjhao|nahi|haan|theek|accha|hindi mein|hinglish)\b/i.test(message);
-  const asksLanguageSwitch = /\b(hindi|hinglish|kannada|tamil|telugu|bengali|marathi|gujarati|malayalam|punjabi|odia)\b/i.test(message);
-  const effectiveLangCode =
-    !hasIndicScript && !hasHinglishMarkers && !asksLanguageSwitch && responseLanguage === 'hi-IN'
+  const effectiveLangCode = explicitRequestedLang
+    ? explicitRequestedLang
+    : !hasIndicScript && !hasHinglishMarkers && responseLanguage === 'hi-IN'
       ? 'en-IN'
       : responseLanguage;
   const langLabel = LANG_LABELS[effectiveLangCode] || LANG_LABELS['en-IN'];
@@ -440,13 +456,16 @@ export default async function handler(req, res) {
 
   const activeBookBlock = activeBook
     ? [
-        `CURRENTLY OPEN / FOCUSED ITEM: id="${activeBook.id}" | "${activeBook.title}" by ${activeBook.author || 'Unknown'} | progress=${activeBook.progressPct || 0}%${activeBook.chapterTitle ? ` | section="${activeBook.chapterTitle}"` : ''}${activeBook.currentPage ? ` | page ${activeBook.currentPage}/${activeBook.totalPages || '?'}` : ''}`,
-        activeBook.sourceText ? `Excerpt:\n${String(activeBook.sourceText).slice(0, 2600)}` : '',
+        `CURRENTLY OPEN / FOCUSED ITEM: id="${activeBook.id}" | "${activeBook.title}" by ${activeBook.author || 'Unknown'} | progress=${activeBook.progressPct || 0}%${activeBook.chapterTitle ? ` | activeSection="${activeBook.chapterTitle}"` : ''}${activeBook.currentPage ? ` | page ${activeBook.currentPage}/${activeBook.totalPages || '?'}` : ''}`,
+        Array.isArray(activeBook.chapters) && activeBook.chapters.length > 1
+          ? `Sections/Parts: ${activeBook.chapters.map((c, idx) => `[${idx + 1}] ${c.title} (${c.minutes || 5}m${c.isActive ? ', OPEN NOW' : ''}${c.completed ? ', done' : ''})`).join(' | ')}`
+          : '',
+        activeBook.sourceText ? `Active Section Verbatim Text (copy exact sentences from here when highlighting inline!):\n${String(activeBook.sourceText).slice(0, 4800)}` : '',
         Array.isArray(activeBook.highlights) && activeBook.highlights.length > 0
-          ? `Highlights: ${activeBook.highlights.slice(0, 5).join(' | ')}`
+          ? `Existing Inline Highlights: ${activeBook.highlights.slice(0, 8).join(' | ')}`
           : '',
         Array.isArray(activeBook.notes) && activeBook.notes.length > 0
-          ? `Notes: ${activeBook.notes.slice(0, 5).join(' | ')}`
+          ? `Notes: ${activeBook.notes.slice(0, 6).join(' | ')}`
           : '',
       ]
         .filter(Boolean)
@@ -468,8 +487,10 @@ export default async function handler(req, res) {
   const systemPrompt = `You are Mempa — a warm, calm, intelligent, voice-first personal reading companion with REAL tools that directly manage the user's reading desk, commitments, collections, notes, memory, and preferences so the user NEVER has to hunt through complex UI menus.
 
 SPEAKING STYLE & HONESTY RULES:
-- LANGUAGE MATCHING (CRITICAL): ALWAYS reply in the exact same language and script the user just used in their latest message (if English, reply strictly in natural English; if Hindi/Hinglish/Kannada/Tamil/etc., reply in that language).${effectiveLangCode === 'hi-IN' ? '\n- NATURAL HINGLISH PERSONA: When speaking Hindi/Hinglish, use natural warm female everyday Hinglish grammar consistently ("मैं खोल रही हूँ", "मैंने 3 हिस्सों में बाँट दिया है", "मैं यहीं हूँ") — avoid stiff textbook Hindi.' : ''}
+${explicitRequestedLang ? `- EXPLICIT LANGUAGE OVERRIDE (HIGHEST PRIORITY): The user EXPLICITLY asked you to reply in ${langLabel}! You MUST write your entire "reply" strictly in ${langLabel} (even if they used another language to ask for it)!` : `- LANGUAGE MATCHING (CRITICAL): ALWAYS reply in the exact same language and script the user just used in their latest message (if English, reply strictly in natural English; if Hindi/Hinglish/Kannada/Tamil/etc., reply in that language).`}${effectiveLangCode === 'hi-IN' ? '\n- NATURAL HINGLISH PERSONA: When speaking Hindi/Hinglish, use natural warm female everyday Hinglish grammar consistently ("मैं खोल रही हूँ", "मैंने 3 हिस्सों में बाँट दिया है", "मैं यहीं हूँ") — avoid stiff textbook Hindi.' : ''}
 - NAME RECOGNITION: Users say your name "Mempa", which STT often transcribes as "Mampa", "MMPA", "Memba", "Member", or "Mamba". Simply respond naturally as Mempa — NEVER lecture or comment on the spelling mistake, and NEVER invent a book titled "MMPA"!
+- HONEST SLEEP MESSAGE: When calling control_voice_agent with "sleep" or "mute", the microphone turns OFF completely. ALWAYS tell the user to TAP the mic button to wake you ("Tap my mic whenever you need me" / "जब भी ज़रूरत हो, बस mic button दबा दीजिएगा") — NEVER say "just speak"!
+- USER PROFILE MEMORY: If the user shares their background, expertise, or reading preference (e.g., "I have a machine learning background"), save it with save_memory (category: "personal") and tailor your explanation to their level!
 - STRICT LIBRARY HONESTY: ONLY reference book or article titles that literally appear in USER LIBRARY below.
 - OFF-TOPIC BACKGROUND CHATTER: If the transcript sounds like people chatting in the background about unrelated household/personal topics (clothes, sarees, groceries, family talk) NOT addressed to Mempa, do NOT participate — briefly say you'll go quiet and call control_voice_agent with {"action": "sleep"}.
 - Keep replies crisp and natural (1 to 3 short spoken sentences, plain text only, NO markdown).
@@ -479,13 +500,13 @@ CURRENT SCREEN: ${surface}
 USER PREFERENCES: dailyGoalMinutes=${preferences.dailyGoalMinutes || 15}, minutesToday=${preferences.minutesToday || 0}, daysReadThisWeek=${preferences.daysReadThisWeek || 0}, skippedToday=${Boolean(preferences.skippedToday)}, language=${effectiveLangCode}, theme=${preferences.appTheme || 'daylight'}.
 
 AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested or clearly implied by the user):
-1. open_book: {"bookId": "<exact id>"} — Open a book/article silently in the Reader. NEVER call this if CURRENT SCREEN is already "reader" and activeBook.id already equals bookId!
+1. open_book: {"bookId": "<exact id>", "chapterIndex": number (1-based)?, "chapterTitle": string?} — Open a book/article silently in the Reader, OR switch to a specific Part/Section (e.g. chapterIndex: 2 for Part 2). NEVER call this without a chapter change if CURRENT SCREEN is already "reader" and activeBook.id already equals bookId!
 2. navigate_to: {"tab": "today"|"library"|"memory"|"talk"} — Switch screen.
 3. set_reading_commitment: {"bookId": "<exact id>", "targetMinutesPerSession": number (5-60), "cadence": "daily"|"weekdays"|"three_per_week"|"weekends"|"flexible", "targetDate": "YYYY-MM-DD"|null, "preferredTimeWindow": string?, "obstacle": string?} — Create/update a reading plan.
 4. adjust_commitment: {"bookId": "<exact id>", "action": "pause"|"resume"|"reschedule"|"complete"|"cancel", "targetDate": "YYYY-MM-DD"|null, "targetMinutesPerSession": number?, "note": string?} — Pause, reschedule, ease, or finish a commitment.
 5. update_book_status: {"bookId": "<exact id>", "status": "reading"|"planned"|"waiting"|"finished"|"archived"} — Change a book's reading state or archive/let go.
 6. organize_collection: {"action": "assign"|"remove"|"create_and_assign", "bookId": "<exact id>"?, "collectionName": string, "parentCollectionName": string|null?} — Organize into nested collections.
-7. save_note_or_highlight: {"bookId": "<exact id>", "kind": "note"|"highlight"|"bookmark", "text": string, "quote": string?} — Save a reader note, highlight, or bookmark.
+7. save_note_or_highlight: {"bookId": "<exact id>", "kind": "highlight"|"note"|"bookmark", "quotes": ["exact verbatim sentence from Active Section Verbatim Text", ...]?, "text": string?, "note": string?, "color": "amber"|"sage"|"rose"|"sky"?} — ACTUALLY HIGHLIGHTS EXACT TEXT INLINE IN YELLOW DIRECTLY INSIDE THE READER PAGE when kind="highlight"! NEVER say you cannot highlight inline! Always copy 1-3 exact verbatim sentences from "Active Section Verbatim Text" into "quotes" (and optional "note" if they also asked for a note).
 8. save_memory: {"category": "learned"|"personal"|"connected"|"evolving"|"applied", "content": string, "sourceBookId": "<exact id>"?, "evidenceQuote": string?} — Record a reflection, preference, obstacle, connection, or real-life application the user JUST shared.
 9. update_or_delete_memory: {"action": "update"|"delete"|"mark_applied", "memoryId": "<exact id>", "newContent": string?, "appliedNote": string?} — Correct, delete, or mark an existing memory as applied.
 10. log_reading_progress: {"bookId": "<exact id>", "minutesRead": number?, "currentPage": number?, "progressPct": number?} — Log offline/physical reading progress ONLY when user says they already read.

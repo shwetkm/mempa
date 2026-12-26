@@ -1212,25 +1212,41 @@ export async function runVoiceAgentTurn(params: {
     surface: params.surface,
     selectedPassage: params.selectedPassage || '',
     activeBook: params.activeBook
-      ? {
-          id: params.activeBook.id,
-          title: params.activeBook.title,
-          author: params.activeBook.author,
-          progressPct: params.activeBook.progressPct,
-          chapterTitle: params.activeBook.chapterTitle,
-          currentPage: params.activeBook.currentPage,
-          totalPages: params.activeBook.totalPages,
-          sourceText: params.activeBook.blocks
-            .slice(0, 14)
-            .map((b) => b.text)
-            .join('\n')
-            .slice(0, 2600),
-          highlights: params.activeBook.highlights.slice(0, 6),
-          notes: params.activeBook.notes
-            .filter((n) => !n.deleted)
-            .map((n) => n.text)
-            .slice(0, 6),
-        }
+      ? (() => {
+          const activeCh =
+            params.activeBook.chapters?.find((c) => c.id === params.activeBook!.activeChapterId) ||
+            params.activeBook.chapters?.[0];
+          const sourceBlocks =
+            activeCh?.blocks && activeCh.blocks.length > 0
+              ? activeCh.blocks
+              : params.activeBook.blocks;
+          return {
+            id: params.activeBook.id,
+            title: params.activeBook.title,
+            author: params.activeBook.author,
+            progressPct: params.activeBook.progressPct,
+            chapterTitle: activeCh?.title || params.activeBook.chapterTitle,
+            chapters: (params.activeBook.chapters || []).slice(0, 10).map((c) => ({
+              id: c.id,
+              title: c.title,
+              minutes: c.minutes,
+              completed: Boolean(c.completed),
+              isActive: c.id === activeCh?.id,
+            })),
+            currentPage: params.activeBook.currentPage,
+            totalPages: params.activeBook.totalPages,
+            sourceText: sourceBlocks
+              .slice(0, 26)
+              .map((b) => b.text)
+              .join('\n')
+              .slice(0, 4800),
+            highlights: params.activeBook.highlights.slice(0, 8),
+            notes: params.activeBook.notes
+              .filter((n) => !n.deleted)
+              .map((n) => n.text)
+              .slice(0, 6),
+          };
+        })()
       : null,
     books: params.books.slice(0, 28).map((b) => {
       const colIds = Array.from(
