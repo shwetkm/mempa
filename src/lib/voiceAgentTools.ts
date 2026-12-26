@@ -26,6 +26,7 @@ export type VoiceAgentToolHandlers = {
   onOpenBook: (bookId: string, autoListen?: boolean) => void;
   onNavigateTab: (tab: NavTab) => void;
   onControlVoiceAgent?: (action: 'sleep' | 'mute' | 'minimize') => void;
+  onSplitBookIntoSections?: (bookId: string, numParts: number, minutesPerPart?: number) => number;
   onSaveCommitment: (
     bookId: string,
     draft: {
@@ -180,6 +181,36 @@ export function executeVoiceAgentTools(
               : action === 'mute'
                 ? 'Microphone muted'
                 : 'Mempa is asleep',
+        });
+        break;
+      }
+
+      case 'split_into_sections': {
+        const book = resolveBook(h.books, h.focusBook, args.bookId, args.title);
+        if (!book || !h.onSplitBookIntoSections) break;
+        const numParts = Math.max(2, Math.min(10, Math.round(Number(args.numParts) || 3)));
+        const minutesPerPart =
+          typeof args.minutesPerPart === 'number' && args.minutesPerPart >= 3
+            ? Math.min(60, Math.round(args.minutesPerPart))
+            : undefined;
+        const createdCount = h.onSplitBookIntoSections(book.id, numParts, minutesPerPart);
+        if (args.createCommitment !== false) {
+          h.onSaveCommitment(book.id, {
+            targetMinutesPerSession: minutesPerPart || Math.max(5, Math.round((book.minutesLeft || 15) / createdCount)),
+            cadence: 'daily',
+            targetDate: null,
+            preferredTimeWindow:
+              typeof args.preferredTimeWindow === 'string' && args.preferredTimeWindow.trim()
+                ? args.preferredTimeWindow.trim()
+                : 'Evening (8:30 PM)',
+          });
+        }
+        receipts.push({
+          id: receiptId,
+          tool: 'split_into_sections',
+          label: `Split into ${createdCount} parts${minutesPerPart ? ` (~${minutesPerPart}m each)` : ''}`,
+          detail: book.title,
+          bookId: book.id,
         });
         break;
       }

@@ -166,6 +166,8 @@ export function useMempaVoiceCompanion({
 
   const monitorRef = useRef<AlwaysOnVoiceMonitor | null>(null);
   const wsSessionRef = useRef<SarvamStreamingSttSession | null>(null);
+  const wsSpeechEndTimerRef = useRef<number | null>(null);
+  const latestPartialRef = useRef<string>('');
   const activeContextRef = useRef<VoiceTurnContext>({ surface: 'talk' });
   const processingUtteranceRef = useRef(false);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
@@ -204,37 +206,65 @@ export function useMempaVoiceCompanion({
     }
   }, []);
 
+  const clearWsSpeechEndTimer = useCallback(() => {
+    if (wsSpeechEndTimerRef.current !== null) {
+      window.clearTimeout(wsSpeechEndTimerRef.current);
+      wsSpeechEndTimerRef.current = null;
+    }
+  }, []);
+
   const closeWsSession = useCallback(() => {
+    clearWsSpeechEndTimer();
     if (wsSessionRef.current) {
       wsSessionRef.current.close();
       wsSessionRef.current = null;
     }
-  }, []);
+  }, [clearWsSpeechEndTimer]);
 
   const openWsForNextUtterance = useCallback(
     async (myRunId: number) => {
       closeWsSession();
+      latestPartialRef.current = '';
       try {
         const session = new SarvamStreamingSttSession();
         await session.connect(activeLanguage, {
           onSpeechStart: () => {
             if (runIdRef.current !== myRunId) return;
+            clearWsSpeechEndTimer();
             setVadSpeechActive(true);
           },
           onSpeechEnd: () => {
             if (runIdRef.current !== myRunId) return;
-            setVadSpeechActive(false);
-            if (monitorRef.current && monitorRef.current.getMode() === 'listening' && !processingUtteranceRef.current) {
-              const recorded = monitorRef.current.flushCurrentUtterance();
-              void handleUtteranceCompleteRef.current?.(recorded);
-            }
+            clearWsSpeechEndTimer();
+            // Give a natural human pause window before ending the turn so thinking pauses ("...but", "...ये") aren't cut off!
+            const tail = latestPartialRef.current.trim();
+            const endsWithConnector =
+              /(?:\b(but|and|so|or|because|that|if|then|to|with|like|um|uh)|(?:लेकिन|पर|और|तो|कि|ये|यह|मतलब|क्योंकि))[.,\s]*$/i.test(
+                tail,
+              );
+            const graceMs = endsWithConnector ? 1450 : 680;
+            wsSpeechEndTimerRef.current = window.setTimeout(() => {
+              wsSpeechEndTimerRef.current = null;
+              if (runIdRef.current !== myRunId) return;
+              setVadSpeechActive(false);
+              if (
+                monitorRef.current &&
+                monitorRef.current.getMode() === 'listening' &&
+                !processingUtteranceRef.current
+              ) {
+                const recorded = monitorRef.current.flushCurrentUtterance();
+                void handleUtteranceCompleteRef.current?.(recorded);
+              }
+            }, graceMs);
           },
           onPartialTranscript: (partial) => {
             if (runIdRef.current !== myRunId) return;
+            latestPartialRef.current = partial;
             setLivePartialTranscript(partial);
           },
           onFinalTranscript: (finalText) => {
             if (runIdRef.current !== myRunId) return;
+            latestPartialRef.current = finalText;
             setLivePartialTranscript(finalText);
           },
         });
@@ -632,6 +662,7 @@ export function useMempaVoiceCompanion({
           {
             onLevel: (lvl) => setMicLevel(lvl),
             onSpeechStart: () => {
+              clearWsSpeechEndTimer();
               setVadSpeechActive(true);
               setVoiceState('listening');
             },
@@ -653,7 +684,7 @@ export function useMempaVoiceCompanion({
               wsSessionRef.current?.sendWavChunk(base64Wav);
             },
           },
-          { silenceMs: 1150, minSpeechMs: 260 },
+          { silenceMs: 1600, minSpeechMs: 280 },
         );
 
         if (runIdRef.current !== myRunId) {

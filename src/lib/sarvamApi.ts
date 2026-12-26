@@ -1251,6 +1251,12 @@ export async function runVoiceAgentTurn(params: {
         status,
         progressPct: b.progressPct,
         chapterTitle: b.chapterTitle,
+        chapters: (b.chapters || []).slice(0, 10).map((c) => ({
+          id: c.id,
+          title: c.title,
+          minutes: c.minutes,
+          completed: Boolean(c.completed),
+        })),
         minutesLeft: b.minutesLeft,
         collectionNames: colIds.map((cid) => colNameById.get(cid)).filter(Boolean),
         highlights: b.highlights.slice(0, 4),

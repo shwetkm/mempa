@@ -94,7 +94,7 @@ const MyMemoryView = lazy(() =>
   import('./components/MyMemoryView').then((m) => ({ default: m.MyMemoryView })),
 );
 import { useMempaVoiceCompanion } from './hooks/useMempaVoiceCompanion';
-import { getActiveCommitmentForBook, localDateIso } from './lib/commitments';
+import { getActiveCommitmentForBook, localDateIso, splitBookIntoSections } from './lib/commitments';
 import { enforceEpistemicHonesty } from './lib/memoryEngine';
 import type { AccountabilityCheckInPrompt } from './lib/accountability';
 import { AddBookDialog, type ImportSourceTab } from './components/AddBookDialog';
@@ -2431,6 +2431,27 @@ export default function App() {
             setVoiceDockOpen(false);
             enqueueNotice('Mempa is asleep', 'Tap the mic anytime to wake.');
           }
+        },
+        onSplitBookIntoSections: (bookId, numParts, minutesPerPart) => {
+          const target = state.books.find((b) => b.id === bookId);
+          if (!target) return 0;
+          const nextChapters = splitBookIntoSections(target, numParts, minutesPerPart);
+          setState((prev) => ({
+            ...prev,
+            books: prev.books.map((b) =>
+              b.id === bookId
+                ? {
+                    ...b,
+                    chapters: nextChapters,
+                    activeChapterId: nextChapters[0]?.id || b.activeChapterId,
+                    chapterTitle: nextChapters[0]?.title || b.chapterTitle,
+                    blocks: nextChapters[0]?.blocks?.length ? nextChapters[0].blocks : b.blocks,
+                    planned: b.progressPct === 0 ? true : b.planned,
+                  }
+                : b,
+            ),
+          }));
+          return nextChapters.length;
         },
         onSaveCommitment: (bookId, draft) => {
           const existing = getActiveCommitmentForBook(state.readingCommitments, bookId);

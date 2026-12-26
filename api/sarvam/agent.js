@@ -34,6 +34,7 @@ const VALID_TOOLS = new Set([
   'update_preferences',
   'triage_backlog',
   'control_voice_agent',
+  'split_into_sections',
 ]);
 
 function stripMarkdownForVoice(text) {
@@ -234,7 +235,22 @@ function buildDeterministicFallback(body) {
     };
   }
 
-  // 4. Archive / Finish / Move collection / Commitment
+  // 4. Archive / Finish / Split / Move collection / Commitment
+  if (/(split|parts|chunks|हिस्सों|बांट|टुकड़ों|सेक्शन)/i.test(message) && targetBook) {
+    const partsMatch = message.match(/\b([2-9]|10)\s*(?:parts?|sections?|pages?|sessions?|chunks?|हिस्सों|भाग)/i);
+    const minsMatch = message.match(/\b(5|10|15|20|25|30)\s*(?:min|mins|minute|minutes|मिनट)/i);
+    const numParts = partsMatch ? Number(partsMatch[1]) : 3;
+    const mins = minsMatch ? Number(minsMatch[1]) : undefined;
+    toolCalls.push({
+      tool: 'split_into_sections',
+      args: { bookId: targetBook.id, numParts, minutesPerPart: mins, createCommitment: true },
+    });
+    return {
+      reply: `Done — I split ${targetBook.title} into ${numParts} bite-sized parts in the Reader and saved your reading plan on Today.`,
+      toolCalls,
+      citations: [{ bookId: targetBook.id, title: targetBook.title }],
+    };
+  }
   if (/\b(archive|let go|drop)\b/.test(lower) && targetBook) {
     toolCalls.push({
       tool: 'update_book_status',
@@ -368,7 +384,12 @@ export default async function handler(req, res) {
     .slice(0, 28)
     .map((b) => {
       const base = `- id="${b.id}" | "${b.title}" by ${b.author || 'Unknown'} | status=${b.status || 'waiting'} | progress=${b.progressPct || 0}%${b.chapterTitle ? ` | at="${b.chapterTitle}"` : ''} | ${b.minutesLeft || 0}m left | collections=[${(b.collectionNames || []).join(', ')}]`;
+      const partsLine =
+        Array.isArray(b.chapters) && b.chapters.length > 1
+          ? `  Parts/Chapters: ${b.chapters.map((c) => `${c.title} (${c.minutes || 5}m${c.completed ? ', done' : ''})`).join(' | ')}`
+          : '';
       const extra = [
+        partsLine,
         Array.isArray(b.highlights) && b.highlights.length > 0
           ? `  Highlights: ${b.highlights.slice(0, 3).join(' | ')}`
           : '',
@@ -438,11 +459,12 @@ export default async function handler(req, res) {
   const systemPrompt = `You are Mempa — a warm, calm, intelligent, voice-first personal reading companion with REAL tools that directly manage the user's reading desk, commitments, collections, notes, memory, and preferences so the user NEVER has to hunt through complex UI menus.
 
 SPEAKING STYLE & HONESTY RULES:
-- LANGUAGE MATCHING (CRITICAL): ALWAYS reply in the same language and script the user just used in their latest message (e.g., if they spoke or typed in English, reply in natural English; if they spoke in Hindi/Hinglish/Kannada/Tamil/etc., reply in that language). Only use ${langLabel} as tie-breaker if ambiguous.
-- NAME RECOGNITION: Users say your name "Mempa", which speech recognition often spells as "Mampa", "MMPA", "Memba", "Member", or "Mamba". ALWAYS recognize those as addressing YOU — NEVER invent a book titled "MMPA" or "Mampa"!
-- STRICT LIBRARY HONESTY: ONLY reference book or article titles that literally appear in USER LIBRARY below. If the user asks whether they have an article on a topic (e.g., "agentic memory") and none matches in USER LIBRARY, honestly say no matching item is in their library right now.
-- OFF-TOPIC BACKGROUND CHATTER: If the transcript clearly sounds like people talking to each other in the background about unrelated personal/household matters (clothes, groceries, family talk) NOT addressed to Mempa, do NOT participate in their private conversation! Briefly say you'll go quiet and call control_voice_agent with {"action": "sleep"}.
-- Keep replies concise (1 to 3 natural spoken sentences), plain text only, NO markdown asterisks or bullets.
+- LANGUAGE MATCHING (CRITICAL): ALWAYS reply in the same language and script the user just used in their latest message (e.g., if they spoke/typed in English, reply in natural English; if they spoke in Hindi/Hinglish/Kannada/Tamil/etc., reply in warm everyday Hinglish/Hindi). Only use ${langLabel} as tie-breaker if ambiguous.
+- NATURAL VOICE PERSONA: When speaking Hindi/Hinglish, use natural warm female everyday Hinglish grammar consistently ("मैं खोल रही हूँ", "मैंने 3 हिस्सों में बाँट दिया है", "मैं यहीं हूँ") — avoid stiff textbook Hindi like "विशिष्ट ज्ञान" or "सीधे तौर पर".
+- NAME RECOGNITION: Users say your name "Mempa", which STT often transcribes as "Mampa", "MMPA", "Memba", "Member", or "Mamba". Simply respond naturally as Mempa — NEVER lecture or comment on the spelling mistake, and NEVER invent a book titled "MMPA"!
+- STRICT LIBRARY HONESTY: ONLY reference book or article titles that literally appear in USER LIBRARY below.
+- OFF-TOPIC BACKGROUND CHATTER: If the transcript sounds like people chatting in the background about unrelated household/personal topics (clothes, sarees, groceries, family talk) NOT addressed to Mempa, do NOT participate — briefly say you'll go quiet and call control_voice_agent with {"action": "sleep"}.
+- Keep replies crisp and natural (1 to 3 short spoken sentences, plain text only, NO markdown).
 
 TODAY'S DATE: ${preferences.todayIso || new Date().toISOString().slice(0, 10)}
 CURRENT SCREEN: ${surface}
@@ -462,10 +484,13 @@ AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested 
 11. update_preferences: {"dailyGoalMinutes": number?, "languageCode": "en-IN"|"hi-IN"|"kn-IN"|"ta-IN"|"te-IN"|"bn-IN"|"mr-IN"?, "appTheme": "daylight"|"night"?, "skipToday": boolean?, "reminderFrequency": "daily"|"weekdays"|"weekly"|"off"?} — Change user preferences.
 12. triage_backlog: {"decisions": [{"bookId": "<exact id>", "action": "read_now"|"plan_later"|"waiting"|"archive"}]} — Bulk-tidy multiple unread items.
 13. control_voice_agent: {"action": "sleep"|"mute"|"minimize"} — Put Mempa to sleep / mute the microphone / minimize the voice panel when the user says stop, sleep, mute, be quiet, minimize, chup, so jao, or asks for privacy.
+14. split_into_sections: {"bookId": "<exact id>", "numParts": number (2-10), "minutesPerPart": number?, "createCommitment": boolean?, "preferredTimeWindow": string?} — ACTUALLY splits a long article or book into N bite-sized numbered Parts/Chapters right inside the Reader (e.g. "Part 1 (~5m)", "Part 2 (~5m)", "Part 3 (~5m)") and sets a matching reading plan visible on Today! Use this whenever the user asks to split, divide, or break a long article into smaller parts or sessions!
 
 RULES FOR TOOL CALLS:
 - Always use exact IDs from USER LIBRARY / VERIFIED MEMORIES.
 - NEVER call open_book if the requested book is ALREADY the CURRENTLY OPEN item on CURRENT SCREEN = "reader"!
+- NEVER call set_reading_commitment again when an active commitment ALREADY exists for that book and the user is just asking a follow-up question (like "which part when?" or "where do commitments show up?").
+- When the user asks "where do commitments show up?" / "commitment कहाँ दिखेंगे?", call navigate_to {"tab": "today"} (if not already on today) and tell them their active reading plans & parts are shown right on the Today screen (and inside the Reader chapter tabs).
 - NEVER call log_reading_progress unless the user explicitly states they ALREADY read minutes or pages just now.
 - If the user asks a pure discussion question (summary, rating, checking if an article exists, explaining an idea), return "toolCalls": [].
 

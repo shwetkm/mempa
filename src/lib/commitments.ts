@@ -1,7 +1,9 @@
 import type {
   Book,
+  BookChapter,
   CommitmentCadence,
   CommitmentScopeType,
+  ReaderBlock,
   ReadingCommitment,
 } from '../types/mempa';
 
@@ -172,21 +174,112 @@ export function getActiveCommitmentForBook(
   );
 }
 
+export function getAllActiveCommitments(
+  commitments: ReadingCommitment[] | undefined,
+  books: Book[],
+): Array<{ commitment: ReadingCommitment; book: Book }> {
+  if (!commitments || commitments.length === 0) return [];
+  const bookMap = new Map(books.map((b) => [b.id, b]));
+  return commitments
+    .filter(
+      (c) =>
+        (c.status === 'active' || c.status === 'paused') &&
+        bookMap.has(c.bookId) &&
+        !bookMap.get(c.bookId)?.archived &&
+        !bookMap.get(c.bookId)?.finished,
+    )
+    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+    .map((commitment) => ({ commitment, book: bookMap.get(commitment.bookId)! }));
+}
+
 export function getPrimaryTodayCommitment(
   commitments: ReadingCommitment[] | undefined,
   books: Book[],
 ): { commitment: ReadingCommitment; book: Book } | null {
-  if (!commitments || commitments.length === 0) return null;
-  const bookMap = new Map(books.map((b) => [b.id, b]));
-  const active = commitments
-    .filter((c) => c.status === 'active' && bookMap.has(c.bookId) && !bookMap.get(c.bookId)?.archived && !bookMap.get(c.bookId)?.finished)
-    .sort((a, b) => {
-      if (a.targetDate && b.targetDate) return a.targetDate.localeCompare(b.targetDate);
-      if (a.targetDate) return -1;
-      if (b.targetDate) return 1;
-      return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
-    });
-  if (active.length === 0) return null;
-  const book = bookMap.get(active[0].bookId)!;
-  return { commitment: active[0], book };
+  const all = getAllActiveCommitments(commitments, books).filter(
+    (pair) => pair.commitment.status === 'active',
+  );
+  if (all.length === 0) return null;
+  return all[0];
+}
+
+/**
+ * Splits a long article or book cleanly into N bite-sized BookChapter parts
+ * balanced by word count while preferring heading boundaries so no thought is cut awkwardly.
+ */
+export function splitBookIntoSections(
+  book: Book,
+  rawParts: number,
+  minutesPerPart?: number,
+): BookChapter[] {
+  const numParts = Math.max(2, Math.min(10, Math.round(rawParts || 3)));
+  const existingChapters = book.chapters || [];
+  const allBlocks: ReaderBlock[] =
+    existingChapters.length > 0
+      ? existingChapters.flatMap((c) => c.blocks || [])
+      : [...(book.blocks || [])];
+
+  if (allBlocks.length === 0) {
+    return Array.from({ length: numParts }, (_, idx) => ({
+      id: `part-${Date.now()}-${idx + 1}`,
+      title: `Part ${idx + 1} of ${numParts}`,
+      minutes: minutesPerPart || Math.max(5, Math.round((book.minutesLeft || 15) / numParts)),
+      blocks: [],
+      completed: false,
+    }));
+  }
+
+  const countWords = (text: string) =>
+    text.trim().split(/\s+/).filter(Boolean).length || 1;
+  const weights = allBlocks.map((b) => Math.max(8, countWords(b.text || '')));
+  const totalWeight = weights.reduce((a, b) => a + b, 0);
+  const targetPerPart = totalWeight / numParts;
+
+  const actualParts = Math.min(numParts, allBlocks.length);
+  const grouped: ReaderBlock[][] = [];
+  let cursor = 0;
+
+  for (let p = 0; p < actualParts; p += 1) {
+    const remainingParts = actualParts - p;
+    if (remainingParts === 1) {
+      grouped.push(allBlocks.slice(cursor));
+      break;
+    }
+    const minEnd = cursor + 1;
+    const maxEnd = allBlocks.length - (remainingParts - 1);
+    let acc = 0;
+    let end = cursor;
+    while (end < maxEnd && (end < minEnd || acc < targetPerPart)) {
+      acc += weights[end];
+      end += 1;
+    }
+    // Snap cleanly to a nearby heading if one sits right at the split boundary
+    if (end < maxEnd && allBlocks[end]?.type !== 'heading') {
+      if (end + 1 < maxEnd && allBlocks[end + 1]?.type === 'heading') {
+        end += 1;
+      } else if (end - 1 > minEnd && allBlocks[end - 1]?.type === 'heading') {
+        end -= 1;
+      }
+    }
+    grouped.push(allBlocks.slice(cursor, end));
+    cursor = end;
+  }
+
+  return grouped.map((blocks, idx) => {
+    const firstHeading = blocks.find((b) => b.type === 'heading')?.text?.trim();
+    const cleanHeading = firstHeading
+      ? firstHeading.length > 38
+        ? `${firstHeading.slice(0, 38)}…`
+        : firstHeading
+      : '';
+    const partWords = blocks.reduce((sum, b) => sum + countWords(b.text || ''), 0);
+    const estMins = minutesPerPart || Math.max(3, Math.round(partWords / 190));
+    return {
+      id: `part-${Date.now()}-${idx + 1}`,
+      title: cleanHeading ? `Part ${idx + 1} · ${cleanHeading}` : `Part ${idx + 1} of ${grouped.length}`,
+      minutes: estMins,
+      blocks,
+      completed: false,
+    };
+  });
 }

@@ -30,6 +30,7 @@ import { detectDueAccountabilityCheckIns, type AccountabilityCheckInPrompt } fro
 import {
   formatCommitmentDate,
   getActiveCommitmentForBook,
+  getAllActiveCommitments,
   getPrimaryTodayCommitment,
 } from '../lib/commitments';
 import type { ImportSourceTab } from './AddBookDialog';
@@ -153,6 +154,11 @@ export function TodayView({
 
   const primaryCommitmentPair = useMemo(
     () => getPrimaryTodayCommitment(readingCommitments, activeLibrary),
+    [readingCommitments, activeLibrary],
+  );
+
+  const allActiveCommitments = useMemo(
+    () => getAllActiveCommitments(readingCommitments, activeLibrary),
     [readingCommitments, activeLibrary],
   );
 
@@ -374,6 +380,35 @@ export function TodayView({
               label={`${activeReadingItem.progressPct}% read`}
             />
 
+            {/* Show split Parts / Chapters cleanly if the item has multiple parts */}
+            {activeReadingItem.chapters && activeReadingItem.chapters.length > 1 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                {activeReadingItem.chapters.slice(0, 5).map((ch) => (
+                  <span
+                    key={ch.id}
+                    className="font-mono-sm"
+                    style={{
+                      padding: '0.18rem 0.55rem',
+                      borderRadius: '9999px',
+                      background: ch.completed
+                        ? 'rgba(11, 59, 46, 0.1)'
+                        : ch.id === activeReadingItem.activeChapterId
+                          ? 'rgba(171, 53, 19, 0.1)'
+                          : 'var(--bg-surface-low)',
+                      color: ch.completed
+                        ? 'var(--brand-forest)'
+                        : ch.id === activeReadingItem.activeChapterId
+                          ? 'var(--brand-coral)'
+                          : 'var(--ink-secondary)',
+                      fontSize: '0.72rem',
+                    }}
+                  >
+                    {ch.completed ? '✓ ' : ''}{ch.title.length > 24 ? `${ch.title.slice(0, 24)}…` : ch.title} · {ch.minutes}m
+                  </span>
+                ))}
+              </div>
+            )}
+
             {/* Just TWO obvious actions — zero toolbar clutter */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', paddingBlockStart: '0.25rem' }}>
               <button
@@ -531,6 +566,50 @@ export function TodayView({
           </form>
         </div>
       </section>
+
+      {/* Active Reading Commitments Strip (always clearly visible when user has plans!) */}
+      {allActiveCommitments.length > 0 && (
+        <section className="today-plans-section" aria-label="Your reading plans">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+            <span className="font-mono-sm" style={{ color: 'var(--brand-forest)', letterSpacing: '0.07em' }}>
+              YOUR READING PLANS ({allActiveCommitments.length})
+            </span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            {allActiveCommitments.map(({ commitment, book }) => {
+              const partCount = (book.chapters || []).length;
+              const doneParts = (book.chapters || []).filter((c) => c.completed).length;
+              return (
+                <div key={commitment.id} className="today-plan-row">
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem', minInlineSize: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                      <strong style={{ fontFamily: 'var(--font-serif)', fontSize: '1rem', color: 'var(--ink-primary)' }}>
+                        {book.title}
+                      </strong>
+                      {commitment.status === 'paused' && (
+                        <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>PAUSED</span>
+                      )}
+                    </div>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                      {commitment.targetMinutesPerSession}m/session · {commitment.preferredTimeWindow}
+                      {partCount > 1 ? ` · ${doneParts}/${partCount} parts done` : ''}
+                      {commitment.targetDate ? ` · by ${formatCommitmentDate(commitment.targetDate)}` : ''}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-soft btn-sm"
+                    style={{ flexShrink: 0 }}
+                    onClick={() => onOpenBook(book.id, false)}
+                  >
+                    Open →
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* 4. Focal Point 3 — Quiet 2-Card Strip (Only if there's a due recall or next read) */}
       {(dueRecallBook || nextUpBook) && (

@@ -74,7 +74,8 @@ export type VoiceAgentToolCall = {
     | 'log_reading_progress'
     | 'update_preferences'
     | 'triage_backlog'
-    | 'control_voice_agent';
+    | 'control_voice_agent'
+    | 'split_into_sections';
   args: Record<string, unknown>;
 };
 
