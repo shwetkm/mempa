@@ -107,11 +107,11 @@ function getBarPlaceholder(
   voiceState: CompanionVoiceState,
 ): string {
   if (voiceState === 'thinking') return 'Working on it…';
-  if (voiceState === 'speaking') return 'Mempa is speaking — interrupt anytime or say sleep…';
-  if (isLive) return 'Listening — speak naturally, or type a command…';
-  if (surface === 'library') return 'Ask Mempa to find a read, create a collection, or tidy your shelf…';
-  if (surface === 'memory') return 'Tell Mempa a priority, reading pattern, or how you like to work…';
-  return 'Ask Mempa to open a read, split an article, adjust a plan, or navigate…';
+  if (voiceState === 'speaking') return 'Mempa is speaking — interrupt anytime…';
+  if (isLive) return 'Listening — speak naturally, or type here…';
+  if (surface === 'library') return 'Or type to find a read, organize, or tidy…';
+  if (surface === 'memory') return 'Or type a priority, pattern, or preference…';
+  return 'Or type a request — open, plan, or split…';
 }
 
 function getContextSubtitle(
@@ -582,7 +582,7 @@ export function FloatingVoiceDock({
       <form className={`mempa-agent-bar ${isLive ? 'is-live' : ''}`} onSubmit={handleSubmit}>
         <button
           type="button"
-          className={`mempa-agent-mic-orb ${isLive ? 'live' : ''}`}
+          className={`mempa-agent-mic-cta ${isLive ? 'live' : ''} ${voiceState === 'speaking' || voiceState === 'thinking' ? 'busy' : ''}`}
           onClick={handlePrimaryMicClick}
           aria-label={
             voiceState === 'speaking' || voiceState === 'thinking'
@@ -591,20 +591,29 @@ export function FloatingVoiceDock({
                 ? 'Put Mempa to sleep and mute mic'
                 : 'Talk to Mempa'
           }
-          title={isLive ? 'Put Mempa to sleep' : 'Talk to Mempa'}
+          title={isLive ? 'Tap to put Mempa to sleep' : 'Tap to speak with Mempa'}
           style={{
             boxShadow: isLive
-              ? `0 0 0 ${Math.round(4 + micLevel * 12)}px rgba(253, 111, 73, 0.34)`
+              ? `0 0 0 ${Math.round(4 + micLevel * 12)}px rgba(253, 111, 73, 0.36)`
               : undefined,
           }}
         >
-          {voiceState === 'speaking' || voiceState === 'thinking' ? (
-            <Square size={14} />
-          ) : isLive ? (
-            <Mic size={17} />
-          ) : (
-            <Mic size={17} />
-          )}
+          <span className="mempa-agent-mic-icon" aria-hidden="true">
+            {voiceState === 'speaking' || voiceState === 'thinking' ? (
+              <Square size={13} />
+            ) : (
+              <Mic size={16} />
+            )}
+          </span>
+          <span className="mempa-agent-mic-label">
+            {voiceState === 'speaking'
+              ? 'Stop'
+              : voiceState === 'thinking'
+                ? 'Thinking…'
+                : isLive
+                  ? 'Listening'
+                  : 'Talk to Mempa'}
+          </span>
         </button>
 
         {(isLive || voiceState === 'speaking' || voiceState === 'thinking') && (
@@ -657,12 +666,13 @@ export function FloatingVoiceDock({
             onClick={() => onToggleOpen(!open)}
             aria-expanded={open}
             aria-label={open ? 'Collapse Mempa conversation' : 'Open Mempa conversation'}
-            title={open ? 'Collapse conversation' : 'Expand conversation & sessions'}
+            title={open ? 'Collapse conversation' : 'Open conversation & history'}
           >
+            <span className="mempa-agent-expand-label">{open ? 'Hide' : 'Chat'}</span>
             {!open && turns.length > 0 && (
               <span className="mempa-agent-count">{turns.length}</span>
             )}
-            {open ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+            {open ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
           </button>
         )}
       </form>
