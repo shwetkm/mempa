@@ -52,6 +52,10 @@ export function subscribeTelemetry(listener: TelemetryListener) {
   };
 }
 
+export function reportSarvamTelemetry(event: Omit<SarvamTelemetryEvent, 'id' | 'timestamp'>) {
+  emitTelemetry(event);
+}
+
 function emitTelemetry(event: Omit<SarvamTelemetryEvent, 'id' | 'timestamp'>) {
   const full: SarvamTelemetryEvent = {
     ...event,

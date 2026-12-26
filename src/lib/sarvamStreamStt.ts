@@ -1,4 +1,5 @@
 import type { SupportedLanguageCode } from '../types/mempa';
+import { reportSarvamTelemetry } from './sarvamApi';
 
 export type SttTransportMode = 'sarvam-ws' | 'adaptive-vad-rest';
 
@@ -78,6 +79,14 @@ export class SarvamStreamingSttSession {
             if (!settled) {
               settled = true;
               window.clearTimeout(timer);
+              reportSarvamTelemetry({
+                apiName: 'Saaras v4 WS VAD',
+                model: 'saaras:v4',
+                endpoint: '/speech-to-text/ws',
+                latencyMs: 0,
+                mode: 'live',
+                summary: `Streaming WS VAD ready (${languageCode}, vad_signals=true)`,
+              });
               resolve();
             }
             return;

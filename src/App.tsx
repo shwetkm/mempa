@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import type {
   AccountabilityCheckInRecord,
@@ -66,13 +66,23 @@ import { isBookDueNow, RECALL_PASS_THRESHOLD } from './lib/srs';
 import { PrimaryNavShell } from './components/PrimaryNavShell';
 import { TodayView } from './components/TodayView';
 import { BookshelfView } from './components/BookshelfView';
-import { ReaderView } from './components/ReaderView';
-import { AssistantView, type AssistantSubTab } from './components/AssistantView';
+import type { AssistantSubTab } from './components/AssistantView';
 import { VoiceRecallDialog } from './components/VoiceRecallDialog';
 import { CommitmentPlannerModal } from './components/CommitmentPlannerModal';
-import { TalkToMempaView } from './components/TalkToMempaView';
-import { MyMemoryView } from './components/MyMemoryView';
 import { BacklogResetModal, type BacklogDecision } from './components/BacklogResetModal';
+
+const ReaderView = lazy(() =>
+  import('./components/ReaderView').then((m) => ({ default: m.ReaderView })),
+);
+const AssistantView = lazy(() =>
+  import('./components/AssistantView').then((m) => ({ default: m.AssistantView })),
+);
+const TalkToMempaView = lazy(() =>
+  import('./components/TalkToMempaView').then((m) => ({ default: m.TalkToMempaView })),
+);
+const MyMemoryView = lazy(() =>
+  import('./components/MyMemoryView').then((m) => ({ default: m.MyMemoryView })),
+);
 import { useMempaVoiceCompanion } from './hooks/useMempaVoiceCompanion';
 import { getActiveCommitmentForBook, localDateIso } from './lib/commitments';
 import { enforceEpistemicHonesty } from './lib/memoryEngine';
@@ -2356,6 +2366,9 @@ export default function App() {
 
   return (
     <div className="app-shell-v2">
+      <a href="#main-content" className="skip-to-main">
+        Skip to main content
+      </a>
       {activeTab !== 'reader' && (
         <PrimaryNavShell
           activeTab={activeTab}
@@ -2419,7 +2432,15 @@ export default function App() {
           </div>
         )}
 
-        <main>
+        <main id="main-content">
+          <Suspense
+            fallback={
+              <div className="mempa-view-loading" role="status" aria-live="polite">
+                <span className="mempa-coral-dot" aria-hidden="true" />
+                <span>Preparing your reading space…</span>
+              </div>
+            }
+          >
           {activeTab === 'today' && (
             <TodayView
               goal={state.goal}
@@ -2701,6 +2722,7 @@ export default function App() {
               onCompleteBlitzTurn={handleCompleteBlitzTurn}
             />
           )}
+          </Suspense>
         </main>
       </div>
 

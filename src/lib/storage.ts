@@ -231,10 +231,14 @@ export function loadMempaState(): MempaReadState {
       knowledgeBriefs: Array.isArray(parsed.knowledgeBriefs) ? parsed.knowledgeBriefs : [],
       assistantThreads: Array.isArray(parsed.assistantThreads) ? parsed.assistantThreads : [],
       readingSessions: Array.isArray(parsed.readingSessions) ? parsed.readingSessions : [],
-      readingCommitments: Array.isArray(parsed.readingCommitments) ? parsed.readingCommitments : [],
-      voiceCompanionTurns: Array.isArray(parsed.voiceCompanionTurns) ? parsed.voiceCompanionTurns : [],
+      readingCommitments: Array.isArray(parsed.readingCommitments)
+        ? parsed.readingCommitments.filter(
+            (c) => c && typeof c.id === 'string' && evidenceBackedBooks.some((b) => b.id === c.bookId),
+          )
+        : [],
+      voiceCompanionTurns: Array.isArray(parsed.voiceCompanionTurns) ? parsed.voiceCompanionTurns.slice(-60) : [],
       structuredMemories: Array.isArray(parsed.structuredMemories) ? parsed.structuredMemories : [],
-      accountabilityCheckIns: Array.isArray(parsed.accountabilityCheckIns) ? parsed.accountabilityCheckIns : [],
+      accountabilityCheckIns: Array.isArray(parsed.accountabilityCheckIns) ? parsed.accountabilityCheckIns.slice(0, 80) : [],
       coachPreferences: {
         ...DEFAULT_COACH_PREFERENCES,
         ...(parsed.coachPreferences || {}),
