@@ -6,6 +6,8 @@ import type {
   ExternalCitation,
   Collection,
   CrossBookSpark,
+  DerivedInsight,
+  DerivedInsightKind,
   GraphNodeKind,
   InlineNote,
   IntelligentQuestion,
@@ -1170,6 +1172,69 @@ export async function gradeSingleRecallWithPrism(params: {
   return data;
 }
 
+export async function synthesizeDerivedInsights(params: {
+  books: Book[];
+  memories: StructuredMemoryItem[];
+  recalls: RecallSession[];
+  existingTitles?: string[];
+  responseLanguage?: SupportedLanguageCode;
+}): Promise<{
+  mode: 'live' | 'preview';
+  model: string;
+  latencyMs: number;
+  insights: Array<{
+    kind: DerivedInsightKind;
+    title: string;
+    insight: string;
+    actionableStep?: string;
+    sourceBookIds: string[];
+    sourceBookTitles: string[];
+  }>;
+}> {
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    model: string;
+    latencyMs: number;
+    insights: Array<{
+      kind: DerivedInsightKind;
+      title: string;
+      insight: string;
+      actionableStep?: string;
+      sourceBookIds: string[];
+      sourceBookTitles: string[];
+    }>;
+  }>('insights', {
+    books: params.books.slice(0, 14).map((b) => ({
+      id: b.id,
+      title: b.title,
+      progressPct: b.progressPct,
+      highlights: b.highlights.slice(0, 6),
+      notes: b.notes.filter((n) => !n.deleted).map((n) => n.text).slice(0, 5),
+    })),
+    memories: params.memories.slice(0, 20).map((m) => ({
+      category: m.category,
+      content: m.content,
+      sourceBookTitle: m.sourceBookTitle,
+    })),
+    recalls: params.recalls.slice(0, 10).map((r) => ({
+      bookTitle: r.bookTitle,
+      memoryCrystal: r.memoryCrystal,
+    })),
+    existingTitles: params.existingTitles || [],
+    responseLanguage: params.responseLanguage || 'en-IN',
+  });
+
+  emitTelemetry({
+    apiName: 'Mempa Insight Synthesis',
+    model: data.model,
+    endpoint: '/api/sarvam/insights',
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `Synthesized ${data.insights.length} durable insight(s)`,
+  });
+  return data;
+}
+
 export async function runVoiceAgentTurn(params: {
   message: string;
   history: Array<{ role: 'user' | 'mempa'; text: string }>;
@@ -1180,6 +1245,7 @@ export async function runVoiceAgentTurn(params: {
   collections: Collection[];
   commitments: ReadingCommitment[];
   memories: StructuredMemoryItem[];
+  derivedInsights?: DerivedInsight[];
   recalls?: RecallSession[];
   pastSessions?: Array<{ id: string; title: string; updatedAt: string; summary: string }>;
   preferences: {
@@ -1213,20 +1279,34 @@ export async function runVoiceAgentTurn(params: {
     selectedPassage: params.selectedPassage || '',
     activeBook: params.activeBook
       ? (() => {
+          const chapters = params.activeBook.chapters || [];
           const activeCh =
-            params.activeBook.chapters?.find((c) => c.id === params.activeBook!.activeChapterId) ||
-            params.activeBook.chapters?.[0];
+            chapters.find((c) => c.id === params.activeBook!.activeChapterId) ||
+            chapters[0];
           const sourceBlocks =
             activeCh?.blocks && activeCh.blocks.length > 0
               ? activeCh.blocks
               : params.activeBook.blocks;
+          const siblingChapters = chapters
+            .map((c, idx) => ({ ch: c, index: idx + 1 }))
+            .filter(({ ch }) => ch.id !== activeCh?.id && (ch.blocks?.length || 0) > 0)
+            .slice(0, 3)
+            .map(({ ch, index }) => ({
+              index,
+              title: ch.title,
+              excerpt: (ch.blocks || [])
+                .slice(0, 14)
+                .map((b) => b.text)
+                .join('\n')
+                .slice(0, 1400),
+            }));
           return {
             id: params.activeBook.id,
             title: params.activeBook.title,
             author: params.activeBook.author,
             progressPct: params.activeBook.progressPct,
             chapterTitle: activeCh?.title || params.activeBook.chapterTitle,
-            chapters: (params.activeBook.chapters || []).slice(0, 10).map((c) => ({
+            chapters: chapters.slice(0, 10).map((c) => ({
               id: c.id,
               title: c.title,
               minutes: c.minutes,
@@ -1236,11 +1316,12 @@ export async function runVoiceAgentTurn(params: {
             currentPage: params.activeBook.currentPage,
             totalPages: params.activeBook.totalPages,
             sourceText: sourceBlocks
-              .slice(0, 26)
+              .slice(0, 45)
               .map((b) => b.text)
               .join('\n')
-              .slice(0, 4800),
-            highlights: params.activeBook.highlights.slice(0, 8),
+              .slice(0, 9500),
+            siblingChapters,
+            highlights: params.activeBook.highlights.slice(0, 14),
             notes: params.activeBook.notes
               .filter((n) => !n.deleted)
               .map((n) => n.text)
@@ -1302,6 +1383,15 @@ export async function runVoiceAgentTurn(params: {
       origin: m.origin,
       content: m.content,
       sourceBookTitle: m.sourceBookTitle,
+    })),
+    derivedInsights: (params.derivedInsights || []).slice(0, 12).map((d) => ({
+      id: d.id,
+      kind: d.kind,
+      title: d.title,
+      insight: d.insight,
+      actionableStep: d.actionableStep,
+      sourceBookTitles: d.sourceBookTitles,
+      applied: Boolean(d.applied),
     })),
     recalls: (params.recalls || []).slice(0, 12).map((r) => ({
       bookId: r.bookId,

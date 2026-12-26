@@ -255,6 +255,7 @@ export function loadMempaState(): MempaReadState {
         };
       })(),
       structuredMemories: Array.isArray(parsed.structuredMemories) ? parsed.structuredMemories : [],
+      derivedInsights: Array.isArray(parsed.derivedInsights) ? parsed.derivedInsights.slice(0, 40) : [],
       accountabilityCheckIns: Array.isArray(parsed.accountabilityCheckIns) ? parsed.accountabilityCheckIns.slice(0, 80) : [],
       coachPreferences: {
         ...DEFAULT_COACH_PREFERENCES,

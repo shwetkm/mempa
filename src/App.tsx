@@ -10,6 +10,8 @@ import type {
   BookMetadata,
   CoachPreferences,
   Collection,
+  DerivedInsight,
+  DerivedInsightKind,
   GamificationState,
   HighlightColor,
   InlineNote,
@@ -41,7 +43,11 @@ import type {
   VoiceCompanionTurn,
   WeeklyReflectionEntry,
 } from './types/mempa';
-import { extractUserMemories, type DesignedCollectionGroup } from './lib/sarvamApi';
+import {
+  extractUserMemories,
+  synthesizeDerivedInsights,
+  type DesignedCollectionGroup,
+} from './lib/sarvamApi';
 import { createBlankState, loadMempaState, resetMempaState, saveMempaState } from './lib/storage';
 import { deletePdfBinary } from './lib/pdfStore';
 import { getDescendantCollectionIds } from './lib/collections';
@@ -190,6 +196,7 @@ export default function App() {
   const [voiceDockOpen, setVoiceDockOpen] = useState(false);
   const [justAddedBookId, setJustAddedBookId] = useState<string | null>(null);
   const [backlogResetOpen, setBacklogResetOpen] = useState(false);
+  const [synthesizingInsights, setSynthesizingInsights] = useState(false);
   const commitmentModalBook = state.books.find((b) => b.id === commitmentModalState.bookId) || null;
   const commitmentModalExisting = commitmentModalBook
     ? getActiveCommitmentForBook(state.readingCommitments, commitmentModalBook.id)
@@ -2357,6 +2364,112 @@ export default function App() {
     }));
   };
 
+  // Persisted Synthesized / Derived Insights (grounded in user's reading, highlights & memories)
+  const handleAddDerivedInsight = (draft: {
+    kind: DerivedInsightKind;
+    title: string;
+    insight: string;
+    actionableStep?: string;
+    sourceBookIds: string[];
+    sourceBookTitles: string[];
+  }) => {
+    const cleanedTitle = draft.title.trim();
+    const cleanedInsight = draft.insight.trim();
+    if (!cleanedTitle || !cleanedInsight) return;
+    const now = new Date().toISOString();
+    const created: DerivedInsight = {
+      id: `dins-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      kind: draft.kind,
+      title: cleanedTitle,
+      insight: cleanedInsight,
+      actionableStep: draft.actionableStep?.trim() || undefined,
+      sourceBookIds: draft.sourceBookIds,
+      sourceBookTitles: draft.sourceBookTitles,
+      createdBy: 'voice_agent',
+      createdAt: now,
+      updatedAt: now,
+      applied: false,
+    };
+    setState((prev) => {
+      const existing = prev.derivedInsights || [];
+      const key = cleanedTitle.toLowerCase().slice(0, 44);
+      const deduped = existing.filter((d) => d.title.toLowerCase().slice(0, 44) !== key);
+      return {
+        ...prev,
+        derivedInsights: [created, ...deduped].slice(0, 40),
+      };
+    });
+  };
+
+  const handleToggleDerivedInsightApplied = (insightId: string) => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      derivedInsights: (prev.derivedInsights || []).map((d) =>
+        d.id === insightId ? { ...d, applied: !d.applied, updatedAt: now } : d,
+      ),
+    }));
+  };
+
+  const handleDeleteDerivedInsight = (insightId: string) => {
+    setState((prev) => ({
+      ...prev,
+      derivedInsights: (prev.derivedInsights || []).filter((d) => d.id !== insightId),
+    }));
+  };
+
+  const handleSynthesizeInsights = async () => {
+    if (synthesizingInsights) return;
+    setSynthesizingInsights(true);
+    try {
+      const res = await synthesizeDerivedInsights({
+        books: state.books,
+        memories: state.structuredMemories || [],
+        recalls: state.recalls,
+        existingTitles: (state.derivedInsights || []).map((d) => d.title),
+        responseLanguage: state.languagePreferences?.preferredExplanationLanguage || 'en-IN',
+      });
+      const now = new Date().toISOString();
+      const fresh: DerivedInsight[] = (res.insights || []).map((item, idx) => ({
+        id: `dins-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+        kind: item.kind,
+        title: item.title,
+        insight: item.insight,
+        actionableStep: item.actionableStep,
+        sourceBookIds: item.sourceBookIds,
+        sourceBookTitles: item.sourceBookTitles,
+        createdBy: 'synthesize_button',
+        createdAt: now,
+        updatedAt: now,
+        applied: false,
+      }));
+      if (fresh.length > 0) {
+        setState((prev) => {
+          const existing = prev.derivedInsights || [];
+          const seen = new Set(existing.map((d) => d.title.toLowerCase().slice(0, 44)));
+          const uniqueFresh = fresh.filter((f) => {
+            const k = f.title.toLowerCase().slice(0, 44);
+            if (seen.has(k)) return false;
+            seen.add(k);
+            return true;
+          });
+          return {
+            ...prev,
+            derivedInsights: [...uniqueFresh, ...existing].slice(0, 40),
+          };
+        });
+        enqueueNotice(
+          `Synthesized ${fresh.length} insight${fresh.length === 1 ? '' : 's'}`,
+          'Linked directly to your reading sources',
+        );
+      }
+    } catch {
+      enqueueNotice('Could not synthesize right now', 'Try again in a moment.');
+    } finally {
+      setSynthesizingInsights(false);
+    }
+  };
+
   // Backlog Reset handler (Milestone 5: Read Now / Commit to Later / Keep in Background / Archive and Let Go)
   const handleApplyBacklogDecisions = (decisions: Record<string, BacklogDecision>) => {
     const entries = Object.entries(decisions);
@@ -2498,6 +2611,7 @@ export default function App() {
     readingSessions: state.readingSessions || [],
     checkIns: state.accountabilityCheckIns || [],
     structuredMemories: state.structuredMemories || [],
+    derivedInsights: state.derivedInsights || [],
     userMemories: state.userMemories || [],
     personalizationEnabled,
     languagePreferences: state.languagePreferences,
@@ -2654,6 +2768,7 @@ export default function App() {
         },
         onToggleBookmark: (bookId, bookmark) => handleToggleBookmark(bookId, bookmark),
         onAddMemory: handleAddStructuredMemory,
+        onAddDerivedInsight: handleAddDerivedInsight,
         onUpdateMemory: handleUpdateStructuredMemory,
         onDeleteMemory: handleDeleteStructuredMemory,
         onLogReadingProgress: (bookId, patch) => {
@@ -3037,6 +3152,19 @@ export default function App() {
               recalls={state.recalls}
               userMemories={state.userMemories || []}
               structuredMemories={state.structuredMemories || []}
+              derivedInsights={state.derivedInsights || []}
+              synthesizingInsights={synthesizingInsights}
+              onSynthesizeInsights={() => void handleSynthesizeInsights()}
+              onToggleInsightApplied={handleToggleDerivedInsightApplied}
+              onDeleteInsight={handleDeleteDerivedInsight}
+              onDiscussInsight={(insight) => {
+                setVoiceDockOpen(true);
+                void voiceCompanion.sendTextTurn(
+                  `Let's discuss this synthesized insight from my reading: "${insight.title}" — ${insight.insight}`,
+                  'text',
+                  { surface: 'memory', focusBook: null },
+                );
+              }}
               onAddMemory={handleAddStructuredMemory}
               onUpdateMemory={handleUpdateStructuredMemory}
               onDeleteMemory={handleDeleteStructuredMemory}

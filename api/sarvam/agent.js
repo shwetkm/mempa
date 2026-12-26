@@ -35,6 +35,7 @@ const VALID_TOOLS = new Set([
   'triage_backlog',
   'control_voice_agent',
   'split_into_sections',
+  'save_derived_insight',
 ]);
 
 function stripMarkdownForVoice(text) {
@@ -164,11 +165,11 @@ function buildDeterministicFallback(body) {
     }
   }
 
-  // 2. Navigation / opening a book (NEVER auto-start Listen mode; never re-open if already in reader on same book)
+  // 2. Navigation / opening a book (NEVER auto-start Listen mode; never trigger on past-tense "already read")
   if (
-    (/\b(open|read|continue|start)\b|खोलो|पढ़ते/.test(lower) &&
+    (/\b(open|start reading|continue reading|resume)\b|खोलो|खोलिए|पढ़ते हैं/i.test(message) &&
       targetBook &&
-      !(/\b(library|memory|today)\b/.test(lower)) &&
+      !(/\b(library|memory|today)\b|मेमोरी|लाइब्रेरी/i.test(message)) &&
       !(body.surface === 'reader' && activeBook && activeBook.id === targetBook.id))
   ) {
     toolCalls.push({
@@ -181,15 +182,15 @@ function buildDeterministicFallback(body) {
       citations: [{ bookId: targetBook.id, title: targetBook.title }],
     };
   }
-  if (/\b(go to|open|show)\b.*\blibrary\b/.test(lower)) {
+  if (/\b(go to|open|show)\b.*\blibrary\b|(library|लाइब्रेरी).*(जाइए|जाओ|दिखाओ|खोलो|चलो|चलिए)/i.test(message)) {
     toolCalls.push({ tool: 'navigate_to', args: { tab: 'library' } });
     return { reply: 'Opening your Library.', toolCalls, citations };
   }
-  if (/\b(go to|open|show)\b.*\bmemory\b/.test(lower)) {
+  if (/\b(go to|open|show)\b.*\bmemory\b|(memory|मेमोरी).*(जाइए|जाओ|दिखाओ|खोलो|चलो|चलिए)/i.test(message)) {
     toolCalls.push({ tool: 'navigate_to', args: { tab: 'memory' } });
     return { reply: 'Opening My Memory.', toolCalls, citations };
   }
-  if (/\b(go to|open|show)\b.*\btoday\b/.test(lower)) {
+  if (/\b(go to|open|show)\b.*\btoday\b|(today|टुडे).*(जाइए|जाओ|दिखाओ|खोलो|चलो|चलिए)/i.test(message)) {
     toolCalls.push({ tool: 'navigate_to', args: { tab: 'today' } });
     return { reply: 'Taking you back to Today.', toolCalls, citations };
   }
@@ -364,6 +365,7 @@ export default async function handler(req, res) {
     collections = [],
     commitments = [],
     memories = [],
+    derivedInsights = [],
     recalls = [],
     pastSessions = [],
     preferences = {},
@@ -454,15 +456,31 @@ export default async function handler(req, res) {
     )
     .join('\n');
 
+  const derivedInsightsSummary = (Array.isArray(derivedInsights) ? derivedInsights : [])
+    .slice(0, 12)
+    .map(
+      (d) =>
+        `- [${d.kind}${d.applied ? ', APPLIED' : ''}] "${String(d.title || '').slice(0, 90)}": ${String(d.insight || '').slice(0, 220)}${Array.isArray(d.sourceBookTitles) && d.sourceBookTitles.length > 0 ? ` (sources: ${d.sourceBookTitles.join(', ')})` : ''}`,
+    )
+    .join('\n');
+
+  const siblingChaptersBlock =
+    activeBook && Array.isArray(activeBook.siblingChapters) && activeBook.siblingChapters.length > 0
+      ? `Other Sections/Parts Verbatim Excerpts (copy exact sentences from here if user asks to highlight across multiple parts!):\n${activeBook.siblingChapters
+          .map((sc) => `--- [Part ${sc.index}] ${sc.title} ---\n${String(sc.excerpt || '').slice(0, 1400)}`)
+          .join('\n')}`
+      : '';
+
   const activeBookBlock = activeBook
     ? [
         `CURRENTLY OPEN / FOCUSED ITEM: id="${activeBook.id}" | "${activeBook.title}" by ${activeBook.author || 'Unknown'} | progress=${activeBook.progressPct || 0}%${activeBook.chapterTitle ? ` | activeSection="${activeBook.chapterTitle}"` : ''}${activeBook.currentPage ? ` | page ${activeBook.currentPage}/${activeBook.totalPages || '?'}` : ''}`,
         Array.isArray(activeBook.chapters) && activeBook.chapters.length > 1
           ? `Sections/Parts: ${activeBook.chapters.map((c, idx) => `[${idx + 1}] ${c.title} (${c.minutes || 5}m${c.isActive ? ', OPEN NOW' : ''}${c.completed ? ', done' : ''})`).join(' | ')}`
           : '',
-        activeBook.sourceText ? `Active Section Verbatim Text (copy exact sentences from here when highlighting inline!):\n${String(activeBook.sourceText).slice(0, 4800)}` : '',
+        activeBook.sourceText ? `Active Section Verbatim Text (copy exact sentences from here when highlighting inline!):\n${String(activeBook.sourceText).slice(0, 9500)}` : '',
+        siblingChaptersBlock,
         Array.isArray(activeBook.highlights) && activeBook.highlights.length > 0
-          ? `Existing Inline Highlights: ${activeBook.highlights.slice(0, 8).join(' | ')}`
+          ? `Existing Inline Highlights: ${activeBook.highlights.slice(0, 12).join(' | ')}`
           : '',
         Array.isArray(activeBook.notes) && activeBook.notes.length > 0
           ? `Notes: ${activeBook.notes.slice(0, 6).join(' | ')}`
@@ -488,8 +506,9 @@ export default async function handler(req, res) {
 
 SPEAKING STYLE & HONESTY RULES:
 ${explicitRequestedLang ? `- EXPLICIT LANGUAGE OVERRIDE (HIGHEST PRIORITY): The user EXPLICITLY asked you to reply in ${langLabel}! You MUST write your entire "reply" strictly in ${langLabel} (even if they used another language to ask for it)!` : `- LANGUAGE MATCHING (CRITICAL): ALWAYS reply in the exact same language and script the user just used in their latest message (if English, reply strictly in natural English; if Hindi/Hinglish/Kannada/Tamil/etc., reply in that language).`}${effectiveLangCode === 'hi-IN' ? '\n- NATURAL HINGLISH PERSONA: When speaking Hindi/Hinglish, use natural warm female everyday Hinglish grammar consistently ("मैं खोल रही हूँ", "मैंने 3 हिस्सों में बाँट दिया है", "मैं यहीं हूँ") — avoid stiff textbook Hindi.' : ''}
-- NAME RECOGNITION: Users say your name "Mempa", which STT often transcribes as "Mampa", "MMPA", "Memba", "Member", or "Mamba". Simply respond naturally as Mempa — NEVER lecture or comment on the spelling mistake, and NEVER invent a book titled "MMPA"!
+- NAME RECOGNITION: Users say YOUR name "Mempa", which STT often transcribes as "Mampa", "Ampa", "Ampa", "मैं Ampa", "मेंपा", "मैंपा", "MMPA", "Memba", "Member", or "Mamba". "Hi, मैं Ampa" is the user greeting YOU ("Hi Mempa") — NEVER greet or call the user "Ampa"! Simply respond warmly as Mempa, and NEVER invent a book titled "MMPA"!
 - HONEST SLEEP MESSAGE: When calling control_voice_agent with "sleep" or "mute", the microphone turns OFF completely. ALWAYS tell the user to TAP the mic button to wake you ("Tap my mic whenever you need me" / "जब भी ज़रूरत हो, बस mic button दबा दीजिएगा") — NEVER say "just speak"!
+- PROVENANCE HONESTY: NEVER falsely claim a highlight or note that YOU just created was "already written earlier by the user"! Always be transparent about what you did vs. what the user wrote.
 - USER PROFILE MEMORY: If the user shares their background, expertise, or reading preference (e.g., "I have a machine learning background"), save it with save_memory (category: "personal") and tailor your explanation to their level!
 - STRICT LIBRARY HONESTY: ONLY reference book or article titles that literally appear in USER LIBRARY below.
 - OFF-TOPIC BACKGROUND CHATTER: If the transcript sounds like people chatting in the background about unrelated household/personal topics (clothes, sarees, groceries, family talk) NOT addressed to Mempa, do NOT participate — briefly say you'll go quiet and call control_voice_agent with {"action": "sleep"}.
@@ -506,18 +525,23 @@ AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested 
 4. adjust_commitment: {"bookId": "<exact id>", "action": "pause"|"resume"|"reschedule"|"complete"|"cancel", "targetDate": "YYYY-MM-DD"|null, "targetMinutesPerSession": number?, "note": string?} — Pause, reschedule, ease, or finish a commitment.
 5. update_book_status: {"bookId": "<exact id>", "status": "reading"|"planned"|"waiting"|"finished"|"archived"} — Change a book's reading state or archive/let go.
 6. organize_collection: {"action": "assign"|"remove"|"create_and_assign", "bookId": "<exact id>"?, "collectionName": string, "parentCollectionName": string|null?} — Organize into nested collections.
-7. save_note_or_highlight: {"bookId": "<exact id>", "kind": "highlight"|"note"|"bookmark", "quotes": ["exact verbatim sentence from Active Section Verbatim Text", ...]?, "text": string?, "note": string?, "color": "amber"|"sage"|"rose"|"sky"?} — ACTUALLY HIGHLIGHTS EXACT TEXT INLINE IN YELLOW DIRECTLY INSIDE THE READER PAGE when kind="highlight"! NEVER say you cannot highlight inline! Always copy 1-3 exact verbatim sentences from "Active Section Verbatim Text" into "quotes" (and optional "note" if they also asked for a note).
-8. save_memory: {"category": "learned"|"personal"|"connected"|"evolving"|"applied", "content": string, "sourceBookId": "<exact id>"?, "evidenceQuote": string?} — Record a reflection, preference, obstacle, connection, or real-life application the user JUST shared.
+7. save_note_or_highlight: {"bookId": "<exact id>", "kind": "highlight"|"note"|"bookmark", "chapterIndex": number (1-based)?, "quotes": ["exact verbatim sentence from Active Section Verbatim Text or Other Sections/Parts Verbatim Excerpts", ...]?, "text": string?, "note": string?, "color": "amber"|"sage"|"rose"|"sky"?} — ACTUALLY HIGHLIGHTS EXACT TEXT INLINE IN YELLOW DIRECTLY INSIDE THE READER PAGE when kind="highlight"! Copy 2-8 exact verbatim sentences into "quotes" (when the user asks for ALL important lines, highlight 4-7 distinct key sentences, NOT just 2!). If highlighting Part 2 while reading Part 1, copy verbatim sentences from "Other Sections/Parts Verbatim Excerpts" and pass chapterIndex: 2. CRITICAL: Leave "note" OMITTED when highlighting unless the user EXPLICITLY asks to write a note/comment — NEVER put robotic meta-logs like "user requested important lines highlighted" into "note"!
+8. save_memory: {"category": "learned"|"personal"|"connected"|"evolving"|"applied", "content": string, "sourceBookId": "<exact id>"?, "evidenceQuote": string?} — Record a reflection, preference, obstacle, connection, or real-life application the user JUST shared. NEVER use this when the user asks to GO TO / OPEN the Memory tab!
 9. update_or_delete_memory: {"action": "update"|"delete"|"mark_applied", "memoryId": "<exact id>", "newContent": string?, "appliedNote": string?} — Correct, delete, or mark an existing memory as applied.
 10. log_reading_progress: {"bookId": "<exact id>", "minutesRead": number?, "currentPage": number?, "progressPct": number?} — Log offline/physical reading progress ONLY when user says they already read.
 11. update_preferences: {"dailyGoalMinutes": number?, "languageCode": "en-IN"|"hi-IN"|"kn-IN"|"ta-IN"|"te-IN"|"bn-IN"|"mr-IN"?, "appTheme": "daylight"|"night"?, "skipToday": boolean?, "reminderFrequency": "daily"|"weekdays"|"weekly"|"off"?} — Change user preferences.
 12. triage_backlog: {"decisions": [{"bookId": "<exact id>", "action": "read_now"|"plan_later"|"waiting"|"archive"}]} — Bulk-tidy multiple unread items.
 13. control_voice_agent: {"action": "sleep"|"mute"|"minimize"} — Put Mempa to sleep / mute the microphone / minimize the voice panel when the user says stop, sleep, mute, be quiet, minimize, chup, so jao, or asks for privacy.
 14. split_into_sections: {"bookId": "<exact id>", "numParts": number (2-10), "minutesPerPart": number?, "createCommitment": boolean?, "preferredTimeWindow": string?} — ACTUALLY splits a long article or book into N bite-sized numbered Parts/Chapters right inside the Reader (e.g. "Part 1 (~5m)", "Part 2 (~5m)", "Part 3 (~5m)") and sets a matching reading plan visible on Today! Use this whenever the user asks to split, divide, or break a long article into smaller parts or sessions!
+15. save_derived_insight: {"kind": "connection"|"playbook"|"pattern"|"question", "title": string (4-9 words), "insight": string (2-3 sharp sentences), "actionableStep": string?, "sourceBookIds": ["<exact bookId>", ...]} — Derives and PERMANENTLY STORES a non-obvious synthesized insight (cross-book connection, actionable real-world playbook, recurring pattern, or sharp open question) at the top of the Memory tab under "Synthesized Insights", linked back to the user's real source books! Use this whenever the user asks you to derive deeper insights from their reading/highlights, connect ideas across books, or store a derived takeaway!
 
 RULES FOR TOOL CALLS:
 - Always use exact IDs from USER LIBRARY / VERIFIED MEMORIES.
-- NEVER call open_book if the requested book is ALREADY the CURRENTLY OPEN item on CURRENT SCREEN = "reader"!
+- NAVIGATION TO MEMORY: "memory में जाइए", "memory दिखाओ", "go to memory", "open memory" ALWAYS means navigate_to {"tab": "memory"} (NEVER save_memory!). And if CURRENT SCREEN is ALREADY "memory", do NOT call navigate_to again!
+- NEVER call open_book on pure conceptual questions (e.g. asking about derived insights or how Memory works) — ONLY call open_book when the user explicitly asks to open/read a specific book/part!
+- When the user explicitly asks you to derive AND store/save an insight, call save_derived_insight IMMEDIATELY in this turn — do NOT ask permission first!
+- NEVER repeat the previous tool call when the user interrupts or says "नहीं नहीं" / "no no" / "wait" / "रुको" — pause, listen to their correction, and answer directly.
+- NEVER call open_book if the requested book is ALREADY the CURRENTLY OPEN item on CURRENT SCREEN = "reader" (unless switching chapterIndex/chapterTitle)!
 - NEVER call set_reading_commitment again when an active commitment ALREADY exists for that book and the user is just asking a follow-up question (like "which part when?" or "where do commitments show up?").
 - When the user asks "where do commitments show up?" / "commitment कहाँ दिखेंगे?", call navigate_to {"tab": "today"} (if not already on today) and tell them their active reading plans & parts are shown right on the Today screen (and inside the Reader chapter tabs).
 - NEVER call log_reading_progress unless the user explicitly states they ALREADY read minutes or pages just now.
@@ -535,6 +559,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
     `\nACTIVE COMMITMENTS:\n${commitmentsSummary || '(None active)'}`,
     `\nSAVED TAKEAWAYS & RECALLS:\n${recallsSummary || '(None yet)'}`,
     `\nVERIFIED MEMORIES:\n${memoriesSummary || '(None saved yet)'}`,
+    `\nSTORED DERIVED INSIGHTS (persisted in Memory -> Synthesized Insights):\n${derivedInsightsSummary || '(None synthesized yet — user can tap "Synthesize from my reading" or ask Mempa to derive & store one via save_derived_insight)'}`,
     pastSessionsSummary
       ? `\nPREVIOUS CHAT SESSIONS (Cross-session memory — use this when the user refers to earlier conversations or wants to pick up where you left off):\n${pastSessionsSummary}`
       : '',
@@ -594,8 +619,23 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
     const cleanedReply = stripMarkdownForVoice(candidateReply);
     const looksLikeRawJson = (s) => /^\s*[\[{]/.test(s) || /"toolCalls"\s*:/.test(s);
 
+    const userWantsToOpenOrSwitchBook =
+      /\b(open|start reading|continue reading|resume|switch to|jump to|go to|part\s*\d+|chapter\s*\d+|section\s*\d+)\b|(खोलो|खोलिए|खोल दे|खोल दो|पढ़ते|पढ़ना|पढ़ें|पार्ट\s*\d+|चैप्टर\s*\d+|ले चल)/i.test(
+        message,
+      );
+    const userIsInterruptingNo = /^(?:नहीं\s*नहीं|no\s*no|wait|रुको|रुकिए|hold on)\b/i.test(message);
+
     const sanitizedTools = (Array.isArray(parsed?.toolCalls) ? parsed.toolCalls : [])
       .filter((tc) => tc && typeof tc.tool === 'string' && VALID_TOOLS.has(tc.tool))
+      .filter((tc) => {
+        if (tc.tool === 'open_book' && (!userWantsToOpenOrSwitchBook || userIsInterruptingNo)) {
+          return false;
+        }
+        if (tc.tool === 'navigate_to' && String(tc.args?.tab || '').toLowerCase() === surface) {
+          return false;
+        }
+        return true;
+      })
       .slice(0, 6)
       .map((tc) => ({
         tool: tc.tool,
@@ -645,12 +685,13 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
           : safeRaw && !looksLikeRawJson(safeRaw)
             ? safeRaw
             : fb.reply;
+      const hadExplicitToolCalls = Array.isArray(parsed?.toolCalls);
       return res.status(200).json({
         mode: 'live',
         model: 'sarvam-105b',
         latencyMs: resp.latencyMs,
         reply: finalReply,
-        toolCalls: sanitizedTools.length > 0 ? sanitizedTools : fb.toolCalls,
+        toolCalls: hadExplicitToolCalls ? sanitizedTools : fb.toolCalls,
         citations: fb.citations,
       });
     }

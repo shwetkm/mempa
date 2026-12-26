@@ -2,14 +2,19 @@ import { useMemo, useState } from 'react';
 import {
   BookOpen,
   Check,
+  CheckCircle2,
+  Loader2,
   Mic,
   Pencil,
   Plus,
   Search,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import type {
   Book,
+  DerivedInsight,
+  DerivedInsightKind,
   RecallSession,
   StructuredMemoryCategory,
   StructuredMemoryItem,
@@ -26,6 +31,12 @@ type MyMemoryViewProps = {
   recalls: RecallSession[];
   userMemories: UserMemory[];
   structuredMemories: StructuredMemoryItem[];
+  derivedInsights: DerivedInsight[];
+  synthesizingInsights: boolean;
+  onSynthesizeInsights: () => void;
+  onToggleInsightApplied: (insightId: string) => void;
+  onDeleteInsight: (insightId: string) => void;
+  onDiscussInsight: (insight: DerivedInsight) => void;
   onAddMemory: (item: Omit<StructuredMemoryItem, 'id' | 'createdAt' | 'updatedAt'>) => void;
   onUpdateMemory: (
     memoryId: string,
@@ -49,11 +60,24 @@ const CORE_CATEGORIES: StructuredMemoryCategory[] = [
   'applied',
 ];
 
+const INSIGHT_KIND_META: Record<DerivedInsightKind, { label: string; tone: string }> = {
+  connection: { label: 'Connection', tone: 'forest' },
+  playbook: { label: 'Playbook', tone: 'coral' },
+  pattern: { label: 'Pattern', tone: 'amber' },
+  question: { label: 'Open question', tone: 'ink' },
+};
+
 export function MyMemoryView({
   books,
   recalls,
   userMemories,
   structuredMemories,
+  derivedInsights,
+  synthesizingInsights,
+  onSynthesizeInsights,
+  onToggleInsightApplied,
+  onDeleteInsight,
+  onDiscussInsight,
   onAddMemory,
   onUpdateMemory,
   onDeleteMemory,
@@ -128,7 +152,7 @@ export function MyMemoryView({
             Memory
           </h1>
           <p style={{ margin: '0.25rem 0 0', fontSize: '0.92rem', color: 'var(--ink-secondary)' }}>
-            Notes, ideas, and reflections you’ve kept — everything links back to its source.
+            Synthesized insights, connections, and saved notes — everything linked back to what you’ve read.
           </p>
         </div>
 
@@ -160,6 +184,145 @@ export function MyMemoryView({
           </button>
         </div>
       </section>
+
+      {/* Persisted Synthesized / Derived Insights */}
+      <section className="memory-insights-section" aria-label="Synthesized insights">
+        <div className="memory-insights-header">
+          <div style={{ flex: '1 1 280px', minInlineSize: 0 }}>
+            <span className="font-mono-sm" style={{ color: 'var(--brand-forest)', letterSpacing: '0.08em' }}>
+              SYNTHESIZED INSIGHTS
+            </span>
+            <p style={{ margin: '0.18rem 0 0', fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
+              Cross-read connections, actionable playbooks, and open questions derived from your highlights and notes.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            style={{ flexShrink: 0 }}
+            disabled={synthesizingInsights}
+            onClick={onSynthesizeInsights}
+          >
+            {synthesizingInsights ? (
+              <>
+                <Loader2 size={13} className="spin" /> Synthesizing…
+              </>
+            ) : (
+              <>
+                <Sparkles size={13} /> Synthesize from my reading
+              </>
+            )}
+          </button>
+        </div>
+
+        {derivedInsights.length === 0 ? (
+          <div className="memory-insights-empty">
+            <strong style={{ fontFamily: 'var(--font-serif)', fontSize: '1.05rem', color: 'var(--ink-primary)' }}>
+              Go beyond raw notes
+            </strong>
+            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-secondary)', maxInlineSize: '520px', lineHeight: 1.5 }}>
+              Tap <strong>Synthesize from my reading</strong> above — or ask Mempa by voice to derive a
+              connection or playbook from your highlights. Every derived insight is saved here permanently and
+              linked back to its sources.
+            </p>
+          </div>
+        ) : (
+          <div className="memory-insights-grid">
+            {derivedInsights
+              .filter((ins) => {
+                const q = query.trim().toLowerCase();
+                if (!q) return true;
+                return `${ins.title} ${ins.insight} ${ins.actionableStep || ''} ${ins.sourceBookTitles.join(' ')}`
+                  .toLowerCase()
+                  .includes(q);
+              })
+              .map((ins) => {
+                const meta = INSIGHT_KIND_META[ins.kind] || INSIGHT_KIND_META.pattern;
+                return (
+                  <article
+                    key={ins.id}
+                    className={`memory-insight-card ${ins.applied ? 'is-applied' : ''}`}
+                    data-tone={meta.tone}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                      <span className={`memory-insight-kind tone-${meta.tone}`}>
+                        {meta.label}
+                      </span>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>
+                          {formatTimestamp(ins.createdAt)}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{ padding: '0.15rem' }}
+                          aria-label={`Delete insight ${ins.title}`}
+                          onClick={() => onDeleteInsight(ins.id)}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <h2 className="memory-insight-title">{ins.title}</h2>
+                    <p className="memory-insight-body">{ins.insight}</p>
+
+                    {ins.actionableStep && (
+                      <div className="memory-insight-step">
+                        <span className="font-mono-sm" style={{ color: 'var(--brand-forest)' }}>NEXT STEP</span>
+                        <span>{ins.actionableStep}</span>
+                      </div>
+                    )}
+
+                    <div className="memory-insight-foot">
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', alignItems: 'center' }}>
+                        {ins.sourceBookIds.map((bid, idx) => {
+                          const title = ins.sourceBookTitles[idx] || books.find((b) => b.id === bid)?.title;
+                          if (!title) return null;
+                          return (
+                            <button
+                              key={`${ins.id}-${bid}`}
+                              type="button"
+                              className="voice-citation-chip"
+                              onClick={() => onOpenBook(bid)}
+                            >
+                              <BookOpen size={11} /> {title}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          className={`memory-insight-apply-btn ${ins.applied ? 'is-applied' : ''}`}
+                          onClick={() => onToggleInsightApplied(ins.id)}
+                        >
+                          <CheckCircle2 size={12} /> {ins.applied ? 'Applied' : 'Mark applied'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-soft btn-sm"
+                          style={{ fontSize: '0.73rem', padding: '0.24rem 0.62rem' }}
+                          onClick={() => onDiscussInsight(ins)}
+                        >
+                          <Mic size={11} /> Discuss
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+          </div>
+        )}
+      </section>
+
+      {/* Section label for raw captured notes & highlights */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBlockStart: '0.25rem' }}>
+        <span className="font-mono-sm" style={{ color: 'var(--ink-muted)', letterSpacing: '0.08em' }}>
+          SAVED NOTES &amp; HIGHLIGHTS · {unified.length}
+        </span>
+      </div>
 
       {/* Lightweight 1-line Quick Capture */}
       <form onSubmit={handleQuickAdd} className="memory-quick-capture">

@@ -75,7 +75,8 @@ export type VoiceAgentToolCall = {
     | 'update_preferences'
     | 'triage_backlog'
     | 'control_voice_agent'
-    | 'split_into_sections';
+    | 'split_into_sections'
+    | 'save_derived_insight';
   args: Record<string, unknown>;
 };
 
@@ -114,6 +115,22 @@ export type VoiceChatSession = {
 export type StructuredMemoryCategory = 'learned' | 'personal' | 'connected' | 'evolving' | 'applied';
 export type StructuredMemoryOrigin = 'user_said' | 'observed_activity' | 'system_inferred';
 export type EpistemicStage = 'saved' | 'read' | 'understood' | 'recalled' | 'applied';
+
+export type DerivedInsightKind = 'pattern' | 'playbook' | 'question' | 'connection';
+
+export type DerivedInsight = {
+  id: string;
+  kind: DerivedInsightKind;
+  title: string;
+  insight: string;
+  actionableStep?: string;
+  sourceBookIds: string[];
+  sourceBookTitles: string[];
+  applied?: boolean;
+  createdBy: 'voice_agent' | 'synthesize_button';
+  createdAt: string;
+  updatedAt: string;
+};
 
 export type StructuredMemoryItem = {
   id: string;
@@ -743,6 +760,7 @@ export type MempaReadState = {
   voiceChatSessions?: VoiceChatSession[];
   activeVoiceSessionId?: string | null;
   structuredMemories?: StructuredMemoryItem[];
+  derivedInsights?: DerivedInsight[];
   accountabilityCheckIns?: AccountabilityCheckInRecord[];
   coachPreferences?: CoachPreferences;
   feedbackLog?: AppFeedbackEntry[];

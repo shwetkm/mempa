@@ -4,6 +4,7 @@ import type {
   CoachPreferences,
   Collection,
   CommitmentCadence,
+  DerivedInsightKind,
   HighlightColor,
   NavTab,
   ReadingBookmark,
@@ -52,6 +53,14 @@ export type VoiceAgentToolHandlers = {
   onSaveHighlight: (bookId: string, text: string, color?: HighlightColor) => void;
   onToggleBookmark: (bookId: string, bookmark: Omit<ReadingBookmark, 'id' | 'createdAt'>) => void;
   onAddMemory: (item: Omit<StructuredMemoryItem, 'id' | 'createdAt' | 'updatedAt'>) => void;
+  onAddDerivedInsight?: (draft: {
+    kind: DerivedInsightKind;
+    title: string;
+    insight: string;
+    actionableStep?: string;
+    sourceBookIds: string[];
+    sourceBookTitles: string[];
+  }) => void;
   onUpdateMemory: (
     memoryId: string,
     patch: Partial<
@@ -135,6 +144,14 @@ function findCollectionByName(collections: Collection[], name: string): Collecti
 }
 
 const VALID_HIGHLIGHT_COLORS = new Set<HighlightColor>(['amber', 'sage', 'rose', 'sky']);
+const VALID_INSIGHT_KINDS = new Set<DerivedInsightKind>([
+  'pattern',
+  'playbook',
+  'question',
+  'connection',
+]);
+const ROBOTIC_META_NOTE_RE =
+  /^\s*(user\s+(requested|asked|wanted)|highlighted|important\s+lines?|key\s+lines?|marked\s+(as\s+)?important|auto[- ]?highlight|mempa\s+highlighted)/i;
 
 /**
  * Matches a candidate highlight string to an EXACT verbatim substring/sentence inside the book's blocks
@@ -143,15 +160,24 @@ const VALID_HIGHLIGHT_COLORS = new Set<HighlightColor>(['amber', 'sage', 'rose',
 function snapQuoteToBookText(
   book: Book,
   candidate: string,
+  preferredChapterIndex?: number,
 ): { exactText: string; blockId?: string } {
   const cleaned = candidate.replace(/^[“"']+|[”"']+$/g, '').trim();
   if (!cleaned) return { exactText: '' };
 
   const activeCh = getBookActiveChapter(book);
+  const preferredCh =
+    typeof preferredChapterIndex === 'number' &&
+    preferredChapterIndex >= 1 &&
+    book.chapters &&
+    book.chapters[Math.round(preferredChapterIndex) - 1]
+      ? book.chapters[Math.round(preferredChapterIndex) - 1]
+      : null;
   const allBlocks = [
+    ...(preferredCh?.blocks || []),
     ...(activeCh?.blocks || []),
     ...(book.chapters || [])
-      .filter((c) => c.id !== activeCh?.id)
+      .filter((c) => c.id !== activeCh?.id && c.id !== preferredCh?.id)
       .flatMap((c) => c.blocks || []),
     ...(book.blocks || []),
   ];
@@ -355,7 +381,7 @@ export function executeVoiceAgentTools(
           rawTab === 'today' || rawTab === 'library' || rawTab === 'memory' || rawTab === 'talk'
             ? rawTab
             : null;
-        if (!validTab) break;
+        if (!validTab || validTab === h.currentSurface) break;
         h.onNavigateTab(validTab);
         const tabLabels: Record<string, string> = {
           today: 'Today',
@@ -581,23 +607,29 @@ export function executeVoiceAgentTools(
             bookId: book.id,
           });
         } else if (kind === 'highlight' || rawQuotes.length > 0) {
-          const candidates = rawQuotes.length > 0 ? rawQuotes.slice(0, 3) : text ? [text] : [];
+          const candidates = rawQuotes.length > 0 ? rawQuotes.slice(0, 8) : text ? [text] : [];
+          const preferredChapterIndex =
+            typeof args.chapterIndex === 'number' ? args.chapterIndex : undefined;
           let highlightedCount = 0;
           let firstBlockId: string | undefined;
           let firstExcerpt = '';
           for (const cand of candidates) {
-            const snapped = snapQuoteToBookText(book, cand);
+            const snapped = snapQuoteToBookText(book, cand, preferredChapterIndex);
             if (!snapped.exactText) continue;
             h.onSaveHighlight(book.id, snapped.exactText, color);
             highlightedCount += 1;
             if (!firstBlockId && snapped.blockId) firstBlockId = snapped.blockId;
             if (!firstExcerpt) firstExcerpt = snapped.exactText;
           }
-          // Optionally attach companion note directly to the highlighted block
-          if (typeof args.note === 'string' && args.note.trim()) {
+          // Attach a companion note ONLY when it is a genuine user-requested note (never robotic machine logs)
+          if (
+            typeof args.note === 'string' &&
+            args.note.trim() &&
+            !ROBOTIC_META_NOTE_RE.test(args.note.trim())
+          ) {
             h.onSaveNote(book.id, args.note.trim(), firstBlockId);
           }
-          // Scroll smoothly to the highlighted passage if currently in Reader!
+          // Scroll smoothly to the highlighted passage if currently rendered in Reader
           if (firstBlockId && typeof document !== 'undefined') {
             window.setTimeout(() => {
               const el = document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(firstBlockId!)}"]`);
@@ -617,6 +649,7 @@ export function executeVoiceAgentTools(
             });
           }
         } else if (text) {
+          if (ROBOTIC_META_NOTE_RE.test(text)) break;
           const snapped = typeof args.quote === 'string' && args.quote.trim()
             ? snapQuoteToBookText(book, args.quote)
             : { exactText: '', blockId: undefined };
@@ -629,6 +662,46 @@ export function executeVoiceAgentTools(
             bookId: book.id,
           });
         }
+        break;
+      }
+
+      case 'save_derived_insight': {
+        if (!h.onAddDerivedInsight) break;
+        const title = String(args.title || '').trim().slice(0, 120);
+        const insight = String(args.insight || '').trim().slice(0, 500);
+        if (!title || !insight) break;
+        const rawKind = String(args.kind || 'connection').toLowerCase() as DerivedInsightKind;
+        const kind: DerivedInsightKind = VALID_INSIGHT_KINDS.has(rawKind) ? rawKind : 'connection';
+        const rawIds = Array.isArray(args.sourceBookIds) ? args.sourceBookIds : [];
+        const matchedBooks: Book[] = [];
+        for (const rid of rawIds) {
+          const found = resolveBook(h.books, null, rid, rid);
+          if (found && !matchedBooks.some((b) => b.id === found.id)) {
+            matchedBooks.push(found);
+          }
+        }
+        if (matchedBooks.length === 0 && h.focusBook) {
+          matchedBooks.push(h.focusBook);
+        }
+        const actionableStep =
+          typeof args.actionableStep === 'string' && args.actionableStep.trim()
+            ? args.actionableStep.trim().slice(0, 340)
+            : undefined;
+        h.onAddDerivedInsight({
+          kind,
+          title,
+          insight,
+          actionableStep,
+          sourceBookIds: matchedBooks.map((b) => b.id),
+          sourceBookTitles: matchedBooks.map((b) => b.title),
+        });
+        receipts.push({
+          id: receiptId,
+          tool: 'save_derived_insight',
+          label: 'Stored insight in Memory',
+          detail: title.slice(0, 62),
+          tab: 'memory',
+        });
         break;
       }
 

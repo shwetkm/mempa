@@ -5,6 +5,7 @@ import type {
   Book,
   Collection,
   CommitmentCadence,
+  DerivedInsight,
   LanguagePreferences,
   ReadingCommitment,
   ReadingSessionRecord,
@@ -96,6 +97,7 @@ type UseMempaVoiceCompanionArgs = {
   readingSessions?: ReadingSessionRecord[];
   checkIns?: AccountabilityCheckInRecord[];
   structuredMemories?: StructuredMemoryItem[];
+  derivedInsights?: DerivedInsight[];
   userMemories: UserMemory[];
   personalizationEnabled: boolean;
   languagePreferences?: LanguagePreferences;
@@ -141,6 +143,7 @@ export function useMempaVoiceCompanion({
   recalls,
   commitments,
   structuredMemories = [],
+  derivedInsights = [],
   languagePreferences,
   currentSurface = 'today',
   currentActiveBook = null,
@@ -455,6 +458,7 @@ export function useMempaVoiceCompanion({
           collections,
           commitments,
           memories: structuredMemories,
+          derivedInsights,
           recalls,
           pastSessions: pastSessionsRef.current,
           preferences: {
@@ -523,6 +527,7 @@ export function useMempaVoiceCompanion({
       closeWsSession,
       collections,
       commitments,
+      derivedInsights,
       onAppendTurns,
       onExecuteToolCalls,
       recalls,
