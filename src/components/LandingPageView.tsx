@@ -7,6 +7,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import {
+  isLocalhostOrigin,
   loadGoogleIdentityScript,
   verifyGoogleCredential,
   type AuthUser,
@@ -659,6 +660,17 @@ export function LandingPageView({
                         <span style={{ fontSize: '0.8rem', color: 'var(--brand-forest)', fontWeight: 500 }}>
                           {signInPromptHint}
                         </span>
+                      )}
+                      {isLocalhostOrigin() && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{ paddingInline: 0, fontSize: '0.82rem', color: 'var(--brand-forest)', fontWeight: 600 }}
+                          onClick={onEnterLocalPreview}
+                        >
+                          <span>Testing on localhost? Continue without Google</span>
+                          <ArrowRight size={14} />
+                        </button>
                       )}
                     </div>
                   ) : (

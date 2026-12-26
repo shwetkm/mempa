@@ -17,6 +17,12 @@ const PREVIEW_USER_KEY = 'mempa_preview_auth_user_v1';
 const DEFAULT_MEMPA_GOOGLE_CLIENT_ID =
   '599889274149-qnpnvgrbqosih9m5sefbke8eh6ms45tp.apps.googleusercontent.com';
 
+export function isLocalhostOrigin(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1';
+}
+
 function apiBase(): string {
   const configured = (import.meta.env?.VITE_API_BASE as string | undefined)?.trim();
   if (configured) return configured.replace(/\/+$/, '');
@@ -43,14 +49,14 @@ export async function fetchAuthSession(): Promise<AuthSessionState> {
           user: data.user,
         };
       }
-      // Check local preview session ONLY when Google OAuth is not configured on this host
-      if (!googleClientId) {
+      // Allow local preview session ONLY on localhost or when Google OAuth is not configured
+      if (!googleClientId || isLocalhostOrigin()) {
         const preview = readPreviewUser();
         if (preview) {
           return {
             authenticated: true,
-            configured: false,
-            googleClientId: null,
+            configured: Boolean(googleClientId),
+            googleClientId,
             user: preview,
           };
         }
