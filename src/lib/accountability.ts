@@ -44,9 +44,14 @@ export function detectDueAccountabilityCheckIns(params: {
   readingSessions: ReadingSessionRecord[];
   checkIns: AccountabilityCheckInRecord[];
   coachPreferences: CoachPreferences;
+  knownPatterns?: string[];
 }): AccountabilityCheckInPrompt[] {
-  const { commitments, books, dailyLog, readingSessions, checkIns, coachPreferences } = params;
+  const { commitments, books, dailyLog, readingSessions, checkIns, coachPreferences, knownPatterns = [] } = params;
   if (coachPreferences.reminderFrequency === 'off') return [];
+
+  const patternHint = knownPatterns.find((p) =>
+    /\b(night|evening|busy|tired|energy|long|pdf|stall|drop|distract|tab|work)\b/i.test(p),
+  );
 
   const today = localDateIso(0);
   const yesterday = localDateIso(-1);
@@ -86,7 +91,9 @@ export function detectDueAccountabilityCheckIns(params: {
           headline: `We didn’t get to “${book.title}” yesterday`,
           body: commitment.obstacle
             ? `Was it a busy day (${commitment.obstacle.toLowerCase()}), or should we make today’s plan a little easier?`
-            : 'Was it a busy day, or should we make the plan a little easier? No guilt — we can start with 5 quiet minutes or move the date.',
+            : patternHint
+              ? `Keeping your pattern in mind — “${patternHint.slice(0, 95).replace(/\.$/, '')}” — want to try a calm 5-minute start now or shift the plan?`
+              : 'Was it a busy day, or should we make the plan a little easier? No guilt — we can start with 5 quiet minutes or move the date.',
         });
         continue;
       }

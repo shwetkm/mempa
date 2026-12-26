@@ -5,6 +5,8 @@ import {
   BookOpen,
   FileText,
   Globe,
+  Scissors,
+  Sparkles,
 } from 'lucide-react';
 import type {
   AccountabilityCheckInRecord,
@@ -21,7 +23,15 @@ import type {
   VoiceCompanionTurn,
   WeeklyReflectionEntry,
 } from '../types/mempa';
-import { type AccountabilityCheckInPrompt } from '../lib/accountability';
+import {
+  detectDueAccountabilityCheckIns,
+  type AccountabilityCheckInPrompt,
+} from '../lib/accountability';
+import { AccountabilityCheckInCard } from './AccountabilityCheckInCard';
+import {
+  selectPersonalizedTodayFocus,
+  type PersonalizationProfile,
+} from '../lib/personalizationMemory';
 import {
   formatCommitmentDate,
   getActiveCommitmentForBook,
@@ -60,9 +70,11 @@ type TodayViewProps = {
   accountabilityCheckIns?: AccountabilityCheckInRecord[];
   recalls: RecallSession[];
   userMemories?: UserMemory[];
+  personalizationProfile?: PersonalizationProfile;
   weeklyReflections?: WeeklyReflectionEntry[];
   onSaveWeeklyReflection?: (entry: Omit<WeeklyReflectionEntry, 'id' | 'weekKey' | 'createdAt'>) => void;
   onOpenBook: (bookId: string, autoListen?: boolean) => void;
+  onSplitBookIntoParts?: (bookId: string, numParts: number, minutesPerPart: number) => void;
   onOpenCommitment?: (book: Book) => void;
   onResolveAccountabilityCheckIn?: (params: {
     prompt: AccountabilityCheckInPrompt;
@@ -124,7 +136,13 @@ export function TodayView({
   isSampleShelf,
   books,
   readingCommitments = [],
+  accountabilityCheckIns = [],
+  personalizationProfile,
   onOpenBook,
+  onSplitBookIntoParts,
+  onResolveAccountabilityCheckIn,
+  onUpdateReminderFrequency,
+  onTalkThroughCheckIn,
   onOpenLibrary,
   onStartRecall,
   onOpenAddBook,
@@ -143,16 +161,60 @@ export function TodayView({
     [readingCommitments, activeLibrary],
   );
 
-  // Primary focus item: active commitment first, else most recently opened unread item
-  const activeReadingItem = useMemo(() => {
-    if (primaryCommitmentPair) return primaryCommitmentPair.book;
-    const inProgress = activeLibrary
-      .filter((b) => getReadingStatus(b) === 'reading')
-      .sort((a, b) => Date.parse(b.lastOpenedAt || '') - Date.parse(a.lastOpenedAt || ''));
-    if (inProgress[0]) return inProgress[0];
-    const waiting = activeLibrary.filter((b) => getReadingStatus(b) !== 'finished');
-    return waiting[0] || null;
-  }, [activeLibrary, primaryCommitmentPair]);
+  // Closed-loop personalization: honors explicit commitments first, otherwise picks highest-priority
+  // & time-of-day-compatible read, with 1-line "why this today" + friction-reducing split offer.
+  const todayFocus = useMemo(() => {
+    if (personalizationProfile) {
+      return selectPersonalizedTodayFocus({
+        activeLibrary,
+        primaryCommitmentBook: primaryCommitmentPair?.book || null,
+        profile: personalizationProfile,
+      });
+    }
+    const fallbackBook =
+      primaryCommitmentPair?.book ||
+      activeLibrary
+        .filter((b) => getReadingStatus(b) === 'reading')
+        .sort((a, b) => Date.parse(b.lastOpenedAt || '') - Date.parse(a.lastOpenedAt || ''))[0] ||
+      activeLibrary.find((b) => getReadingStatus(b) !== 'finished') ||
+      null;
+    const fallbackNext =
+      activeLibrary.find(
+        (b) => b.id !== fallbackBook?.id && getReadingStatus(b) !== 'finished' && !b.archived,
+      ) || null;
+    return {
+      primaryBook: fallbackBook,
+      whyToday: null,
+      whyTone: null,
+      splitOffer: null,
+      nextUpBook: fallbackNext,
+      nextUpReason: null,
+    };
+  }, [activeLibrary, primaryCommitmentPair, personalizationProfile]);
+
+  const activeReadingItem = todayFocus.primaryBook;
+
+  const dueCheckIns = useMemo(
+    () =>
+      detectDueAccountabilityCheckIns({
+        commitments: readingCommitments,
+        books: activeLibrary,
+        dailyLog,
+        readingSessions,
+        checkIns: accountabilityCheckIns,
+        coachPreferences,
+        knownPatterns: personalizationProfile?.patterns.map((p) => p.content) || [],
+      }),
+    [
+      readingCommitments,
+      activeLibrary,
+      dailyLog,
+      readingSessions,
+      accountabilityCheckIns,
+      coachPreferences,
+      personalizationProfile,
+    ],
+  );
 
   const activeHeroCommitment = useMemo(
     () => (activeReadingItem ? getActiveCommitmentForBook(readingCommitments, activeReadingItem.id) : null),
@@ -197,16 +259,8 @@ export function TodayView({
     [activeLibrary],
   );
 
-  const nextUpBook = useMemo(
-    () =>
-      activeLibrary.find(
-        (b) =>
-          b.id !== activeReadingItem?.id &&
-          getReadingStatus(b) !== 'finished' &&
-          !b.archived,
-      ) || null,
-    [activeLibrary, activeReadingItem],
-  );
+  const nextUpBook = todayFocus.nextUpBook;
+  const nextUpReason = todayFocus.nextUpReason;
 
   return (
     <div className="page-container today-calm-shell">
@@ -238,6 +292,21 @@ export function TodayView({
           </h1>
         </div>
       </section>
+
+      {/* 1.5. Gentle Missed-Session / Target Check-In (ONLY rendered when genuinely due) */}
+      {dueCheckIns.length > 0 &&
+        onResolveAccountabilityCheckIn &&
+        onUpdateReminderFrequency &&
+        onTalkThroughCheckIn && (
+          <AccountabilityCheckInCard
+            prompts={dueCheckIns}
+            coachPreferences={coachPreferences}
+            onResolveCheckIn={onResolveAccountabilityCheckIn}
+            onUpdateReminderFrequency={onUpdateReminderFrequency}
+            onOpenReader={(bookId) => onOpenBook(bookId, false)}
+            onTalkThroughCheckIn={onTalkThroughCheckIn}
+          />
+        )}
 
       {/* 2. Focal Point 1 — Today's Read (Single Uncluttered Hero) */}
       {activeReadingItem ? (
@@ -312,6 +381,14 @@ export function TodayView({
               label={`${activeReadingItem.progressPct}% read`}
             />
 
+            {/* Closed-loop 1-line personalization cue grounded in Memory */}
+            {todayFocus.whyToday && (
+              <div className="today-memory-cue" data-tone={todayFocus.whyTone || 'priority'}>
+                <Sparkles size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
+                <span>{todayFocus.whyToday}</span>
+              </div>
+            )}
+
             {/* Show split Parts / Chapters cleanly if the item has multiple parts */}
             {activeReadingItem.chapters && activeReadingItem.chapters.length > 1 && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
@@ -352,6 +429,23 @@ export function TodayView({
                 <span>Continue Reading</span>
                 <ArrowRight size={15} />
               </button>
+              {todayFocus.splitOffer && onSplitBookIntoParts && (
+                <button
+                  type="button"
+                  className="btn btn-soft"
+                  title="Break this long read into short parts based on your reading patterns"
+                  onClick={() =>
+                    onSplitBookIntoParts(
+                      todayFocus.splitOffer!.bookId,
+                      todayFocus.splitOffer!.recommendedParts,
+                      todayFocus.splitOffer!.minutesPerPart,
+                    )
+                  }
+                >
+                  <Scissors size={14} />
+                  <span>{todayFocus.splitOffer.label}</span>
+                </button>
+              )}
               {onOpenLibrary && (
                 <button
                   type="button"
@@ -471,7 +565,8 @@ export function TodayView({
                 {nextUpBook.title}
               </strong>
               <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
-                {nextUpBook.author} · {nextUpBook.progressPct > 0 ? `${nextUpBook.progressPct}% read` : 'Saved for later'}
+                {nextUpReason ||
+                  `${nextUpBook.author} · ${nextUpBook.progressPct > 0 ? `${nextUpBook.progressPct}% read` : 'Saved for later'}`}
               </p>
               <div style={{ display: 'flex', gap: '0.5rem' }}>
                 <button

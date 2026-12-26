@@ -71,7 +71,7 @@ export const SOURCE_TYPE_META: Record<
 };
 
 export function inferSourceType(book: Partial<Book>): SourceType {
-  if (book.sourceType) return book.sourceType;
+  if (book.sourceType && book.sourceType in SOURCE_TYPE_META) return book.sourceType;
   const blob = `${book.title || ''} ${book.category || ''} ${book.languageLabel || ''} ${book.sourceUrl || ''}`.toLowerCase();
   if (book.format === 'physical_book') return 'physical_book';
   if (

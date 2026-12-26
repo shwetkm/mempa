@@ -11,6 +11,8 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Scissors,
+  Sparkles,
   Square,
   Trash2,
   X,
@@ -34,6 +36,7 @@ import {
   type CompanionVoiceState,
 } from './MempaCompanionVisuals';
 import { parseAccountabilityVoiceIntent } from '../hooks/useMempaVoiceCompanion';
+import type { SmartCommitmentDefaults } from '../lib/personalizationMemory';
 
 type CommitmentPlannerModalProps = {
   open: boolean;
@@ -41,6 +44,8 @@ type CommitmentPlannerModalProps = {
   existingCommitment: ReadingCommitment | null;
   justAdded?: boolean;
   defaultMinutes?: number;
+  smartDefaults?: SmartCommitmentDefaults | null;
+  onSplitBookIntoParts?: (bookId: string, numParts: number, minutesPerPart: number) => void;
   voiceState?: CompanionVoiceState;
   voiceError?: string | null;
   onStartVoiceAnswer?: (onResolved?: (transcript: string, reply: string | null) => void) => void;
@@ -81,6 +86,8 @@ export function CommitmentPlannerModal({
   existingCommitment,
   justAdded = false,
   defaultMinutes = 15,
+  smartDefaults = null,
+  onSplitBookIntoParts,
   voiceState = 'idle',
   voiceError = null,
   onStartVoiceAnswer,
@@ -111,6 +118,7 @@ export function CommitmentPlannerModal({
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [voiceDraft, setVoiceDraft] = useState('');
   const [voiceReplyLog, setVoiceReplyLog] = useState<Array<{ speaker: 'YOU' | 'MEMPA'; text: string }>>([]);
+  const [didSplitHere, setDidSplitHere] = useState(false);
 
   // Sync dialog open/close
   useEffect(() => {
@@ -137,6 +145,7 @@ export function CommitmentPlannerModal({
     setConfirmCancel(false);
     setVoiceDraft('');
     setVoiceReplyLog([]);
+    setDidSplitHere(false);
     if (existingCommitment) {
       setScopeType(existingCommitment.scopeType);
       setSelectedChapterIds(existingCommitment.targetChapterIds || []);
@@ -148,14 +157,14 @@ export function CommitmentPlannerModal({
       setObstacleNote(existingCommitment.obstacleNote || '');
       setCheckInEnabled(existingCommitment.checkInEnabled);
     } else {
-      setScopeType('whole_item');
+      setScopeType(smartDefaults?.scopeType || 'whole_item');
       const incomplete = (book.chapters || []).filter((c) => !c.completed);
       setSelectedChapterIds(incomplete.slice(0, 2).map((c) => c.id));
-      setTargetMinutes(defaultMinutes || 15);
-      setCadence('three_per_week');
-      setPreferredTimeWindow('Evening (8:30 PM)');
+      setTargetMinutes(smartDefaults?.targetMinutes || defaultMinutes || 15);
+      setCadence(smartDefaults?.cadence || 'three_per_week');
+      setPreferredTimeWindow(smartDefaults?.preferredTimeWindow || 'Evening (8:30 PM)');
       setTargetDate(nextSundayIso());
-      setObstacle('Late work evenings');
+      setObstacle(smartDefaults?.obstacle || 'Late work evenings');
       setObstacleNote('');
       setCheckInEnabled(true);
     }
@@ -163,10 +172,12 @@ export function CommitmentPlannerModal({
     // Automatically ask accountability questions aloud when a book/article was just added
     if (justAdded && onSpeakAccountabilityPrompt && promptedBookIdRef.current !== book.id) {
       promptedBookIdRef.current = book.id;
-      const openingPrompt = `Another interesting read! Let's make sure ${book.title} doesn't just sit in your reading list. How much of it do you want to take on right now, and when would feel natural to finish?`;
+      const openingPrompt =
+        smartDefaults?.spokenOpeningPrompt ||
+        `Another interesting read! Let's make sure ${book.title} doesn't just sit in your reading list. How much of it do you want to take on right now, and when would feel natural to finish?`;
       onSpeakAccountabilityPrompt(openingPrompt);
     }
-  }, [open, book, existingCommitment, defaultMinutes, justAdded, onSpeakAccountabilityPrompt]);
+  }, [open, book, existingCommitment, defaultMinutes, smartDefaults, justAdded, onSpeakAccountabilityPrompt]);
 
   const applySpokenOrTypedIntent = (userText: string) => {
     const patch = parseAccountabilityVoiceIntent(userText);
@@ -353,7 +364,7 @@ export function CommitmentPlannerModal({
             <MempaPresenceRibbon state={voiceState === 'idle' ? 'speaking' : voiceState} compact />
             <blockquote style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.08rem', lineHeight: 1.4, color: '#fcf9f4' }}>
               {justAdded
-                ? `“Another interesting read! Let’s make sure “${book.title}” doesn’t become another thing sitting in your list. How much do you want to take on, and what pace feels realistic?”`
+                ? `“${smartDefaults?.spokenOpeningPrompt || `Another interesting read! Let’s make sure “${book.title}” doesn’t become another thing sitting in your list. How much do you want to take on, and what pace feels realistic?`}”`
                 : existingCommitment
                   ? '“Life shifts — let’s adjust the pace or pause cleanly without any guilt.”'
                   : '“Let’s make sure this doesn’t become another thing sitting in your list. Pick a pace that actually fits your week.”'}
@@ -423,6 +434,46 @@ export function CommitmentPlannerModal({
             </div>
           )}
         </div>
+
+        {/* Memory-informed smart suggestion banner (priority alignment + drop-off protection) */}
+        {!existingCommitment && smartDefaults?.memoryHint && (
+          <div className="commitment-memory-hint" role="note">
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', flex: 1, minInlineSize: 0 }}>
+              <Sparkles size={14} style={{ color: 'var(--brand-forest)', flexShrink: 0, marginBlockStart: '2px' }} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                <span className="font-mono-sm" style={{ color: 'var(--brand-forest)', letterSpacing: '0.06em' }}>
+                  TAILORED FROM YOUR MEMORY
+                </span>
+                <span style={{ fontSize: '0.84rem', color: 'var(--ink-primary)', lineHeight: 1.45 }}>
+                  {smartDefaults.memoryHint}
+                </span>
+              </div>
+            </div>
+            {smartDefaults.shouldOfferSplit && onSplitBookIntoParts && !didSplitHere && (
+              <button
+                type="button"
+                className="btn btn-soft btn-sm"
+                style={{ flexShrink: 0 }}
+                onClick={() => {
+                  onSplitBookIntoParts(
+                    book.id,
+                    smartDefaults.recommendedParts,
+                    smartDefaults.minutesPerPart,
+                  );
+                  setDidSplitHere(true);
+                  setTargetMinutes(Math.max(10, smartDefaults.minutesPerPart));
+                }}
+              >
+                <Scissors size={13} /> Split into {smartDefaults.recommendedParts} parts now
+              </button>
+            )}
+            {didSplitHere && (
+              <span className="font-mono-sm" style={{ color: 'var(--brand-forest)', flexShrink: 0 }}>
+                ✓ Split into {smartDefaults.recommendedParts} parts
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Quick Pause / Reschedule strip when editing an existing commitment */}
         {existingCommitment && (

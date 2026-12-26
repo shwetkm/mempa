@@ -106,7 +106,10 @@ const MyMemoryView = lazy(() =>
 import { useMempaVoiceCompanion } from './hooks/useMempaVoiceCompanion';
 import { getActiveCommitmentForBook, localDateIso, splitBookIntoSections } from './lib/commitments';
 import { resolveBookPrimaryTheme, resolveInsightTheme } from './lib/memoryThemes';
-import { buildPersonalizationProfile } from './lib/personalizationMemory';
+import {
+  buildPersonalizationProfile,
+  computeSmartCommitmentDefaults,
+} from './lib/personalizationMemory';
 import {
   buildPastSessionsContext,
   buildSessionSummary,
@@ -607,6 +610,10 @@ export default function App() {
         triggerBook: completedTarget,
         triggerReason: 'chapter_completed',
       });
+      const doneAfter = completedTarget.chapters.filter((c) => c.completed || c.id === chapterId).length;
+      if (doneAfter >= completedTarget.chapters.length) {
+        void maybeAutoRefreshPersonalization('book_finished');
+      }
     }
   };
 
@@ -653,6 +660,7 @@ export default function App() {
         triggerBook: { ...finishedTarget, finished: true, progressPct: 100 },
         triggerReason: 'book_finished',
       });
+      void maybeAutoRefreshPersonalization('book_finished');
     }
   };
 
@@ -2637,7 +2645,33 @@ export default function App() {
     enqueueNotice(`Removed theme “${themeName}”`, 'Your books and raw notes remain untouched');
   };
 
-  const handleRefreshPersonalization = async () => {
+  const handleSplitBookIntoParts = (bookId: string, numParts: number, minutesPerPart?: number): number => {
+    const target = state.books.find((b) => b.id === bookId);
+    if (!target) return 0;
+    const nextChapters = splitBookIntoSections(target, numParts, minutesPerPart);
+    setState((prev) => ({
+      ...prev,
+      books: prev.books.map((b) =>
+        b.id === bookId
+          ? {
+              ...b,
+              chapters: nextChapters,
+              activeChapterId: nextChapters[0]?.id || b.activeChapterId,
+              chapterTitle: nextChapters[0]?.title || b.chapterTitle,
+              blocks: nextChapters[0]?.blocks?.length ? nextChapters[0].blocks : b.blocks,
+              planned: b.progressPct === 0 ? true : b.planned,
+            }
+          : b,
+      ),
+    }));
+    enqueueNotice(
+      `Split “${target.title}” into ${nextChapters.length} parts`,
+      `~${nextChapters[0]?.minutes || minutesPerPart || 6} min per part — much easier to start`,
+    );
+    return nextChapters.length;
+  };
+
+  const handleRefreshPersonalization = async (opts?: { silent?: boolean }) => {
     if (refreshingPersonalization) return;
     setRefreshingPersonalization(true);
     try {
@@ -2671,18 +2705,39 @@ export default function App() {
             userConfirmed: false,
           });
         });
-        enqueueNotice(
-          `Updated ${added.length} personalization insight${added.length === 1 ? '' : 's'}`,
-          'Mempa will use these to prioritize your reading',
-        );
-      } else {
+        if (!opts?.silent) {
+          enqueueNotice(
+            `Updated ${added.length} personalization insight${added.length === 1 ? '' : 's'}`,
+            'Mempa will use these to prioritize your reading',
+          );
+        }
+      } else if (!opts?.silent) {
         enqueueNotice('Your personalization profile is up to date');
       }
     } catch {
-      enqueueNotice('Could not refresh right now', 'Try again in a moment.');
+      if (!opts?.silent) {
+        enqueueNotice('Could not refresh right now', 'Try again in a moment.');
+      }
     } finally {
       setRefreshingPersonalization(false);
     }
+  };
+
+  /**
+   * Automatically refreshes behavioral personalization patterns in the background
+   * on meaningful milestones (finishing a book or repeated missed-session reschedules),
+   * rate-limited to at most once every 12 hours so Memory evolves with zero manual clicks.
+   */
+  const maybeAutoRefreshPersonalization = async (reason: 'book_finished' | 'repeated_reschedule') => {
+    try {
+      const key = `mempa_auto_personalize_ts_${reason}`;
+      const last = Number(localStorage.getItem(key) || '0');
+      if (Date.now() - last < 12 * 60 * 60 * 1000) return;
+      localStorage.setItem(key, String(Date.now()));
+    } catch {
+      // ignore storage errors
+    }
+    await handleRefreshPersonalization({ silent: true });
   };
 
   const handleDeleteDerivedInsight = (insightId: string) => {
@@ -3000,9 +3055,10 @@ export default function App() {
         const obsMem: StructuredMemoryItem = {
           id: `smem-obs-${Date.now()}`,
           category: 'personal',
+          profileFacet: 'pattern',
           origin: 'user_said',
           epistemicStage: 'understood',
-          content: `Reading obstacle on “${prompt.book.title}”: ${userNote.trim()}`,
+          content: `Reading blocker on “${prompt.book.title}”: ${userNote.trim()}`,
           evidenceQuote: userNote.trim(),
           sourceBookId: prompt.book.id,
           sourceBookTitle: prompt.book.title,
@@ -3024,10 +3080,13 @@ export default function App() {
 
     if (resolution === 'rescheduled') {
       enqueueNotice('Plan rescheduled calmly', newTargetDate ? `New target: ${newTargetDate}` : undefined);
+      if ((prompt.commitment.rescheduleCount || 0) >= 1) {
+        void maybeAutoRefreshPersonalization('repeated_reschedule');
+      }
     } else if (resolution === 'paused') {
       enqueueNotice('Commitment paused', 'Resume anytime without guilt.');
     } else if (resolution === 'logged_obstacle') {
-      enqueueNotice('Saved to Mempa memory', 'Mempa will factor this into future check-ins.');
+      enqueueNotice('Saved to your Memory patterns', 'Mempa will factor this into future plans.');
     }
   };
 
@@ -3121,27 +3180,8 @@ export default function App() {
             enqueueNotice('Mempa is asleep', 'Tap the mic anytime to wake.');
           }
         },
-        onSplitBookIntoSections: (bookId, numParts, minutesPerPart) => {
-          const target = state.books.find((b) => b.id === bookId);
-          if (!target) return 0;
-          const nextChapters = splitBookIntoSections(target, numParts, minutesPerPart);
-          setState((prev) => ({
-            ...prev,
-            books: prev.books.map((b) =>
-              b.id === bookId
-                ? {
-                    ...b,
-                    chapters: nextChapters,
-                    activeChapterId: nextChapters[0]?.id || b.activeChapterId,
-                    chapterTitle: nextChapters[0]?.title || b.chapterTitle,
-                    blocks: nextChapters[0]?.blocks?.length ? nextChapters[0].blocks : b.blocks,
-                    planned: b.progressPct === 0 ? true : b.planned,
-                  }
-                : b,
-            ),
-          }));
-          return nextChapters.length;
-        },
+        onSplitBookIntoSections: (bookId, numParts, minutesPerPart) =>
+          handleSplitBookIntoParts(bookId, numParts, minutesPerPart),
         onSaveCommitment: (bookId, draft) => {
           const existing = getActiveCommitmentForBook(state.readingCommitments, bookId);
           const book = state.books.find((b) => b.id === bookId);
@@ -3413,9 +3453,11 @@ export default function App() {
               accountabilityCheckIns={state.accountabilityCheckIns || []}
               recalls={state.recalls}
               userMemories={personalizationEnabled ? state.userMemories || [] : []}
+              personalizationProfile={personalizationEnabled ? personalizationSnapshot : undefined}
               weeklyReflections={state.weeklyReflections || []}
               onSaveWeeklyReflection={handleSaveWeeklyReflection}
               onOpenBook={handleOpenBook}
+              onSplitBookIntoParts={handleSplitBookIntoParts}
               onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
               onResolveAccountabilityCheckIn={handleResolveAccountabilityCheckIn}
               onUpdateReminderFrequency={(freq) =>
@@ -3474,6 +3516,7 @@ export default function App() {
               recalls={state.recalls}
               assistantThreads={state.assistantThreads || []}
               userMemories={state.userMemories || []}
+              personalizationProfile={personalizationEnabled ? personalizationSnapshot : undefined}
               personalizationEnabled={personalizationEnabled}
               collections={collections}
               selectedCollectionId={selectedCollectionId}
@@ -3761,6 +3804,7 @@ export default function App() {
         open={backlogResetOpen}
         books={state.books}
         commitments={state.readingCommitments || []}
+        personalizationProfile={personalizationEnabled ? personalizationSnapshot : undefined}
         onClose={() => setBacklogResetOpen(false)}
         onApplyDecisions={handleApplyBacklogDecisions}
         onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
@@ -3773,6 +3817,18 @@ export default function App() {
         existingCommitment={commitmentModalExisting}
         justAdded={commitmentModalState.justAdded}
         defaultMinutes={state.goal.dailyGoalMinutes}
+        smartDefaults={
+          commitmentModalBook && personalizationEnabled
+            ? computeSmartCommitmentDefaults({
+                book: commitmentModalBook,
+                profile: personalizationSnapshot,
+                readingSessions: state.readingSessions || [],
+                commitments: state.readingCommitments || [],
+                goal: state.goal,
+              })
+            : null
+        }
+        onSplitBookIntoParts={handleSplitBookIntoParts}
         voiceState={voiceCompanion.voiceState}
         voiceError={voiceCompanion.errorMsg}
         onStartVoiceAnswer={(onResolved) =>

@@ -7756,6 +7756,78 @@ html[data-theme='dark'] .commitment-chip.selected {
   color: #ffffff;
 }
 
+/* Closed-Loop Personalization Cues (Today, Commitments, Backlog Reset, Library) */
+.today-memory-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.34rem 0.65rem;
+  border-radius: 9px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  background: rgba(11, 59, 46, 0.06);
+  border: 1px solid rgba(11, 59, 46, 0.14);
+  color: var(--brand-forest);
+  align-self: flex-start;
+}
+
+.today-memory-cue[data-tone="pattern"] {
+  background: rgba(171, 53, 19, 0.06);
+  border-color: rgba(171, 53, 19, 0.16);
+  color: var(--brand-coral);
+}
+
+.commitment-memory-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding: 0.72rem 0.9rem;
+  border-radius: 12px;
+  background: rgba(11, 59, 46, 0.05);
+  border: 1px solid rgba(11, 59, 46, 0.16);
+}
+
+.backlog-memory-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.48rem;
+  border-radius: 9999px;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.backlog-memory-pill[data-tone="priority"] {
+  background: rgba(11, 59, 46, 0.1);
+  color: var(--brand-forest);
+}
+
+.backlog-memory-pill[data-tone="stall"] {
+  background: rgba(171, 53, 19, 0.1);
+  color: var(--brand-coral);
+}
+
+.backlog-memory-pill[data-tone="park"] {
+  background: var(--bg-surface-low, #f4f1ea);
+  color: var(--ink-secondary);
+}
+
+.library-priority-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.44rem;
+  border-radius: 9999px;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  background: rgba(11, 59, 46, 0.09);
+  color: var(--brand-forest);
+}
+
 @media (max-width: 900px) {
   .library-v2-layout {
     grid-template-columns: 1fr;

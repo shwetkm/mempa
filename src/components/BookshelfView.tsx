@@ -44,6 +44,10 @@ import {
   type CollectionTreeNode,
 } from '../lib/collections';
 import { detectIndicScriptClass } from '../lib/indicTypography';
+import {
+  assessBookWithPersonalization,
+  type PersonalizationProfile,
+} from '../lib/personalizationMemory';
 import { MarginTickRuler, type CompanionVoiceState } from './MempaCompanionVisuals';
 
 type BookshelfViewProps = {
@@ -52,6 +56,7 @@ type BookshelfViewProps = {
   recalls: RecallSession[];
   assistantThreads: AssistantConversation[];
   userMemories?: UserMemory[];
+  personalizationProfile?: PersonalizationProfile;
   personalizationEnabled?: boolean;
   collections: Collection[];
   selectedCollectionId: string;
@@ -118,6 +123,7 @@ const TONE_CYCLE: Book['coverTone'][] = ['forest', 'amber', 'terracotta', 'indig
 export function BookshelfView({
   books,
   readingCommitments = [],
+  personalizationProfile,
   collections,
   selectedCollectionId,
   onOpenCommitment,
@@ -457,6 +463,10 @@ export function BookshelfView({
                 const bookCols = getBookCollectionIds(book);
                 const status = getReadingStatus(book);
                 const isMenuOpen = openMenuId === book.id;
+                const priorityMatch =
+                  status !== 'finished' && !book.archived && personalizationProfile && personalizationProfile.priorities.length > 0
+                    ? assessBookWithPersonalization(book, personalizationProfile).matchedPriority
+                    : null;
 
                 return (
                   <article key={book.id} className="library-simple-card">
@@ -478,9 +488,19 @@ export function BookshelfView({
                             ? `${commitment.targetMinutesPerSession}m plan`
                             : SOURCE_TYPE_META[inferSourceType(book)].shortLabel}
                         </span>
-                        <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>
-                          {status === 'finished' ? 'Done' : book.progressPct > 0 ? `${book.progressPct}%` : 'Saved'}
-                        </span>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                          {priorityMatch && (
+                            <span
+                              className="library-priority-pill"
+                              title={`Matches priority: ${priorityMatch}`}
+                            >
+                              Priority match
+                            </span>
+                          )}
+                          <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>
+                            {status === 'finished' ? 'Done' : book.progressPct > 0 ? `${book.progressPct}%` : 'Saved'}
+                          </span>
+                        </div>
                       </div>
 
                       <h3

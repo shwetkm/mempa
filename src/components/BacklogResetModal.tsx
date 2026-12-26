@@ -8,10 +8,15 @@ import {
   Clock,
   Mic,
   RotateCcw,
+  Sparkles,
   X,
 } from 'lucide-react';
 import type { Book, ReadingCommitment } from '../types/mempa';
 import { getReadingStatus, inferSourceType, SOURCE_TYPE_META } from '../lib/coach';
+import {
+  suggestBacklogTriage,
+  type PersonalizationProfile,
+} from '../lib/personalizationMemory';
 import { MempaBookmarkLogo, MempaPresenceRibbon } from './MempaCompanionVisuals';
 
 export type BacklogDecision = 'read_now' | 'commit_later' | 'keep_background' | 'archive_let_go';
@@ -20,6 +25,7 @@ type BacklogResetModalProps = {
   open: boolean;
   books: Book[];
   commitments: ReadingCommitment[];
+  personalizationProfile?: PersonalizationProfile;
   onClose: () => void;
   onApplyDecisions: (decisions: Record<string, BacklogDecision>) => void;
   onOpenCommitment: (book: Book) => void;
@@ -32,6 +38,7 @@ export function BacklogResetModal({
   open,
   books,
   commitments,
+  personalizationProfile,
   onClose,
   onApplyDecisions,
   onOpenCommitment,
@@ -64,6 +71,30 @@ export function BacklogResetModal({
       }),
     [books],
   );
+
+  // Memory-powered triage suggestions (Priority match vs. High drop-off risk vs. Safe to park)
+  const suggestions = useMemo(() => {
+    if (!personalizationProfile || backlogItems.length === 0) return {};
+    return suggestBacklogTriage({
+      books: backlogItems,
+      commitments,
+      profile: personalizationProfile,
+    });
+  }, [backlogItems, commitments, personalizationProfile]);
+
+  const hasSuggestions = Object.keys(suggestions).length > 0;
+  const priorityMatchCount = useMemo(
+    () => Object.values(suggestions).filter((s) => s.tone === 'priority').length,
+    [suggestions],
+  );
+
+  const handleApplySuggestedAll = () => {
+    const next: Record<string, BacklogDecision> = {};
+    for (const [bookId, s] of Object.entries(suggestions)) {
+      next[bookId] = s.decision;
+    }
+    setDecisions(next);
+  };
 
   const groups = useMemo(() => {
     const out: Book[][] = [];
@@ -151,20 +182,34 @@ export function BacklogResetModal({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flex: 1, minInlineSize: '240px' }}>
             <MempaPresenceRibbon state="speaking" compact />
             <p style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.04rem', lineHeight: 1.4, color: '#fcf9f4' }}>
-              “Let’s look at just four at a time. Keep what still sparks curiosity, and archive the rest kindly — anything you let go is a gift to your focus.”
+              {personalizationProfile && personalizationProfile.priorities.length > 0
+                ? `“I matched your backlog against your current priorities (${priorityMatchCount} clear fit${priorityMatchCount === 1 ? '' : 's'}). Review my suggestions or tweak any item freely — letting go protects your focus.”`
+                : '“Let’s look at just four at a time. Keep what still sparks curiosity, and archive the rest kindly — anything you let go is a gift to your focus.”'}
             </p>
           </div>
-          <button
-            type="button"
-            className="mempa-voice-primary-btn"
-            style={{ padding: '0.42rem 0.85rem', fontSize: '0.78rem' }}
-            onClick={() => {
-              onClose();
-              onOpenTalk();
-            }}
-          >
-            <Mic size={14} /> Talk through this list
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            {hasSuggestions && (
+              <button
+                type="button"
+                className="mempa-voice-interrupt-btn"
+                style={{ padding: '0.42rem 0.85rem', fontSize: '0.78rem', background: 'rgba(255,255,255,0.14)', color: '#fcf9f4' }}
+                onClick={handleApplySuggestedAll}
+              >
+                <Sparkles size={13} /> Pre-fill Mempa’s picks
+              </button>
+            )}
+            <button
+              type="button"
+              className="mempa-voice-primary-btn"
+              style={{ padding: '0.42rem 0.85rem', fontSize: '0.78rem' }}
+              onClick={() => {
+                onClose();
+                onOpenTalk();
+              }}
+            >
+              <Mic size={14} /> Talk through this list
+            </button>
+          </div>
         </div>
 
         {/* Backlog Snapshot & Clarity Bar */}
@@ -241,16 +286,29 @@ export function BacklogResetModal({
             {activeGroup.map((book) => {
               const chosen = decisions[book.id];
               const stMeta = SOURCE_TYPE_META[inferSourceType(book)];
+              const sug = suggestions[book.id];
               return (
                 <article key={book.id} className="backlog-item-card" data-decision={chosen || ''}>
                   <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.75rem' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.18rem', minInlineSize: 0 }}>
-                      <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>
-                        {stMeta.shortLabel.toUpperCase()} · {book.author} · {book.progressPct}% read
-                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                        <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>
+                          {stMeta.shortLabel.toUpperCase()} · {book.author} · {book.progressPct}% read
+                        </span>
+                        {sug && (
+                          <span className="backlog-memory-pill" data-tone={sug.tone}>
+                            {sug.badge}
+                          </span>
+                        )}
+                      </div>
                       <h3 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.14rem', fontWeight: 600, color: 'var(--ink-primary)' }}>
                         {book.title}
                       </h3>
+                      {sug && (
+                        <span style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+                          {sug.reason}
+                        </span>
+                      )}
                     </div>
                     {chosen && (
                       <button
