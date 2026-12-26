@@ -47,6 +47,7 @@ import type {
 import {
   distillLivingTheme,
   extractUserMemories,
+  refreshPersonalizationMemory,
   synthesizeDerivedInsights,
   type DesignedCollectionGroup,
 } from './lib/sarvamApi';
@@ -105,6 +106,7 @@ const MyMemoryView = lazy(() =>
 import { useMempaVoiceCompanion } from './hooks/useMempaVoiceCompanion';
 import { getActiveCommitmentForBook, localDateIso, splitBookIntoSections } from './lib/commitments';
 import { resolveBookPrimaryTheme, resolveInsightTheme } from './lib/memoryThemes';
+import { buildPersonalizationProfile } from './lib/personalizationMemory';
 import {
   buildPastSessionsContext,
   buildSessionSummary,
@@ -202,6 +204,7 @@ export default function App() {
   const [backlogResetOpen, setBacklogResetOpen] = useState(false);
   const [synthesizingInsights, setSynthesizingInsights] = useState(false);
   const [synthesizingTheme, setSynthesizingTheme] = useState<string | null>(null);
+  const [refreshingPersonalization, setRefreshingPersonalization] = useState(false);
   const lastAutoDistillRef = useRef<Map<string, number>>(new Map());
   const commitmentModalBook = state.books.find((b) => b.id === commitmentModalState.bookId) || null;
   const commitmentModalExisting = commitmentModalBook
@@ -2634,6 +2637,54 @@ export default function App() {
     enqueueNotice(`Removed theme “${themeName}”`, 'Your books and raw notes remain untouched');
   };
 
+  const handleRefreshPersonalization = async () => {
+    if (refreshingPersonalization) return;
+    setRefreshingPersonalization(true);
+    try {
+      const recentUserStatements = (state.voiceChatSessions || [])
+        .flatMap((s) => s.turns)
+        .filter((t) => t.role === 'user')
+        .slice(-12)
+        .map((t) => t.text);
+      const existingItems = [
+        ...(state.structuredMemories || []).map((m) => m.content),
+        ...(state.userMemories || []).map((m) => m.content),
+      ];
+      const res = await refreshPersonalizationMemory({
+        books: state.books,
+        commitments: state.readingCommitments || [],
+        recentChats: recentUserStatements,
+        existingItems,
+        dailyGoalMinutes: state.goal.dailyGoalMinutes,
+        preferredLanguage: state.languagePreferences?.preferredExplanationLanguage || 'en-IN',
+      });
+      const added = res.memories || [];
+      if (added.length > 0) {
+        added.forEach((m) => {
+          handleAddStructuredMemory({
+            category: 'personal',
+            profileFacet: m.facet,
+            origin: 'observed_activity',
+            epistemicStage: 'understood',
+            content: m.content,
+            confidence: 0.85,
+            userConfirmed: false,
+          });
+        });
+        enqueueNotice(
+          `Updated ${added.length} personalization insight${added.length === 1 ? '' : 's'}`,
+          'Mempa will use these to prioritize your reading',
+        );
+      } else {
+        enqueueNotice('Your personalization profile is up to date');
+      }
+    } catch {
+      enqueueNotice('Could not refresh right now', 'Try again in a moment.');
+    } finally {
+      setRefreshingPersonalization(false);
+    }
+  };
+
   const handleDeleteDerivedInsight = (insightId: string) => {
     setState((prev) => ({
       ...prev,
@@ -2991,6 +3042,19 @@ export default function App() {
             ? 'talk'
             : 'today';
 
+  const personalizationSnapshot = buildPersonalizationProfile({
+    structuredMemories: state.structuredMemories || [],
+    userMemories: state.userMemories || [],
+    books: state.books,
+    readingSessions: state.readingSessions || [],
+    commitments: state.readingCommitments || [],
+    checkIns: state.accountabilityCheckIns || [],
+    dailyLog: state.dailyLog || {},
+    goal: state.goal,
+    coachPreferences,
+    languagePreferences: state.languagePreferences,
+  });
+
   const voiceCompanion = useMempaVoiceCompanion({
     books: state.books,
     collections,
@@ -2999,6 +3063,14 @@ export default function App() {
     readingSessions: state.readingSessions || [],
     checkIns: state.accountabilityCheckIns || [],
     structuredMemories: state.structuredMemories || [],
+    personalizationProfile: {
+      priorities: personalizationSnapshot.priorities.map((p) => p.content),
+      patterns: [
+        ...personalizationSnapshot.observedPatterns.map((o) => `${o.label}: ${o.detail}`),
+        ...personalizationSnapshot.patterns.map((p) => p.content),
+      ],
+      workingStyles: personalizationSnapshot.workingStyles.map((w) => w.content),
+    },
     derivedInsights: state.derivedInsights || [],
     livingThemeSyntheses: state.livingThemeSyntheses || {},
     userMemories: state.userMemories || [],
@@ -3571,35 +3643,32 @@ export default function App() {
               books={state.books}
               collections={collections}
               recalls={state.recalls}
+              goal={state.goal}
+              dailyLog={state.dailyLog || {}}
+              readingSessions={state.readingSessions || []}
+              readingCommitments={state.readingCommitments || []}
+              accountabilityCheckIns={state.accountabilityCheckIns || []}
+              coachPreferences={coachPreferences}
+              languagePreferences={state.languagePreferences}
               userMemories={state.userMemories || []}
               structuredMemories={state.structuredMemories || []}
               derivedInsights={state.derivedInsights || []}
               livingThemeSyntheses={state.livingThemeSyntheses || {}}
-              synthesizingInsights={synthesizingInsights}
-              synthesizingTheme={synthesizingTheme}
-              onSynthesizeInsights={(focusTheme) => void handleSynthesizeInsights(focusTheme)}
-              onEvolveTheme={(themeName) =>
-                void handleDistillTheme({ themeName, triggerReason: 'manual_evolve' })
-              }
-              onRenameTheme={handleRenameTheme}
-              onMergeThemes={handleMergeThemes}
-              onReviewTheme={handleReviewTheme}
-              onDeleteTheme={handleDeleteTheme}
-              onToggleInsightApplied={handleToggleDerivedInsightApplied}
-              onDeleteInsight={handleDeleteDerivedInsight}
-              onDiscussInsight={(insight) => {
+              refreshingPersonalization={refreshingPersonalization}
+              onRefreshPersonalization={() => void handleRefreshPersonalization()}
+              onAskMempaPrioritize={(prompt) => {
                 setVoiceDockOpen(true);
-                void voiceCompanion.sendTextTurn(
-                  `Let's discuss this synthesized insight from my reading: "${insight.title}" — ${insight.insight}`,
-                  'text',
-                  { surface: 'memory', focusBook: null },
-                );
+                void voiceCompanion.sendTextTurn(prompt, 'text', {
+                  surface: 'memory',
+                  focusBook: null,
+                });
               }}
+              onOpenSettings={() => setSettingsOpen(true)}
               onAddMemory={handleAddStructuredMemory}
               onUpdateMemory={handleUpdateStructuredMemory}
               onDeleteMemory={handleDeleteStructuredMemory}
+              onDeleteUserMemory={handleDeleteUserMemory}
               onOpenBook={(id) => handleOpenBook(id, false)}
-              onOpenTalk={() => setVoiceDockOpen(true)}
             />
           )}
 

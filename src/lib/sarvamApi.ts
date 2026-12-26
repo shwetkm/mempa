@@ -16,6 +16,7 @@ import type {
   LanguagePreferences,
   LivingThemeSynthesis,
   OntologyRelation,
+  PersonalMemoryFacet,
   PrismRecallAnswers,
   ReaderBlock,
   ReaderType,
@@ -1539,6 +1540,63 @@ export async function synthesizeDerivedInsights(params: {
   return data;
 }
 
+export async function refreshPersonalizationMemory(params: {
+  books: Book[];
+  commitments: ReadingCommitment[];
+  recentChats: string[];
+  existingItems: string[];
+  dailyGoalMinutes: number;
+  preferredLanguage: SupportedLanguageCode;
+}): Promise<{
+  mode: 'live' | 'preview';
+  model: string;
+  latencyMs: number;
+  memories: Array<{ facet: PersonalMemoryFacet; content: string }>;
+}> {
+  const bookTitleById = new Map(params.books.map((b) => [b.id, b.title]));
+  const data = await callGateway<{
+    mode: 'live' | 'preview';
+    model: string;
+    latencyMs: number;
+    memories: Array<{ facet: PersonalMemoryFacet; content: string }>;
+  }>('personalize-memory', {
+    books: params.books.slice(0, 30).map((b) => ({
+      title: b.title,
+      category: b.category,
+      sourceKind: b.sourceKind,
+      progressPct: b.progressPct,
+      finished: Boolean(b.finished),
+      archived: Boolean(b.archived),
+      minutesLeft: b.minutesLeft,
+      partCount: (b.chapters || []).length,
+      highlightCount: (b.highlights || []).length,
+      noteCount: (b.notes || []).filter((n) => !n.deleted).length,
+    })),
+    commitments: params.commitments.slice(0, 10).map((c) => ({
+      bookTitle: bookTitleById.get(c.bookId) || c.bookId,
+      status: c.status,
+      targetMinutesPerSession: c.targetMinutesPerSession,
+      cadence: c.cadence,
+      preferredTimeWindow: c.preferredTimeWindow,
+      obstacle: c.obstacle,
+    })),
+    recentChats: params.recentChats.slice(-12),
+    existingItems: params.existingItems.slice(0, 20),
+    dailyGoalMinutes: params.dailyGoalMinutes,
+    preferredLanguage: params.preferredLanguage,
+  });
+
+  emitTelemetry({
+    apiName: 'Personalization Memory',
+    model: data.model,
+    endpoint: '/api/sarvam/personalize-memory',
+    latencyMs: data.latencyMs,
+    mode: data.mode,
+    summary: `Refreshed ${data.memories.length} personalization insight(s)`,
+  });
+  return data;
+}
+
 export async function runVoiceAgentTurn(params: {
   message: string;
   history: Array<{ role: 'user' | 'mempa'; text: string }>;
@@ -1549,6 +1607,11 @@ export async function runVoiceAgentTurn(params: {
   collections: Collection[];
   commitments: ReadingCommitment[];
   memories: StructuredMemoryItem[];
+  personalizationProfile?: {
+    priorities: string[];
+    patterns: string[];
+    workingStyles: string[];
+  };
   derivedInsights?: DerivedInsight[];
   livingThemeSyntheses?: Record<string, LivingThemeSynthesis>;
   recalls?: RecallSession[];
@@ -1686,11 +1749,13 @@ export async function runVoiceAgentTurn(params: {
     memories: params.memories.slice(0, 100).map((m) => ({
       id: m.id,
       category: m.category,
+      profileFacet: m.profileFacet,
       origin: m.origin,
       content: m.content,
       sourceBookId: m.sourceBookId,
       sourceBookTitle: m.sourceBookTitle,
     })),
+    personalizationProfile: params.personalizationProfile || undefined,
     derivedInsights: (params.derivedInsights || []).slice(0, 40).map((d) => ({
       id: d.id,
       kind: d.kind,

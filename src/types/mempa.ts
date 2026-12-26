@@ -116,6 +116,7 @@ export type VoiceChatSession = {
 export type StructuredMemoryCategory = 'learned' | 'personal' | 'connected' | 'evolving' | 'applied';
 export type StructuredMemoryOrigin = 'user_said' | 'observed_activity' | 'system_inferred';
 export type EpistemicStage = 'saved' | 'read' | 'understood' | 'recalled' | 'applied';
+export type PersonalMemoryFacet = 'priority' | 'pattern' | 'working_style';
 
 export type DerivedInsightKind = 'pattern' | 'playbook' | 'question' | 'connection';
 
@@ -164,6 +165,8 @@ export type DerivedInsight = {
 export type StructuredMemoryItem = {
   id: string;
   category: StructuredMemoryCategory;
+  /** Personalization pillar: Current Priorities, Reading Patterns (finish vs drop-off), or Ways of Working & Preferences */
+  profileFacet?: PersonalMemoryFacet;
   /** Strictly distinguishes what the user explicitly said vs observed activity vs system inference */
   origin: StructuredMemoryOrigin;
   /** Never promoted to recalled/applied without real supporting evidence */

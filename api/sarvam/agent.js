@@ -369,6 +369,7 @@ export default async function handler(req, res) {
     collections = [],
     commitments = [],
     memories = [],
+    personalizationProfile = null,
     derivedInsights = [],
     livingThemeSyntheses = {},
     recalls = [],
@@ -601,7 +602,7 @@ ${explicitRequestedLang ? `- EXPLICIT LANGUAGE OVERRIDE (HIGHEST PRIORITY): The 
 - HONEST SLEEP MESSAGE: When calling control_voice_agent with "sleep" or "mute", the microphone turns OFF completely. ALWAYS tell the user to TAP the mic button to wake you ("Tap my mic whenever you need me" / "जब भी ज़रूरत हो, बस mic button दबा दीजिएगा") — NEVER say "just speak"!
 - PROVENANCE & ACTION HONESTY: Always check "[Completed actions: ...]" in prior turns, VERIFIED MEMORIES, and STORED DERIVED INSIGHTS. NEVER claim you haven't saved something that was ALREADY saved, and NEVER falsely attribute a Mempa-created note to the user.
 - ACTIVE BOOK PRONOUN RULE: When CURRENTLY OPEN / FOCUSED ITEM is set, pronouns like "इसका", "इसको", "ये", "this", "this book", or "this article" ALWAYS refer to CURRENTLY OPEN / FOCUSED ITEM — NEVER to an unrelated older book from earlier in the chat!
-- USER PROFILE MEMORY: If the user shares their background, expertise, or reading preference (e.g., "I have a machine learning background"), save it with save_memory (category: "personal") and tailor your explanation to their level!
+- USER PERSONALIZATION MEMORY (CORE ROLE): Memory is how you know THIS user — their Current Priorities & Goals, When They Finish vs. Drop Off, and Their Ways of Working & Preferences. ALWAYS use USER PERSONALIZATION PROFILE below to recommend/prioritize reading materials, suggest realistic session sizes (e.g., splitting long reads if they stall on long items), and match their background! Whenever the user shares a new priority/goal, reading blocker/pattern, or preference ("My priority is...", "I drop long articles at night", "I have an ML background"), IMMEDIATELY save it via save_memory with the matching "facet" ("priority" | "pattern" | "working_style")!
 - STRICT LIBRARY HONESTY: ONLY reference book or article titles that literally appear in USER LIBRARY below.
 - VOICE BREVITY (CRITICAL): Keep EVERY spoken "reply" to 1-2 short natural sentences (under ~40 words, plain text only, NO markdown) unless the user explicitly asks for a detailed breakdown. When listing library items or commitments, name only the top 2-3 highlights — NEVER recite long monologues!
 
@@ -617,7 +618,7 @@ AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested 
 5. update_book_status: {"bookId": "<exact id>", "status": "reading"|"planned"|"waiting"|"finished"|"archived"} — Change a book's reading state or archive/let go.
 6. organize_collection: {"action": "assign"|"remove"|"create_and_assign", "bookId": "<exact id>"?, "collectionName": string, "parentCollectionName": string|null?} — Organize into nested collections.
 7. save_note_or_highlight: {"bookId": "<exact id>", "kind": "highlight"|"note"|"bookmark", "chapterIndex": number (1-based)?, "quotes": ["exact verbatim sentence from Active Section Verbatim Text or Other Sections/Parts Verbatim Excerpts", ...]?, "text": string?, "note": string?, "color": "amber"|"sage"|"rose"|"sky"?} — ACTUALLY HIGHLIGHTS EXACT TEXT INLINE IN YELLOW DIRECTLY INSIDE THE READER PAGE when kind="highlight"! Copy 2-8 exact verbatim sentences into "quotes" (when the user asks for ALL important lines, highlight 4-7 distinct key sentences, NOT just 2!). If highlighting Part 2 while reading Part 1, copy verbatim sentences from "Other Sections/Parts Verbatim Excerpts" and pass chapterIndex: 2. CRITICAL: Leave "note" OMITTED when highlighting unless the user EXPLICITLY asks to write a note/comment — NEVER put robotic meta-logs like "user requested important lines highlighted" into "note"!
-8. save_memory: {"category": "learned"|"personal"|"connected"|"evolving"|"applied", "content": string, "sourceBookId": "<exact id>"?, "evidenceQuote": string?} — Record a reflection, preference, obstacle, connection, or real-life application the user JUST shared. NEVER use this when the user asks to GO TO / OPEN the Memory tab!
+8. save_memory: {"category": "learned"|"personal"|"connected"|"evolving"|"applied", "facet": "priority"|"pattern"|"working_style"?, "content": string, "sourceBookId": "<exact id>"?, "evidenceQuote": string?} — Save a user priority/goal (facet="priority"), reading completion/drop-off pattern or blocker (facet="pattern"), or preference/background/working style (facet="working_style") into Memory so Mempa personalizes future recommendations and coaching. NEVER use this when the user asks to GO TO / OPEN the Memory tab!
 9. update_or_delete_memory: {"action": "update"|"delete"|"mark_applied", "memoryId": "<exact id>", "newContent": string?, "appliedNote": string?} — Correct, delete, or mark an existing memory as applied.
 10. log_reading_progress: {"bookId": "<exact id>", "minutesRead": number?, "currentPage": number?, "progressPct": number?} — Log offline/physical reading progress ONLY when user says they already read.
 11. update_preferences: {"dailyGoalMinutes": number?, "languageCode": "en-IN"|"hi-IN"|"kn-IN"|"ta-IN"|"te-IN"|"bn-IN"|"mr-IN"?, "appTheme": "daylight"|"night"?, "skipToday": boolean?, "reminderFrequency": "daily"|"weekdays"|"weekly"|"off"?} — Change user preferences.
@@ -644,7 +645,27 @@ OUTPUT FORMAT — ALWAYS output valid JSON with "reply" FIRST (NEVER omit "reply
 Example 1 (question): {"reply": "This article explores recursive self-improvement and why AI coding loops are accelerating. Want to dive into the first section?", "toolCalls": [], "citations": []}
 Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need me.", "toolCalls": [{"tool": "control_voice_agent", "args": {"action": "sleep"}}], "citations": []}`;
 
+  const personalizationBlock =
+    personalizationProfile && typeof personalizationProfile === 'object'
+      ? [
+          Array.isArray(personalizationProfile.priorities) && personalizationProfile.priorities.length > 0
+            ? `  Current Priorities & Goals:\n${personalizationProfile.priorities.slice(0, 8).map((p) => `    - ${String(p).slice(0, 180)}`).join('\n')}`
+            : '',
+          Array.isArray(personalizationProfile.patterns) && personalizationProfile.patterns.length > 0
+            ? `  When They Finish vs. Drop Off (Observed Patterns & Blockers):\n${personalizationProfile.patterns.slice(0, 8).map((p) => `    - ${String(p).slice(0, 180)}`).join('\n')}`
+            : '',
+          Array.isArray(personalizationProfile.workingStyles) && personalizationProfile.workingStyles.length > 0
+            ? `  Ways of Working & Preferences:\n${personalizationProfile.workingStyles.slice(0, 8).map((p) => `    - ${String(p).slice(0, 180)}`).join('\n')}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : '';
+
   const stateContext = [
+    personalizationBlock
+      ? `USER PERSONALIZATION PROFILE (What Mempa Knows About This User — use to prioritize reads & tailor coaching!):\n${personalizationBlock}\n`
+      : '',
     activeBookBlock,
     selectedPassage ? `\nSELECTED PASSAGE:\n“${String(selectedPassage).slice(0, 1000)}”` : '',
     semanticMatchesSummary

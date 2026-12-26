@@ -7,6 +7,7 @@ import type {
   DerivedInsightKind,
   HighlightColor,
   NavTab,
+  PersonalMemoryFacet,
   ReadingBookmark,
   ReadingCommitment,
   ReadingStatus,
@@ -751,9 +752,15 @@ export function executeVoiceAgentTools(
         )
           ? (args.category as StructuredMemoryCategory)
           : 'personal';
+        const rawFacet = String(args.facet || '').toLowerCase();
+        const profileFacet: PersonalMemoryFacet | undefined =
+          rawFacet === 'priority' || rawFacet === 'pattern' || rawFacet === 'working_style'
+            ? (rawFacet as PersonalMemoryFacet)
+            : undefined;
         const srcBook = args.sourceBookId ? resolveBook(h.books, null, args.sourceBookId) : h.focusBook;
         h.onAddMemory({
           category,
+          profileFacet,
           origin: 'user_said',
           epistemicStage: category === 'applied' ? 'applied' : 'understood',
           content,
@@ -763,10 +770,18 @@ export function executeVoiceAgentTools(
           confidence: 1.0,
           userConfirmed: true,
         });
+        const facetLabel =
+          profileFacet === 'priority'
+            ? 'Saved to Priorities'
+            : profileFacet === 'pattern'
+              ? 'Saved reading pattern'
+              : profileFacet === 'working_style'
+                ? 'Saved preference'
+                : `Saved to Memory (${category})`;
         receipts.push({
           id: receiptId,
           tool: 'save_memory',
-          label: `Saved to My Memory (${category})`,
+          label: facetLabel,
           detail: content.slice(0, 64),
           tab: 'memory',
         });

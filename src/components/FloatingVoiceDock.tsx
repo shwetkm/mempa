@@ -88,8 +88,9 @@ function getContextualPrompts(
   }
   if (surface === 'memory') {
     return [
-      'Derive a cross-book insight and store it here',
-      'What themes connect my recent highlights?',
+      'Prioritize my top 3 reads based on my current goals',
+      'Remember that I read best in short 10-minute sessions',
+      'What makes me drop off on longer reads?',
     ];
   }
   return [
@@ -109,7 +110,7 @@ function getBarPlaceholder(
   if (voiceState === 'speaking') return 'Mempa is speaking — interrupt anytime or say sleep…';
   if (isLive) return 'Listening — speak naturally, or type a command…';
   if (surface === 'library') return 'Ask Mempa to find a read, create a collection, or tidy your shelf…';
-  if (surface === 'memory') return 'Ask Mempa to derive an insight, connect ideas, or reflect…';
+  if (surface === 'memory') return 'Tell Mempa a priority, reading pattern, or how you like to work…';
   return 'Ask Mempa to open a read, split an article, adjust a plan, or navigate…';
 }
 
@@ -121,7 +122,7 @@ function getContextSubtitle(
   if (justAddedBook) return `Added · ${justAddedBook.title}`;
   if (focusBook) return focusBook.title;
   if (surface === 'library') return 'Library · collections & shelf';
-  if (surface === 'memory') return 'Memory · insights & notes';
+  if (surface === 'memory') return 'Memory · priorities & preferences';
   return 'Today · reading desk';
 }
 

@@ -98,6 +98,11 @@ type UseMempaVoiceCompanionArgs = {
   readingSessions?: ReadingSessionRecord[];
   checkIns?: AccountabilityCheckInRecord[];
   structuredMemories?: StructuredMemoryItem[];
+  personalizationProfile?: {
+    priorities: string[];
+    patterns: string[];
+    workingStyles: string[];
+  };
   derivedInsights?: DerivedInsight[];
   livingThemeSyntheses?: Record<string, LivingThemeSynthesis>;
   userMemories: UserMemory[];
@@ -145,6 +150,7 @@ export function useMempaVoiceCompanion({
   recalls,
   commitments,
   structuredMemories = [],
+  personalizationProfile,
   derivedInsights = [],
   livingThemeSyntheses = {},
   languagePreferences,
@@ -493,6 +499,7 @@ export function useMempaVoiceCompanion({
           collections,
           commitments,
           memories: structuredMemories,
+          personalizationProfile,
           derivedInsights,
           livingThemeSyntheses,
           recalls,
@@ -567,6 +574,7 @@ export function useMempaVoiceCompanion({
       livingThemeSyntheses,
       onAppendTurns,
       onExecuteToolCalls,
+      personalizationProfile,
       recalls,
       resumeAlwaysOnListening,
       speakWithBulbul,
