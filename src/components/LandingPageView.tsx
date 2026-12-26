@@ -2,13 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
-  BookOpen,
-  Brain,
-  Calendar,
-  Compass,
-  FolderTree,
-  Mic,
-  ShieldCheck,
+  Play,
+  Square,
 } from 'lucide-react';
 import {
   loadGoogleIdentityScript,
@@ -16,9 +11,9 @@ import {
   type AuthUser,
 } from '../lib/googleAuth';
 import {
-  MarginTickRuler,
   MempaBookmarkLogo,
   MempaPresenceRibbon,
+  type CompanionVoiceState,
 } from './MempaCompanionVisuals';
 
 type LandingPageViewProps = {
@@ -28,75 +23,123 @@ type LandingPageViewProps = {
   onEnterLocalPreview: () => void;
 };
 
-const CAPABILITIES = [
+const TRIAGE_ITEMS = [
   {
-    icon: Mic,
-    kicker: 'ALWAYS-ON VOICE · BARGE-IN',
-    title: 'A voice companion you can interrupt naturally',
-    body: 'Talk through what you are reading in English, हिन्दी, ಕನ್ನಡ, தமிழ், తెలుగు, বাংলা, or मराठी. Powered by Sarvam Saaras v4 streaming VAD, Sarvam 105B, and Bulbul — just start speaking anytime to interrupt.',
+    meta: 'ARTICLE · SAVED 4 MONTHS AGO',
+    title: 'Why Slow Thinking Beats Fast Summaries',
+    sub: 'Aeon Essays · 14 min read · Psychology',
   },
   {
-    icon: Calendar,
-    kicker: 'REALISTIC COMMITMENTS',
-    title: 'Accountability without guilt or pressure',
-    body: 'As soon as you add a book, article, or PDF, Mempa helps you choose a realistic pace and target date — or save it quietly to Waiting. Missed a busy evening? Reschedule calmly in one tap or by voice.',
+    meta: 'ESSAY · SAVED 2 MONTHS AGO',
+    title: 'Urban Commons & Public Space',
+    sub: 'Places Journal · 18 min read · Society',
   },
   {
-    icon: BookOpen,
-    kicker: 'DISTRACTION-FREE READING',
-    title: 'Reading that stays quiet and focused',
-    body: 'Persistent reading position, a book-edge margin-tick progress ruler, bookmarks, and quick saved ideas. Mempa stays out of your way until you summon it.',
+    meta: 'PAPER · SAVED 6 MONTHS AGO',
+    title: 'Attention & Deep Work in Practice',
+    sub: 'MIT Sloan · 22 min read · Productivity',
   },
   {
-    icon: FolderTree,
-    kicker: 'NESTED COLLECTIONS & 5 STATES',
-    title: 'Organise by topic, track status separately',
-    body: 'Create nested collections and subcollections (Psychology → Cognitive Psychology) while keeping Reading Now, Planned, Waiting, Completed, and Archived crystal clear.',
-  },
-  {
-    icon: Brain,
-    kicker: '5-CATEGORY MY MEMORY',
-    title: 'Persistent memory with honest provenance',
-    body: 'Learned, Personal, Connected, Evolving, and Applied memories — always distinguishing what you said from what Mempa observed, with timestamps, source links, and full edit/delete control.',
-  },
-  {
-    icon: Compass,
-    kicker: 'BACKLOG RESET',
-    title: 'Let go of unread overload cleanly',
-    body: 'Review your saved waiting list four items at a time: Read Now, Commit to Later, Keep in Background, or Archive and Let Go — reducing cognitive load instead of creating more tasks.',
+    meta: 'BOOK · CHAPTER 4',
+    title: 'The Dawn of Everything',
+    sub: 'David Graeber · 25 min daily · History',
   },
 ];
 
-const USER_STORIES = [
-  {
-    persona: 'Ananya · Product Designer',
-    challenge: 'Had 45+ saved essays, newsletters, and PDFs across open tabs',
+type DemoMemoryKey = 'learned' | 'personal' | 'connected' | 'evolving' | 'applied';
+
+const MEMORY_DEMO_DATA: Record<
+  DemoMemoryKey,
+  { tag: string; time: string; quote: string; a: string; b: string }
+> = {
+  learned: {
+    tag: 'LEARNED · 1 SOURCE',
+    time: 'YESTERDAY',
     quote:
-      '“Backlog Reset let me archive 28 old links without feeling guilty. Now whenever I save a new article, Mempa asks if I want a 15-minute slot this week or if it should wait quietly.”',
-    outcome: 'Finishes 3 long-form essays every week instead of hoarding bookmarks.',
-    tags: ['Backlog Reset', 'Post-Add Accountability', 'Nested Collections'],
+      '“Early cities often alternated between centralised winter governance and egalitarian summer camps.”',
+    a: 'The Dawn of Everything',
+    b: 'Chapter 4 · p. 112',
   },
-  {
-    persona: 'Karthik · Engineering Lead',
-    challenge: 'Started non-fiction books enthusiastically, then dropped off by chapter 3',
+  personal: {
+    tag: 'PERSONAL · SPOKEN NOTE',
+    time: '2 DAYS AGO',
     quote:
-      '“When late work evenings hit, Mempa checked in kindly and moved my target date by two days instead of breaking a streak. Talking out my reflections aloud helped the ideas actually stick.”',
-    outcome: 'Finished 4 dense technical & strategy books and logged 11 Applied ideas.',
-    tags: ['Always-On Voice', 'Missed-Session Check-In', 'Applied Memory'],
+      '“Maybe my own work week needs seasonal sprints too, instead of forcing the same pace all year.”',
+    a: 'Voice Reflection',
+    b: 'Evening Walk',
   },
-  {
-    persona: 'Meera · Graduate Researcher',
-    challenge: 'Reads papers in English while thinking & reflecting across Kannada and Hindi',
+  connected: {
+    tag: 'CONNECTED · 2 SOURCES',
+    time: '3 DAYS AGO',
     quote:
-      '“I organise papers into nested subcollections, highlight key passages, and discuss them with Mempa in a natural mix of English and Kannada. Everything lands in My Memory with exact page provenance.”',
-    outcome: 'Built a searchable, evidence-grounded archive of Evolving and Connected ideas.',
-    tags: ['Multilingual Sarvam AI', 'Distraction-Free Reader', 'My Memory'],
+      '“Shared urban spaces thrive on informal trust—just like seasonal assemblies in early societies.”',
+    a: 'Urban Commons',
+    b: 'The Dawn of Everything',
   },
+  evolving: {
+    tag: 'EVOLVING · SHIFTED VIEW',
+    time: 'LAST WEEK',
+    quote:
+      '“I used to think willpower built reading habits; now I see quiet rhythm and lower friction matter more.”',
+    a: 'October Note',
+    b: 'Today’s Session',
+  },
+  applied: {
+    tag: 'APPLIED · TEAM PRACTICE',
+    time: '5 DAYS AGO',
+    quote:
+      '“Tried a 15-minute quiet reading block before morning standup—two teammates joined by Friday.”',
+    a: 'Weekly Retro',
+    b: 'Design Team',
+  },
+};
+
+type SiteLangKey = 'en' | 'hi' | 'kn' | 'ta' | 'te' | 'bn' | 'ml';
+
+const SITE_LANG_CHIPS: Array<{ key: SiteLangKey; label: string }> = [
+  { key: 'en', label: 'English' },
+  { key: 'hi', label: 'हिन्दी' },
+  { key: 'kn', label: 'ಕನ್ನಡ' },
+  { key: 'ta', label: 'தமிழ்' },
+  { key: 'te', label: 'తెలుగు' },
+  { key: 'bn', label: 'বাংলা' },
+  { key: 'ml', label: 'മലയാളം' },
 ];
+
+const SITE_LANG_QUOTES: Record<SiteLangKey, { badge: string; text: string }> = {
+  en: {
+    badge: 'ENGLISH',
+    text: '“You left a quick note on Urban Commons last night—shall we connect it to Chapter 4 before you start reading?”',
+  },
+  hi: {
+    badge: 'ENGLISH · हिन्दी',
+    text: '“Kal raat aapne Urban Commons par ek note chhoda tha — shall we connect it to Chapter 4 before you start reading?”',
+  },
+  kn: {
+    badge: 'ಕನ್ನಡ · ENGLISH',
+    text: '“ನಿನ್ನೆ ರಾತ್ರಿ Urban Commons ಬಗ್ಗೆ ಒಂದು note ಬರೆದಿದ್ರಿ — Chapter 4 ಓದುವ ಮೊದಲು ಅದನ್ನು ನೋಡೋಣವಾ?”',
+  },
+  ta: {
+    badge: 'தமிழ் · ENGLISH',
+    text: '“நேற்று இரவு Urban Commons பற்றி ஒரு குறிப்பு எடுத்தீங்க — Chapter 4 தொடங்கும் முன் அதைப் பார்க்கலாமா?”',
+  },
+  te: {
+    badge: 'తెలుగు · ENGLISH',
+    text: '“నిన్న రాత్రి Urban Commons గురించి ఒక note రాశారు — Chapter 4 మొదలుపెట్టే ముందు దాన్ని చూద్దామా?”',
+  },
+  bn: {
+    badge: 'বাংলা · ENGLISH',
+    text: '“গত রাতে Urban Commons নিয়ে একটা নোট রেখেছিলেন — Chapter 4 শুরু করার আগে সেটা একবার দেখবেন?”',
+  },
+  ml: {
+    badge: 'മലയാളം · ENGLISH',
+    text: '“ഇന്നലെ രാത്രി Urban Commons-നെ കുറിച്ച് ഒരു note എഴുതിയിരുന്നു — Chapter 4 തുടങ്ങുന്നതിന് മുൻപ് അത് നോക്കാമോ?”',
+  },
+};
 
 function GoogleLogoSvg() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+    <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
       <path
         fill="#4285F4"
         d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"
@@ -117,18 +160,52 @@ function GoogleLogoSvg() {
   );
 }
 
+/**
+ * Faithful React implementation of Stitch `Mempa — Website` (`screens/website/MempaWebsite.html`)
+ * from Primary Stitch project `projects/2305054258099708549`, with live Google Sign-In.
+ */
 export function LandingPageView({
   googleClientId,
   configured,
   onSignedIn,
   onEnterLocalPreview,
 }: LandingPageViewProps) {
-  const heroBtnRef = useRef<HTMLDivElement>(null);
-  const footerBtnRef = useRef<HTMLDivElement>(null);
+  const heroGsiRef = useRef<HTMLDivElement>(null);
+  const closingGsiRef = useRef<HTMLDivElement>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [gsiReady, setGsiReady] = useState(false);
 
+  // 1. Hero Voice Companion Simulation State
+  const [heroState, setHeroState] = useState<CompanionVoiceState>('listening');
+  const [heroTag, setHeroTag] = useState('MEMPA · RECALLING LAST TUESDAY');
+  const [heroQuote, setHeroQuote] = useState(
+    '“You mentioned last week that rigid habits always break when travel starts. Chapter 4 has a calmer take on environment—want to talk through it after 10 minutes of reading?”',
+  );
+  const [heroMins, setHeroMins] = useState(18);
+  const [simRunning, setSimRunning] = useState(false);
+  const simTimersRef = useRef<number[]>([]);
+
+  // 2. Story 01 — Interactive Backlog Reset Deck
+  const [triageIdx, setTriageIdx] = useState(0);
+  const [savedTotal, setSavedTotal] = useState(47);
+  const [triageExiting, setTriageExiting] = useState(false);
+  const [triageFeedback, setTriageFeedback] = useState(
+    'Tap any choice above to see Mempa clear the deck.',
+  );
+
+  // 3. Story 02 — Interactive Quiet Reader + Collapsible Library Tree
+  const [readerMin, setReaderMin] = useState(18);
+  const [readerDrawerOpen, setReaderDrawerOpen] = useState(true);
+  const [libExpanded, setLibExpanded] = useState(true);
+
+  // 4. Story 03 — Interactive Living Memory Thread
+  const [memCat, setMemCat] = useState<DemoMemoryKey>('connected');
+
+  // 5. Multilingual Companion Switcher
+  const [siteLang, setSiteLang] = useState<SiteLangKey>('en');
+
+  // Initialize official Google Identity Services buttons
   useEffect(() => {
     if (!configured || !googleClientId) return;
     let cancelled = false;
@@ -144,7 +221,6 @@ export function LandingPageView({
                   initialize: (cfg: {
                     client_id: string;
                     callback: (resp: { credential?: string }) => void;
-                    auto_select?: boolean;
                   }) => void;
                   renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
                 };
@@ -179,15 +255,15 @@ export function LandingPageView({
           size: 'large',
           shape: 'pill',
           text: 'signin_with',
-          width: 260,
+          width: 248,
         };
-        if (heroBtnRef.current) {
-          heroBtnRef.current.innerHTML = '';
-          g.accounts.id.renderButton(heroBtnRef.current, btnOptions);
+        if (heroGsiRef.current) {
+          heroGsiRef.current.innerHTML = '';
+          g.accounts.id.renderButton(heroGsiRef.current, btnOptions);
         }
-        if (footerBtnRef.current) {
-          footerBtnRef.current.innerHTML = '';
-          g.accounts.id.renderButton(footerBtnRef.current, btnOptions);
+        if (closingGsiRef.current) {
+          closingGsiRef.current.innerHTML = '';
+          g.accounts.id.renderButton(closingGsiRef.current, btnOptions);
         }
         setGsiReady(true);
       })
@@ -202,322 +278,720 @@ export function LandingPageView({
     };
   }, [configured, googleClientId, onSignedIn]);
 
-  const scrollToAuth = () => {
+  // Clean up simulation timers on unmount
+  useEffect(() => {
+    return () => {
+      simTimersRef.current.forEach((id) => window.clearTimeout(id));
+    };
+  }, []);
+
+  const clearSimTimers = () => {
+    simTimersRef.current.forEach((id) => window.clearTimeout(id));
+    simTimersRef.current = [];
+  };
+
+  const handleToggleHeroSim = () => {
+    if (simRunning) {
+      clearSimTimers();
+      setSimRunning(false);
+      setHeroState('listening');
+      setHeroTag('MEMPA · RECALLING LAST TUESDAY');
+      setHeroQuote(
+        '“You mentioned last week that rigid habits always break when travel starts. Chapter 4 has a calmer take on environment—want to talk through it after 10 minutes of reading?”',
+      );
+      setHeroMins(18);
+      return;
+    }
+
+    setSimRunning(true);
+    setHeroState('listening');
+    setHeroTag('YOU · SPEAKING');
+    setHeroQuote(
+      '“I just finished the section on seasonal rhythm—it reminds me of that Urban Commons essay.”',
+    );
+    setHeroMins(19);
+
+    const t1 = window.setTimeout(() => {
+      setHeroState('thinking');
+      setHeroTag('MEMPA · LINKING NOTES');
+      setHeroQuote('“Finding your Urban Commons note from 3 days ago…”');
+      setHeroMins(20);
+    }, 1800);
+
+    const t2 = window.setTimeout(() => {
+      setHeroState('speaking');
+      setHeroTag('MEMPA · MEMORY LINKED');
+      setHeroQuote(
+        '“Yes! You noted that shared spaces rely on informal trust. I connected both sources in My Memory and marked 22 minutes today.”',
+      );
+      setHeroMins(22);
+    }, 3200);
+
+    const t3 = window.setTimeout(() => {
+      setSimRunning(false);
+    }, 6800);
+
+    simTimersRef.current = [t1, t2, t3];
+  };
+
+  const handleTriageChoice = (choice: string) => {
+    setTriageExiting(true);
+    window.setTimeout(() => {
+      if (choice === 'Archive & Let Go') {
+        setSavedTotal((s) => Math.max(1, s - 1));
+      }
+      setTriageIdx((i) => i + 1);
+      setTriageFeedback(
+        choice === 'Archive & Let Go'
+          ? 'Let go cleanly — no guilt, one less tab weighing on you.'
+          : `Marked as “${choice}”. Mempa will remember.`,
+      );
+      setTriageExiting(false);
+    }, 220);
+  };
+
+  const scrollToSignIn = () => {
     document.getElementById('mempa-signin-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
+  const heroCaption =
+    heroState === 'listening'
+      ? 'LISTENING ATTENTIVELY · SPEAK NATURALLY'
+      : heroState === 'thinking'
+        ? 'CONNECTING TO YOUR READING MEMORY…'
+        : 'MEMPA IS SPEAKING · INTERRUPT ANYTIME';
+  const heroProgressX = Math.round((heroMins / 25) * 300);
+  const readerProgressX = Math.round((readerMin / 25) * 360);
+  const activeMem = MEMORY_DEMO_DATA[memCat];
+  const activeLangQuote = SITE_LANG_QUOTES[siteLang];
+
   return (
     <div className="landing-page-root">
-      <a href="#landing-main" className="skip-to-main">
+      <a href="#top" className="skip-to-main">
         Skip to main content
       </a>
 
-      {/* Editorial Top Header */}
+      {/* Sticky Editorial Site Header (MempaWebsite.html) */}
       <header className="landing-header">
         <div className="landing-header-inner">
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem' }}>
+          <a href="#top" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem', textDecoration: 'none' }}>
             <MempaBookmarkLogo size={26} />
             <span style={{ fontFamily: 'var(--font-serif)', fontSize: '1.35rem', fontWeight: 600, color: 'var(--brand-forest)', letterSpacing: '-0.02em' }}>
               mempa
             </span>
-          </div>
+          </a>
 
-          <nav aria-label="Landing navigation" className="landing-nav-links">
-            <a href="#capabilities">Capabilities</a>
-            <a href="#how-it-works">How it works</a>
-            <a href="#user-stories">User stories</a>
+          <nav aria-label="Website" className="landing-nav-links">
+            <a href="#highlights">Highlights</a>
+            <a href="#voice-companion">Voice Companion</a>
+            <a href="#memory-system">My Memory</a>
+            <a href="#restraint">Philosophy</a>
           </nav>
 
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            style={{ borderRadius: '9999px', paddingInline: '1rem' }}
-            onClick={scrollToAuth}
-          >
-            <GoogleLogoSvg />
-            <span>Sign in with Google</span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              style={{ borderRadius: '9999px', paddingInline: '1rem', background: 'var(--brand-coral)', borderColor: 'var(--brand-coral)' }}
+              onClick={scrollToSignIn}
+            >
+              <GoogleLogoSvg />
+              <span>Sign in with Google</span>
+            </button>
+          </div>
         </div>
       </header>
 
-      <main id="landing-main" className="landing-main">
-        {/* 1. HERO SECTION */}
-        <section className="landing-hero">
-          <div className="landing-hero-copy">
-            <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-              MEMORY PERSONAL ASSISTANT · VOICE-FIRST READING COMPANION
-            </span>
-            <h1 className="landing-hero-h1">
-              Less collecting.
-              <br />
-              More reading.
-              <br />
-              Better remembering.
-            </h1>
-            <p className="landing-hero-sub">
-              Mempa is a calm, voice-first reading companion with persistent memory and gentle
-              accountability. It remembers what you commit to, what you read, what you reflect on,
-              and how your understanding evolves — without guilt or pressure.
-            </p>
-
-            {/* Sign-In Action Box */}
-            <div id="mempa-signin-box" className="landing-auth-box">
-              {configured && googleClientId ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', alignItems: 'flex-start' }}>
-                  <div ref={heroBtnRef} aria-label="Sign in with Google" />
-                  {!gsiReady && !authError && (
-                    <span style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
-                      Loading Google Sign-In…
-                    </span>
-                  )}
-                  {signingIn && (
-                    <span style={{ fontSize: '0.82rem', color: 'var(--brand-forest)', fontWeight: 500 }}>
-                      Verifying your Google account…
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem', alignItems: 'flex-start' }}>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', alignItems: 'center' }}>
-                    <button
-                      type="button"
-                      className="landing-google-btn"
-                      onClick={() =>
-                        setAuthError(
-                          'Live Google OAuth requires GOOGLE_CLIENT_ID in your server environment (.env / Vercel). You can preview the full Mempa app locally right now below.',
-                        )
-                      }
-                    >
-                      <GoogleLogoSvg />
-                      <span>Sign in with Google</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      style={{ borderRadius: '9999px', padding: '0.62rem 1.25rem' }}
-                      onClick={onEnterLocalPreview}
-                    >
-                      <span>Open Local Preview</span>
-                      <ArrowRight size={15} />
-                    </button>
-                  </div>
-                  <span style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
-                    Set <code>GOOGLE_CLIENT_ID</code> in <code>.env</code> or Vercel to activate live Google OAuth sign-in.
+      <main id="top">
+        {/* 1. HERO SECTION (Paper-Grain + 12-Col Split) */}
+        <section aria-labelledby="hero-heading" className="stitch-paper-grain" style={{ borderBlockEnd: '1px solid var(--border-hairline)' }}>
+          <div className="landing-container" style={{ paddingBlock: '3rem 4rem' }}>
+            <div className="landing-hero">
+              {/* Left: Editorial Thesis */}
+              <div className="landing-hero-copy">
+                <div className="stitch-eyebrow-pill">
+                  <span className="mempa-dot-coral" aria-hidden="true" />
+                  <span className="font-mono-sm" style={{ color: 'var(--ink-secondary)', letterSpacing: '0.07em' }}>
+                    VOICE-FIRST READING COMPANION
                   </span>
                 </div>
-              )}
 
-              {authError && (
-                <div
-                  role="alert"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '0.5rem',
-                    padding: '0.6rem 0.85rem',
-                    borderRadius: '8px',
-                    background: 'rgba(171, 53, 19, 0.08)',
-                    border: '1px solid rgba(171, 53, 19, 0.25)',
-                    color: 'var(--ink-primary)',
-                    fontSize: '0.82rem',
-                    maxInlineSize: '520px',
-                  }}
-                >
-                  <AlertCircle size={15} style={{ color: 'var(--brand-coral)', flexShrink: 0, marginBlockStart: '2px' }} />
-                  <span>{authError}</span>
+                <h1 id="hero-heading" className="landing-hero-h1">
+                  Read what you meant to. Remember what{' '}
+                  <em style={{ fontStyle: 'italic', fontWeight: 400, color: 'var(--brand-forest)' }}>
+                    actually
+                  </em>{' '}
+                  mattered.
+                </h1>
+
+                <p className="landing-hero-sub">
+                  Mempa doesn’t help you collect more things to read. It stays beside you as a calm
+                  voice companion—helping you lighten the backlog, stay with a book, and keep your
+                  own thoughts alive.
+                </p>
+
+                {/* Google Sign-In Box */}
+                <div id="mempa-signin-box" className="landing-auth-box">
+                  {configured && googleClientId ? (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem' }}>
+                      <div ref={heroGsiRef} aria-label="Sign in with Google" />
+                      {!gsiReady && !authError && (
+                        <span style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+                          Loading Google Sign-In…
+                        </span>
+                      )}
+                      {signingIn && (
+                        <span style={{ fontSize: '0.82rem', color: 'var(--brand-forest)', fontWeight: 500 }}>
+                          Verifying Google account…
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.65rem' }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        style={{ borderRadius: '8px', padding: '0.62rem 1.25rem' }}
+                        onClick={onEnterLocalPreview}
+                      >
+                        <span>Open Today’s Desk</span>
+                        <ArrowRight size={15} />
+                      </button>
+                    </div>
+                  )}
+
+                  {authError && (
+                    <div
+                      role="alert"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '0.45rem',
+                        padding: '0.55rem 0.8rem',
+                        borderRadius: '8px',
+                        background: 'rgba(171, 53, 19, 0.08)',
+                        border: '1px solid rgba(171, 53, 19, 0.28)',
+                        fontSize: '0.82rem',
+                      }}
+                    >
+                      <AlertCircle size={15} style={{ color: 'var(--brand-coral)', flexShrink: 0, marginBlockStart: '2px' }} />
+                      <span>{authError}</span>
+                    </div>
+                  )}
                 </div>
-              )}
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.65rem', paddingBlockStart: '0.2rem', color: 'var(--ink-muted)' }}>
+                  <span className="font-mono-sm">NO FEEDS · NO STREAKS</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono-sm">7 LANGUAGES</span>
+                </div>
+              </div>
+
+              {/* Right: Defining Forest-Ink Voice Companion Stage + Layered Marginalia Slip */}
+              <div style={{ position: 'relative', paddingBlockEnd: '1.75rem' }}>
+                <div className="stitch-forest-stage">
+                  {/* Top Bar */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                      <span className="mempa-dot-coral" aria-hidden="true" />
+                      <span className="font-mono-sm" style={{ color: '#d5fae2', letterSpacing: '0.07em' }}>
+                        MEMPA · VOICE COMPANION
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="stitch-sim-btn"
+                      onClick={handleToggleHeroSim}
+                    >
+                      {simRunning ? <Square size={12} /> : <Play size={12} />}
+                      <span>{simRunning ? 'Stop Demo' : 'Simulate Voice'}</span>
+                    </button>
+                  </div>
+
+                  {/* State Switcher Pills */}
+                  <div role="group" aria-label="Preview companion state" className="mempa-state-pills" style={{ alignSelf: 'flex-start' }}>
+                    {(['listening', 'thinking', 'speaking'] as const).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        className={`mempa-state-pill ${heroState === st ? 'active' : ''}`}
+                        onClick={() => {
+                          clearSimTimers();
+                          setSimRunning(false);
+                          setHeroState(st);
+                        }}
+                      >
+                        {st === 'listening' ? 'Listening' : st === 'thinking' ? 'Thinking' : 'Speaking'}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Spoken-Ribbon + Subtle Listening Facial Feature */}
+                  <div className="stitch-presence-well">
+                    <MempaPresenceRibbon state={heroState} />
+                    <span className="font-mono-sm" style={{ color: '#d5fae2', textAlign: 'center', letterSpacing: '0.05em' }}>
+                      {heroCaption}
+                    </span>
+                  </div>
+
+                  {/* Conversational Exchange */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '0.5rem' }}>
+                      <span className="font-mono-sm" style={{ color: '#fd6f49' }}>{heroTag}</span>
+                      <span className="font-mono-sm" style={{ color: 'rgba(213,250,226,0.72)' }}>VOICE</span>
+                    </div>
+                    <blockquote style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.14rem', lineHeight: 1.42, color: '#fcf9f4' }}>
+                      {heroQuote}
+                    </blockquote>
+                  </div>
+
+                  {/* Margin-Tick Reading Progress Ruler */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', paddingBlockStart: '0.55rem', borderBlockStart: '1px solid rgba(213,250,226,0.16)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'var(--font-mono)', fontSize: '0.7rem', color: '#d5fae2' }}>
+                      <span>THE DAWN OF EVERYTHING</span>
+                      <span>{heroMins} / 25 MIN TODAY</span>
+                    </div>
+                    <svg viewBox="0 0 300 14" style={{ inlineSize: '100%', blockSize: '14px', overflow: 'visible' }} aria-hidden="true">
+                      <line x1="0" y1="7" x2="300" y2="7" stroke="#D5FAE2" strokeOpacity="0.28" strokeWidth="1" />
+                      <line x1="0" y1="7" x2={heroProgressX} y2="7" stroke="#D5FAE2" strokeWidth="1.75" />
+                      <line x1="0" y1="3" x2="0" y2="11" stroke="#D5FAE2" strokeWidth="1" />
+                      <line x1="150" y1="4" x2="150" y2="10" stroke="#D5FAE2" strokeWidth="1" />
+                      <line x1="300" y1="3" x2="300" y2="11" stroke="#D5FAE2" strokeOpacity="0.4" strokeWidth="1" />
+                      <circle cx={heroProgressX} cy="7" r="4" fill="#FD6F49" />
+                    </svg>
+                  </div>
+                </div>
+
+                {/* Layered Marginalia Slip overlapping bottom edge */}
+                <div className="stitch-marginalia-slip">
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.12rem' }}>
+                    <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase' }}>
+                      YOUR SPOKEN NOTE · CONNECTED
+                    </span>
+                    <span style={{ fontSize: '0.84rem', color: 'var(--ink-primary)' }}>
+                      “Environment beats willpower when energy is low.”
+                    </span>
+                  </div>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--brand-forest)', flexShrink: 0 }} onClick={scrollToSignIn}>
+                    See in Memory →
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
+        </section>
 
-          {/* Right: Live Editorial Companion Preview Card */}
-          <aside className="landing-hero-preview" aria-label="Mempa companion preview">
-            <div className="landing-preview-stage">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+        {/* 2. THREE USER STORIES: VISUAL STORYTELLING & INTERACTIVE PLAYGROUNDS */}
+        <section id="highlights" aria-labelledby="highlights-heading" className="landing-container" style={{ paddingBlock: '4rem', borderBlockEnd: '1px solid var(--border-hairline)', display: 'flex', flexDirection: 'column', gap: '4rem' }}>
+          {/* Editorial Manifesto Header */}
+          <div className="stitch-manifesto-grid">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+              <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+                THREE MOMENTS IN A READING LIFE
+              </span>
+              <h2 id="highlights-heading" className="landing-h2" style={{ fontSize: 'clamp(1.65rem, 3vw, 2.35rem)' }}>
+                Mempa doesn’t help you collect more things to read. It helps you actually read,
+                follow through, and remember what matters.
+              </h2>
+            </div>
+            <p style={{ margin: 0, fontSize: '0.94rem', color: 'var(--ink-secondary)', lineHeight: 1.6 }}>
+              From an overflowing reading list to a single quiet session—and the thoughts that stay
+              with you months later.
+            </p>
+          </div>
+
+          {/* STORY 01 · LETTING GO (Text Left + Interactive Backlog Reset Playground Right) */}
+          <article className="stitch-story-row">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', letterSpacing: '0.07em' }}>
+                  STORY 01 · LETTING GO
+                </span>
+                <span style={{ flex: 1, blockSize: '1px', background: 'var(--border-hairline)' }} aria-hidden="true" />
+              </div>
+              <h3 className="landing-h2">Forty-seven saved articles. Zero guilt.</h3>
+              <p className="landing-lead">
+                When your reading list feels heavier than your curiosity, Mempa sits down with you
+                and goes through four items at a time. Keep what matters now, defer the rest, or let
+                it go cleanly.
+              </p>
+              <div className="stitch-quote-callout">
+                “You saved this six months ago during a busy sprint. Still want it on your desk, or
+                shall we let it rest?”
+              </div>
+              <div>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ paddingInline: 0, color: 'var(--brand-forest)', fontWeight: 600 }} onClick={scrollToSignIn}>
+                  Try Backlog Reset <ArrowRight size={14} />
+                </button>
+              </div>
+            </div>
+
+            {/* Interactive Backlog Reset Playground */}
+            <div className="stitch-playground-box">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBlockEnd: '0.65rem', borderBlockEnd: '1px solid var(--border-hairline)' }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
                   <span className="mempa-dot-coral" aria-hidden="true" />
-                  <span className="font-mono-sm" style={{ color: '#d5fae2', letterSpacing: '0.07em' }}>
-                    MEMPA · WITH YOU TODAY
+                  <span className="font-mono-sm" style={{ color: 'var(--brand-forest)' }}>
+                    INTERACTIVE · BACKLOG RESET
                   </span>
                 </span>
-                <span className="font-mono-sm" style={{ color: '#fd6f49' }}>ALWAYS-ON VOICE</span>
+                <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>{savedTotal} SAVED</span>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
-                <MempaPresenceRibbon state="speaking" compact />
-                <blockquote style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.16rem', lineHeight: 1.42, color: '#fcf9f4' }}>
-                  “You planned to finish <em>Thinking, Fast and Slow</em> Chapter 1 by Friday. Shall we take 15 quiet minutes today?”
-                </blockquote>
-              </div>
+              <div className={`stitch-triage-card ${triageExiting ? 'exiting' : ''}`}>
+                {triageIdx < TRIAGE_ITEMS.length ? (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                        <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>
+                          {TRIAGE_ITEMS[triageIdx].meta}
+                        </span>
+                        <h4 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.22rem', fontWeight: 600 }}>
+                          {TRIAGE_ITEMS[triageIdx].title}
+                        </h4>
+                        <span style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+                          {TRIAGE_ITEMS[triageIdx].sub}
+                        </span>
+                      </div>
+                      <span className="memory-cat-pill">{triageIdx + 1} / {TRIAGE_ITEMS.length}</span>
+                    </div>
 
-              <div className="landing-preview-transcript">
-                <div>
-                  <strong className="font-mono-sm" style={{ color: '#fd6f49', marginInlineEnd: '0.4rem' }}>YOU ·</strong>
-                  <span>Yesterday was hectic after work — can we start with 5 minutes?</span>
-                </div>
-                <div>
-                  <strong className="font-mono-sm" style={{ color: '#d5fae2', marginInlineEnd: '0.4rem' }}>MEMPA ·</strong>
-                  <span>Of course. I’ve eased today to a 5-minute start and moved your target by two days.</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="landing-preview-card">
-              <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>TODAY’S COMMITMENT · 15 MIN · EN / हिन्दी</span>
-              <strong style={{ fontFamily: 'var(--font-serif)', fontSize: '1.22rem', color: 'var(--ink-primary)' }}>
-                Thinking, Fast and Slow
-              </strong>
-              <span style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
-                Daniel Kahneman · Chapter 1 · Persistent position &amp; bookmarks
-              </span>
-              <MarginTickRuler pct={64} label="64% · ~10 min left" />
-            </div>
-          </aside>
-        </section>
-
-        {/* 2. CAPABILITIES SECTION */}
-        <section id="capabilities" className="landing-section">
-          <div className="landing-section-head">
-            <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-              CAPABILITIES
-            </span>
-            <h2 className="landing-h2">Built for readers who want to finish and remember</h2>
-            <p className="landing-lead">
-              Not a content feed, not a generic chatbot, and not an audiobook app — Mempa focuses
-              entirely on your own books, articles, PDFs, papers, and newsletters.
-            </p>
-          </div>
-
-          <div className="landing-capabilities-grid">
-            {CAPABILITIES.map((cap) => {
-              const Icon = cap.icon;
-              return (
-                <article key={cap.title} className="landing-cap-card">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-                    <span className="landing-cap-icon" aria-hidden="true">
-                      <Icon size={17} />
-                    </span>
-                    <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', letterSpacing: '0.06em' }}>
-                      {cap.kicker}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', paddingBlockStart: '0.65rem', borderBlockStart: '1px solid var(--border-hairline)' }}>
+                      <button type="button" className="btn btn-primary btn-sm" onClick={() => handleTriageChoice('Read Now')}>
+                        Read Now
+                      </button>
+                      <button type="button" className="btn btn-soft btn-sm" onClick={() => handleTriageChoice('Commit to Later')}>
+                        Commit to Later
+                      </button>
+                      <button type="button" className="btn btn-soft btn-sm" onClick={() => handleTriageChoice('Keep in Background')}>
+                        Keep in Background
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => handleTriageChoice('Archive & Let Go')}>
+                        Archive &amp; Let Go
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                    <span className="font-mono-sm" style={{ color: 'var(--brand-forest)' }}>GROUP CLEARED</span>
+                    <h4 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.22rem', fontWeight: 600 }}>
+                      Your reading desk feels light again.
+                    </h4>
+                    <span style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
+                      4 items triaged without guilt. Ready for a calm session.
                     </span>
                   </div>
-                  <h3 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.24rem', fontWeight: 600, color: 'var(--ink-primary)' }}>
-                    {cap.title}
-                  </h3>
-                  <p style={{ margin: 0, fontSize: '0.9rem', lineHeight: 1.58, color: 'var(--ink-secondary)' }}>
-                    {cap.body}
+                )}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+                <span>{triageFeedback}</span>
+                {triageIdx >= TRIAGE_ITEMS.length && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ color: 'var(--brand-forest)' }}
+                    onClick={() => {
+                      setTriageIdx(0);
+                      setSavedTotal(47);
+                      setTriageFeedback('Tap any choice above to see Mempa clear the deck.');
+                    }}
+                  >
+                    Replay 4 items ↺
+                  </button>
+                )}
+              </div>
+            </div>
+          </article>
+
+          {/* STORY 02 · QUIET FOCUS (Interactive Quiet Reader Left + Text Right) */}
+          <article className="stitch-story-row reverse">
+            {/* Interactive Quiet Reader + Overlapping Library Collection Peek */}
+            <div style={{ position: 'relative', paddingBlockEnd: '2rem' }}>
+              <div className="stitch-triage-card" style={{ gap: '0.9rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', paddingBlockEnd: '0.55rem', borderBlockEnd: '1px solid var(--border-hairline)' }}>
+                  <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>INTERACTIVE · QUIET READER</span>
+                  <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>{readerMin} / 25 MIN TODAY</span>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  <h4 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.22rem', fontWeight: 600 }}>
+                    The Dawn of Everything
+                  </h4>
+                  <p style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.02rem', color: 'var(--ink-secondary)', lineHeight: 1.6 }}>
+                    “If we want to understand how human societies organised themselves before states,
+                    we have to look at seasonal rhythm rather than permanent hierarchy…”
                   </p>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* 3. HOW IT WORKS */}
-        <section id="how-it-works" className="landing-section">
-          <div className="landing-section-head">
-            <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-              HOW IT WORKS
-            </span>
-            <h2 className="landing-h2">A calm daily rhythm in three steps</h2>
-          </div>
-
-          <div className="landing-steps-grid">
-            <div className="landing-step-card">
-              <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>01 · ADD &amp; COMMIT</span>
-              <h3>Save a book, article, or PDF</h3>
-              <p>
-                Mempa immediately checks in by voice so you can set a realistic 10–30 minute rhythm
-                — or park it quietly in Waiting with zero pressure.
-              </p>
-            </div>
-            <div className="landing-step-card">
-              <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>02 · READ &amp; REFLECT</span>
-              <h3>Read distraction-free, talk naturally</h3>
-              <p>
-                Bookmark passages, capture thoughts, and speak with Mempa in your preferred Indian
-                or English language — interrupting naturally anytime.
-              </p>
-            </div>
-            <div className="landing-step-card">
-              <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>03 · REMEMBER &amp; APPLY</span>
-              <h3>Watch your memory compound</h3>
-              <p>
-                Review Learned, Personal, Connected, Evolving, and Applied ideas with full source
-                provenance — and correct or delete anything Mempa remembers.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* 4. USER STORIES */}
-        <section id="user-stories" className="landing-section">
-          <div className="landing-section-head">
-            <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-              USER STORIES
-            </span>
-            <h2 className="landing-h2">How real readers use Mempa every day</h2>
-          </div>
-
-          <div className="landing-stories-grid">
-            {USER_STORIES.map((story) => (
-              <article key={story.persona} className="landing-story-card">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                  <strong style={{ fontSize: '0.94rem', color: 'var(--brand-forest)' }}>{story.persona}</strong>
-                  <span style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>{story.challenge}</span>
                 </div>
-                <blockquote style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.1rem', lineHeight: 1.5, color: 'var(--ink-primary)' }}>
-                  {story.quote}
-                </blockquote>
-                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-secondary)', paddingBlockStart: '0.5rem', borderBlockStart: '1px solid var(--border-hairline)' }}>
-                  <strong style={{ color: 'var(--ink-primary)' }}>Outcome:</strong> {story.outcome}
+
+                {/* Interactive Margin-Tick Progress Ruler */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                  <svg viewBox="0 0 360 14" style={{ inlineSize: '100%', blockSize: '14px', overflow: 'visible' }} aria-hidden="true">
+                    <line x1="0" y1="7" x2="360" y2="7" stroke="#C1C8C2" strokeWidth="1" />
+                    <line x1="0" y1="7" x2={readerProgressX} y2="7" stroke="#032517" strokeWidth="2" />
+                    <line x1="0" y1="3" x2="0" y2="11" stroke="#032517" strokeWidth="1" />
+                    <line x1="180" y1="4" x2="180" y2="10" stroke="#032517" strokeWidth="1" />
+                    <line x1="360" y1="3" x2="360" y2="11" stroke="#C1C8C2" strokeWidth="1" />
+                    <circle cx={readerProgressX} cy="7" r="4.5" fill="#E05A36" />
+                  </svg>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <div style={{ display: 'inline-flex', gap: '0.25rem' }} role="group" aria-label="Jump reading time">
+                      {[5, 12, 18, 25].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          className={`btn btn-sm ${readerMin === m ? 'btn-soft' : 'btn-ghost'}`}
+                          style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', padding: '0.15rem 0.45rem' }}
+                          onClick={() => setReaderMin(m)}
+                        >
+                          {m}m
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ borderRadius: '9999px', background: 'var(--brand-coral)', color: '#fff', borderColor: 'var(--brand-coral)' }}
+                      onClick={() => setReaderDrawerOpen((v) => !v)}
+                    >
+                      {readerDrawerOpen ? 'Hide Mempa' : 'Talk to Mempa'}
+                    </button>
+                  </div>
+                </div>
+
+                {readerDrawerOpen && (
+                  <div style={{ background: '#032517', color: '#fcf9f4', borderRadius: '8px', padding: '0.85rem 1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', flex: 1, minInlineSize: '200px' }}>
+                      <MempaPresenceRibbon state="speaking" compact />
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.1rem' }}>
+                        <span className="font-mono-sm" style={{ color: '#fd6f49' }}>MEMPA · SUMMONED</span>
+                        <span style={{ fontSize: '0.84rem' }}>
+                          {readerMin >= 25
+                            ? '“25 minutes complete! Want to capture one spoken reflection before closing?”'
+                            : '“Want to save that seasonal-rhythm point as a Personal note?”'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Overlapping Library Collection Peek */}
+              <div className="stitch-lib-peek">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>LIBRARY · COLLECTIONS</span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ fontSize: '0.72rem', padding: '0.1rem 0.3rem', color: 'var(--brand-forest)' }}
+                    onClick={() => setLibExpanded((v) => !v)}
+                  >
+                    {libExpanded ? 'Collapse' : 'Expand'}
+                  </button>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', fontWeight: 600, color: 'var(--brand-forest)' }}>
+                  <span>Psychology</span>
+                  <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>12</span>
+                </div>
+                {libExpanded && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.18rem', paddingInlineStart: '0.65rem', fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>↳ Behavioural Psychology</span>
+                      <span className="font-mono-sm">5</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>↳ Cognitive Psychology</span>
+                      <span className="font-mono-sm">4</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', letterSpacing: '0.07em' }}>
+                  STORY 02 · QUIET FOCUS
+                </span>
+                <span style={{ flex: 1, blockSize: '1px', background: 'var(--border-hairline)' }} aria-hidden="true" />
+              </div>
+              <h3 className="landing-h2">Quiet while you read. Present the moment you want to talk.</h3>
+              <p className="landing-lead">
+                Scrub the Margin-Tick ruler or summon Mempa right inside the page. Your Library
+                stays neatly organised into nested topic collections, while your reading stays calm
+                and uninterrupted.
+              </p>
+              <div>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ paddingInline: 0, color: 'var(--brand-forest)', fontWeight: 600 }} onClick={scrollToSignIn}>
+                  Open Reader <ArrowRight size={14} />
+                </button>
+              </div>
+            </div>
+          </article>
+
+          {/* STORY 03 · LIVING MEMORY */}
+          <article id="memory-system" className="stitch-story-row">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', letterSpacing: '0.07em' }}>
+                  STORY 03 · LIVING MEMORY
+                </span>
+                <span style={{ flex: 1, blockSize: '1px', background: 'var(--border-hairline)' }} aria-hidden="true" />
+              </div>
+              <h3 className="landing-h2">Commitments kept with empathy. Ideas that stay connected.</h3>
+              <p className="landing-lead">
+                Instead of guilt-inducing streaks, Mempa remembers what you promised to read and
+                adapts when life gets busy. Click any memory category on the right to see how your
+                thoughts evolve.
+              </p>
+
+              <div className="stitch-playground-box" style={{ gap: '0.45rem' }}>
+                <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>VOICE CHECK-IN · THURSDAY</span>
+                <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--ink-primary)', lineHeight: 1.5 }}>
+                  “You wanted to finish Chapter 4 before Friday. Today’s been packed—shall we do a
+                  calm 10-minute session tonight instead?”
                 </p>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                  {story.tags.map((t) => (
-                    <span key={t} className="memory-cat-pill" style={{ fontSize: '0.72rem' }}>
-                      {t}
-                    </span>
-                  ))}
+              </div>
+            </div>
+
+            {/* Interactive My Memory Marginalia Thread */}
+            <div className="stitch-triage-card" style={{ gap: '0.95rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', paddingBlockEnd: '0.55rem', borderBlockEnd: '1px solid var(--border-hairline)' }}>
+                <span className="font-mono-sm" style={{ color: 'var(--brand-forest)' }}>
+                  INTERACTIVE · MY MEMORY THREAD
+                </span>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ fontSize: '0.76rem', color: 'var(--brand-forest)', padding: 0 }} onClick={scrollToSignIn}>
+                  Explore My Memory →
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }} role="group" aria-label="Filter memory category">
+                {(['learned', 'personal', 'connected', 'evolving', 'applied'] as const).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    className={`commitment-chip ${memCat === cat ? 'selected' : ''}`}
+                    style={{ padding: '0.28rem 0.72rem', fontSize: '0.78rem' }}
+                    onClick={() => setMemCat(cat)}
+                  >
+                    {cat.charAt(0).toUpperCase() + cat.slice(1)}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ borderInlineStart: '2px solid var(--coral-accent)', paddingInlineStart: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                  <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>{activeMem.tag}</span>
+                  <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>{activeMem.time}</span>
                 </div>
-              </article>
-            ))}
+                <p style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.14rem', lineHeight: 1.48, color: 'var(--ink-primary)' }}>
+                  {activeMem.quote}
+                </p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem', fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                  <span className="memory-cat-pill">{activeMem.a}</span>
+                  <svg viewBox="0 0 44 12" style={{ inlineSize: '40px', blockSize: '12px' }} aria-hidden="true">
+                    <path d="M2 6 Q22 1 42 6" fill="none" stroke="#E05A36" strokeWidth="1.5" strokeDasharray="4 3" />
+                  </svg>
+                  <span className="memory-cat-pill">{activeMem.b}</span>
+                </div>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        {/* 3. VOICE-FIRST & MULTILINGUAL COMPANION SHOWCASE (7 LANGUAGES) */}
+        <section id="voice-companion" aria-labelledby="voice-heading" className="landing-container" style={{ paddingBlock: '3.5rem', borderBlockEnd: '1px solid var(--border-hairline)' }}>
+          <div className="stitch-multilingual-band">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <span className="font-mono-sm" style={{ color: '#fd6f49', letterSpacing: '0.07em' }}>
+                TALK TO MEMPA · 7 LANGUAGES
+              </span>
+              <h2 id="voice-heading" style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: 'clamp(1.6rem, 2.6vw, 2.1rem)', fontWeight: 600, color: '#fcf9f4', lineHeight: 1.2 }}>
+                Speak naturally. Interrupt anytime. Switch to typing in a quiet room.
+              </h2>
+              <p style={{ margin: 0, fontSize: '0.94rem', color: '#d5fae2', lineHeight: 1.58 }}>
+                Talk in English or code-mix across Hindi, Kannada, Tamil, Telugu, Bengali, and
+                Malayalam. Mempa remembers what you said and cites your own words.
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }} role="group" aria-label="Sample companion languages">
+                {SITE_LANG_CHIPS.map((c) => (
+                  <button
+                    key={c.key}
+                    type="button"
+                    className={`stitch-lang-chip ${siteLang === c.key ? 'active' : ''}`}
+                    onClick={() => setSiteLang(c.key)}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="stitch-lang-transcript-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="font-mono-sm" style={{ color: '#fd6f49' }}>MEMPA · LIVE TRANSCRIPT</span>
+                <span className="font-mono-sm" style={{ color: '#d5fae2' }}>{activeLangQuote.badge}</span>
+              </div>
+              <p style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.16rem', lineHeight: 1.5, color: '#fcf9f4' }}>
+                {activeLangQuote.text}
+              </p>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', paddingBlockStart: '0.55rem', borderBlockStart: '1px solid rgba(213,250,226,0.18)' }}>
+                <span className="font-mono-sm" style={{ color: '#d5fae2' }}>REMEMBERS PROMISES · CITES SOURCES</span>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ color: '#fd6f49', padding: 0 }} onClick={scrollToSignIn}>
+                  Open Talk to Mempa →
+                </button>
+              </div>
+            </div>
           </div>
         </section>
 
-        {/* 5. BOTTOM CONVERSION BAND */}
-        <section className="landing-cta-band" aria-label="Get started with Mempa">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', maxInlineSize: '560px' }}>
-            <span className="font-mono-sm" style={{ color: '#fd6f49', letterSpacing: '0.07em' }}>
-              READY FOR CALMER READING?
+        {/* 4. EDITORIAL COLOPHON & CALM PRIMARY CTA */}
+        <section id="restraint" aria-labelledby="closing-heading" className="stitch-paper-grain">
+          <div className="landing-container" style={{ maxInlineSize: '780px', paddingBlock: '4rem', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem' }}>
+            <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', letterSpacing: '0.07em' }}>
+              NO FEEDS · NO STREAKS · NO NOISE
             </span>
-            <h2 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.85rem', fontWeight: 600, color: '#fcf9f4' }}>
-              Start reading with a companion that remembers.
+            <h2 id="closing-heading" className="landing-h2" style={{ fontSize: 'clamp(1.75rem, 3vw, 2.35rem)' }}>
+              Make room for the books and ideas that genuinely matter.
             </h2>
-            <p style={{ margin: 0, fontSize: '0.9rem', color: '#d5fae2', lineHeight: 1.55 }}>
-              Sign in with Google to keep your reading commitments, bookmarks, and memory safely tied to your account.
+            <p className="landing-lead" style={{ maxInlineSize: '560px' }}>
+              Sign in with Google to step into today’s reading desk, lighten an old backlog without
+              guilt, or start an always-on voice conversation with Mempa.
             </p>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', alignItems: 'flex-start' }}>
-            {configured && googleClientId ? (
-              <div ref={footerBtnRef} />
-            ) : (
-              <button
-                type="button"
-                className="mempa-voice-primary-btn"
-                onClick={onEnterLocalPreview}
-              >
-                <span>Open Mempa Locally</span>
-                <ArrowRight size={15} />
-              </button>
-            )}
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.76rem', color: '#d5fae2' }}>
-              <ShieldCheck size={14} /> No ads · Never fabricates progress · Correct or delete any memory
-            </span>
+            <div style={{ paddingBlockStart: '0.35rem' }}>
+              {configured && googleClientId ? (
+                <div ref={closingGsiRef} />
+              ) : (
+                <button type="button" className="btn btn-primary" onClick={onEnterLocalPreview}>
+                  <span>Open Today’s Desk</span>
+                  <ArrowRight size={15} />
+                </button>
+              )}
+            </div>
           </div>
         </section>
       </main>
+
+      {/* Editorial Site Footer */}
+      <footer style={{ borderBlockStart: '1px solid var(--border-hairline)', background: 'var(--bg-canvas, #fcf9f4)' }}>
+        <div className="landing-header-inner" style={{ paddingBlock: '1.25rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+            <span style={{ fontFamily: 'var(--font-serif)', fontSize: '1.1rem', fontWeight: 600, color: 'var(--brand-forest)' }}>
+              mempa
+            </span>
+            <span aria-hidden="true" style={{ color: 'var(--border-strong)' }}>·</span>
+            <span style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
+              Conversational reading companion
+            </span>
+          </div>
+          <nav aria-label="Footer" style={{ display: 'flex', flexWrap: 'wrap', gap: '1.1rem', fontSize: '0.84rem' }}>
+            <a href="#highlights" style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>Highlights</a>
+            <a href="#voice-companion" style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>Voice Companion</a>
+            <a href="#memory-system" style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>My Memory</a>
+            <a href="#restraint" style={{ color: 'var(--ink-secondary)', textDecoration: 'none' }}>Philosophy</a>
+          </nav>
+        </div>
+      </footer>
     </div>
   );
 }
