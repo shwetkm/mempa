@@ -147,6 +147,19 @@ const SITE_LANG_QUOTES: Record<SiteLangKey, { badge: string; bcp47: string; text
 
 type ReaderAgentMode = 'checkpoints' | 'highlight' | 'lastpage';
 
+const SARVAM_STACK_MODELS: Array<{ model: string; role: string }> = [
+  { model: 'sarvam-105b', role: 'Voice agent tool-calling & memory reasoning' },
+  { model: 'saaras:v4', role: 'Live multilingual speech recognition & barge-in' },
+  { model: 'bulbul:v4-flash', role: 'Low-latency conversational voice synthesis' },
+  { model: 'sarvam-prism', role: 'Structured recall & reading-state evaluation' },
+  { model: 'sarvam-vision', role: 'PDF & document layout extraction' },
+  { model: 'mayura:v1', role: 'Multilingual & Indic translation' },
+];
+
+const BASE_ASSET_URL = import.meta.env.BASE_URL || '/';
+const SARVAM_WORDMARK_BLACK = `${BASE_ASSET_URL}brand/sarvam-wordmark-black.svg`;
+const SARVAM_WORDMARK_WHITE = `${BASE_ASSET_URL}brand/sarvam-wordmark-white.svg`;
+
 function GoogleLogoSvg() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
@@ -635,7 +648,7 @@ export function LandingPageView({
           <nav aria-label="Primary" className="landing-nav-links">
             <a href="#why-mempa" onClick={(e) => scrollToSection('why-mempa', e)}>Why Mempa</a>
             <a href="#try-live" onClick={(e) => scrollToSection('try-live', e)}>Try Live</a>
-            <a href="#voice-companion" onClick={(e) => scrollToSection('voice-companion', e)}>7 Languages</a>
+            <a href="#voice-companion" onClick={(e) => scrollToSection('voice-companion', e)}>Sarvam AI Stack</a>
           </nav>
 
           <button
@@ -844,6 +857,22 @@ export function LandingPageView({
                       <span>{authError}</span>
                     </div>
                   )}
+
+                  <a
+                    href="#voice-companion"
+                    onClick={(e) => scrollToSection('voice-companion', e)}
+                    className="lp-sarvam-inline"
+                    style={{ textDecoration: 'none', paddingBlockStart: '0.35rem', alignSelf: 'flex-start' }}
+                  >
+                    <span>Powered by</span>
+                    <img
+                      src={SARVAM_WORDMARK_BLACK}
+                      alt="Sarvam AI"
+                      width={82}
+                      height={13}
+                      className="lp-sarvam-wordmark"
+                    />
+                  </a>
                 </div>
               </div>
 
@@ -1246,7 +1275,7 @@ export function LandingPageView({
           </div>
         </section>
 
-        {/* 4. COMPACT 7-LANGUAGE VOICE STRIP */}
+        {/* 4. POWERED BY SARVAM AI — 7 LANGUAGES & LIVE MODELS STACK */}
         <section
           id="voice-companion"
           aria-labelledby="voice-heading"
@@ -1255,9 +1284,18 @@ export function LandingPageView({
         >
           <div className="stitch-multilingual-band">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
-              <span className="font-mono-sm" style={{ color: '#fd6f49', letterSpacing: '0.07em' }}>
-                7 LANGUAGES · SARVAM AI
-              </span>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+                <span className="font-mono-sm" style={{ color: '#fd6f49', letterSpacing: '0.07em' }}>
+                  POWERED BY
+                </span>
+                <img
+                  src={SARVAM_WORDMARK_WHITE}
+                  alt="Sarvam AI"
+                  width={101}
+                  height={16}
+                  className="lp-sarvam-wordmark lg"
+                />
+              </div>
               <h2
                 id="voice-heading"
                 style={{
@@ -1269,7 +1307,7 @@ export function LandingPageView({
                   lineHeight: 1.2,
                 }}
               >
-                Speak in English or code-mix freely. Interrupt anytime.
+                Speak in English or code-mix across 7 languages.
               </h2>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }} role="group" aria-label="Sample languages">
                 {SITE_LANG_CHIPS.map((c) => (
@@ -1308,6 +1346,20 @@ export function LandingPageView({
               >
                 {activeLangQuote.text}
               </p>
+            </div>
+
+            <div className="lp-sarvam-stack-divider">
+              <span className="font-mono-sm" style={{ color: 'rgba(213, 250, 226, 0.76)', letterSpacing: '0.07em' }}>
+                SARVAM MODELS &amp; APIS USED BY MEMPA
+              </span>
+              <div className="lp-sarvam-models-grid">
+                {SARVAM_STACK_MODELS.map((item) => (
+                  <div key={item.model} className="lp-sarvam-model-item">
+                    <code>{item.model}</code>
+                    <span>{item.role}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </section>
@@ -1358,8 +1410,15 @@ export function LandingPageView({
           <span style={{ fontFamily: 'var(--font-serif)', fontSize: '1.05rem', fontWeight: 600, color: 'var(--brand-forest)' }}>
             mempa
           </span>
-          <span style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
-            Voice-first AI reading agent
+          <span className="lp-sarvam-inline">
+            <span>Powered by</span>
+            <img
+              src={SARVAM_WORDMARK_BLACK}
+              alt="Sarvam AI"
+              width={76}
+              height={12}
+              style={{ display: 'block', blockSize: '12px', inlineSize: 'auto' }}
+            />
           </span>
         </div>
       </footer>
