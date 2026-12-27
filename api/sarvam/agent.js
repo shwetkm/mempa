@@ -1186,6 +1186,55 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
       }
     }
 
+    // Deterministic Page-Jump Rescue: if user asked to jump to a specific page OR Mempa claimed
+    // to jump/go to a page ("page 136 पर जा रही हूँ" / "jumping to page 136") without emitting
+    // `open_book` with `pageNumber`, inject it directly so the Reader ALWAYS turns to that exact page!
+    if (!userIsInterruptingNo) {
+      const msgPageMatch =
+        message.match(/\b(?:page|pg|p\.)\s*(?:number|no\.?)?\s*(\d{1,4})\b/i) ||
+        message.match(/(?:पेज|पृष्ठ)\s*(?:नंबर|संख्या)?\s*(\d{1,4})/i) ||
+        message.match(/\b(\d{1,4})\s*(?:पेज|पृष्ठ)\b/i);
+      const replyPageMatch =
+        cleanedReply.match(/\b(?:page|pg|p\.)\s*(?:number|no\.?)?\s*(\d{1,4})\b/i) ||
+        cleanedReply.match(/(?:पेज|पृष्ठ)\s*(?:नंबर|संख्या)?\s*(\d{1,4})/i);
+      const userWantsPageJump =
+        Boolean(msgPageMatch) &&
+        /(open|go|jump|turn|skip|flip|move|show|take|जाओ|जाइए|खोलो|खोलिए|चलो|चलिए|दिखाओ|पे जा|पर जा)/i.test(
+          message,
+        );
+      const replyClaimsPageJump =
+        Boolean(replyPageMatch) &&
+        /(जा रही|जा रहा|jump कर|खोल रही|खोल रहा|jumping to|going to|turning to|opening page|switched to page)/i.test(
+          cleanedReply,
+        );
+      const rescuedPageNum = userWantsPageJump
+        ? Number(msgPageMatch[1])
+        : replyClaimsPageJump
+          ? Number(replyPageMatch[1])
+          : null;
+      const alreadyHasPageCall = sanitizedTools.some(
+        (tc) =>
+          tc.tool === 'open_book' &&
+          (typeof tc.args?.pageNumber === 'number' || typeof tc.args?.page === 'number'),
+      );
+      if (rescuedPageNum && rescuedPageNum >= 1 && !alreadyHasPageCall) {
+        const jumpTargetBook = activeBook || findMatchingBook(`${message} ${cleanedReply}`, books, null);
+        if (jumpTargetBook?.id) {
+          const existingOpen = sanitizedTools.find(
+            (tc) => tc.tool === 'open_book' && tc.args?.bookId === jumpTargetBook.id,
+          );
+          if (existingOpen) {
+            existingOpen.args = { ...existingOpen.args, pageNumber: rescuedPageNum };
+          } else {
+            sanitizedTools.push({
+              tool: 'open_book',
+              args: { bookId: jumpTargetBook.id, pageNumber: rescuedPageNum },
+            });
+          }
+        }
+      }
+    }
+
     if (
       !isClarifyingQuestion &&
       !userIsInterruptingNo &&
