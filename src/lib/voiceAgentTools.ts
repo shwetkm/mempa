@@ -63,6 +63,10 @@ export type VoiceAgentToolHandlers = {
   onAssignBookCollection: (bookId: string, collectionId: string, remove?: boolean) => void;
   onSaveNote: (bookId: string, text: string, blockId?: string) => void;
   onSaveHighlight: (bookId: string, text: string, color?: HighlightColor) => void;
+  onRemoveHighlight?: (
+    bookId: string,
+    opts: { quotes?: string[]; clearAll?: boolean; pageNumber?: number },
+  ) => number;
   onToggleBookmark: (bookId: string, bookmark: Omit<ReadingBookmark, 'id' | 'createdAt'>) => void;
   onAddMemory: (item: Omit<StructuredMemoryItem, 'id' | 'createdAt' | 'updatedAt'>) => void;
   onAddDerivedInsight?: (draft: {
@@ -721,7 +725,8 @@ export function executeVoiceAgentTools(
       case 'save_note_or_highlight': {
         const book = resolveBook(h.books, h.focusBook, args.bookId, args.title);
         if (!book) break;
-        const kind = String(args.kind || 'note');
+        const kind = String(args.kind || 'note').toLowerCase();
+        const rawAction = String(args.action || '').toLowerCase();
         const text = String(args.text || args.quote || '').trim();
         const rawQuotes = Array.isArray(args.quotes)
           ? args.quotes.map((q) => String(q || '').trim()).filter(Boolean)
@@ -729,6 +734,45 @@ export function executeVoiceAgentTools(
         const color: HighlightColor = VALID_HIGHLIGHT_COLORS.has(args.color as HighlightColor)
           ? (args.color as HighlightColor)
           : 'amber';
+
+        if (
+          kind === 'remove_highlight' ||
+          kind === 'clear_highlights' ||
+          kind === 'delete_highlight' ||
+          rawAction === 'remove' ||
+          rawAction === 'delete' ||
+          rawAction === 'clear' ||
+          rawAction === 'clear_all'
+        ) {
+          if (h.onRemoveHighlight) {
+            const pageNum =
+              typeof args.pageNumber === 'number' && args.pageNumber >= 1
+                ? Math.round(args.pageNumber)
+                : undefined;
+            const clearAll =
+              Boolean(args.clearAll) ||
+              kind === 'clear_highlights' ||
+              rawAction === 'clear_all' ||
+              (rawQuotes.length === 0 && !text && !pageNum);
+            const quotesToRemove = rawQuotes.length > 0 ? rawQuotes : text ? [text] : undefined;
+            const removed = h.onRemoveHighlight(book.id, {
+              quotes: quotesToRemove,
+              clearAll,
+              pageNumber: pageNum,
+            });
+            receipts.push({
+              id: receiptId,
+              tool: 'save_note_or_highlight',
+              label:
+                removed > 0
+                  ? `Removed ${removed} highlight${removed === 1 ? '' : 's'}`
+                  : 'Cleared highlights',
+              detail: pageNum ? `${book.title} · Page ${pageNum}` : book.title,
+              bookId: book.id,
+            });
+          }
+          break;
+        }
 
         if (kind === 'bookmark') {
           h.onToggleBookmark(book.id, {

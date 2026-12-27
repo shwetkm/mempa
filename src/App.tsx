@@ -3610,6 +3610,72 @@ export default function App() {
           if (b && b.highlights.includes(text)) return;
           handleToggleHighlight(bookId, text, color);
         },
+        onRemoveHighlight: (bookId, opts) => {
+          const targetBook = state.books.find((x) => x.id === bookId);
+          if (!targetBook) return 0;
+          const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\u0900-\u0D7F]+/g, ' ').trim();
+          const existingHighlights = targetBook.highlights || [];
+          const existingPdfHighlights = targetBook.pdfHighlights || [];
+
+          let nextHighlights = [...existingHighlights];
+          let nextPdfHighlights = [...existingPdfHighlights];
+
+          if (opts.clearAll && !opts.pageNumber) {
+            nextHighlights = [];
+            nextPdfHighlights = [];
+          } else if (opts.pageNumber && (!opts.quotes || opts.quotes.length === 0)) {
+            const pageRe = new RegExp(`(?:-p|page-)${opts.pageNumber}$`, 'i');
+            const pageText = norm(
+              [...(targetBook.chapters || []).flatMap((c) => c.blocks || []), ...(targetBook.blocks || [])]
+                .filter((blk) => pageRe.test(blk.id))
+                .map((blk) => blk.text)
+                .join(' '),
+            );
+            const removedPdfTexts = new Set(
+              existingPdfHighlights
+                .filter((ph) => ph.pageNumber === opts.pageNumber)
+                .map((ph) => norm(ph.text)),
+            );
+            nextPdfHighlights = existingPdfHighlights.filter((ph) => ph.pageNumber !== opts.pageNumber);
+            nextHighlights = existingHighlights.filter((h) => {
+              const hn = norm(h);
+              if (removedPdfTexts.has(hn)) return false;
+              if (pageText && hn.length >= 8 && pageText.includes(hn)) return false;
+              return true;
+            });
+          } else if (opts.quotes && opts.quotes.length > 0) {
+            const qNorms = opts.quotes.map(norm).filter((q) => q.length >= 3);
+            const matchesAny = (candidate: string) => {
+              const cn = norm(candidate);
+              return qNorms.some((q) => cn.includes(q) || q.includes(cn));
+            };
+            nextHighlights = existingHighlights.filter((h) => !matchesAny(h));
+            nextPdfHighlights = existingPdfHighlights.filter((ph) => !matchesAny(ph.text));
+          }
+
+          const removedCount =
+            Math.max(
+              existingHighlights.length - nextHighlights.length,
+              existingPdfHighlights.length - nextPdfHighlights.length,
+            );
+          setState((prev) => ({
+            ...prev,
+            books: prev.books.map((b) => {
+              if (b.id !== bookId) return b;
+              const nextColors = { ...(b.highlightColors || {}) };
+              for (const key of Object.keys(nextColors)) {
+                if (!nextHighlights.includes(key)) delete nextColors[key];
+              }
+              return {
+                ...b,
+                highlights: nextHighlights,
+                highlightColors: nextColors,
+                pdfHighlights: nextPdfHighlights,
+              };
+            }),
+          }));
+          return removedCount;
+        },
         onToggleBookmark: (bookId, bookmark) => handleToggleBookmark(bookId, bookmark),
         onAddMemory: handleAddStructuredMemory,
         onAddDerivedInsight: handleAddDerivedInsight,

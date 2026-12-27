@@ -819,7 +819,7 @@ AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested 
 4. adjust_commitment: {"bookId": "<exact id>", "action": "pause"|"resume"|"reschedule"|"complete"|"cancel", "targetDate": "YYYY-MM-DD"|null, "targetMinutesPerSession": number?, "note": string?} — Pause, reschedule, ease, or finish a commitment.
 5. update_book_status: {"bookId": "<exact id>", "status": "reading"|"planned"|"waiting"|"finished"|"archived"} — Change a book's reading state or archive/let go.
 6. organize_collection: {"action": "assign"|"remove"|"create_and_assign", "bookId": "<exact id>"?, "collectionName": string, "parentCollectionName": string|null?} — Organize into nested collections.
-7. save_note_or_highlight: {"bookId": "<exact id>", "kind": "highlight"|"note"|"bookmark", "chapterIndex": number (1-based)?, "quotes": ["exact verbatim sentence from Active Section Verbatim Text or Other Sections/Parts Verbatim Excerpts", ...]?, "text": string?, "note": string?, "color": "amber"|"sage"|"rose"|"sky"?} — ACTUALLY HIGHLIGHTS EXACT TEXT INLINE IN YELLOW DIRECTLY INSIDE THE READER PAGE when kind="highlight"! Copy 2-8 exact verbatim sentences into "quotes" (when the user asks for ALL important lines, highlight 4-7 distinct key sentences, NOT just 2!). If highlighting Part 2 while reading Part 1, copy verbatim sentences from "Other Sections/Parts Verbatim Excerpts" and pass chapterIndex: 2. CRITICAL: Leave "note" OMITTED when highlighting unless the user EXPLICITLY asks to write a note/comment — NEVER put robotic meta-logs like "user requested important lines highlighted" into "note"!
+7. save_note_or_highlight: {"bookId": "<exact id>", "kind": "highlight"|"remove_highlight"|"clear_highlights"|"note"|"bookmark", "chapterIndex": number (1-based)?, "quotes": ["exact verbatim sentence", ...]?, "text": string?, "note": string?, "color": "amber"|"sage"|"rose"|"sky"?, "clearAll": boolean?} — Highlight exact text inline in yellow on the page (kind="highlight"), OR DELETE/REMOVE highlights (kind="remove_highlight" with matching "quotes", or kind="clear_highlights" / clearAll: true to remove all highlights in this book or on this page!). When highlighting, copy 2-8 exact verbatim sentences from Active Section Verbatim Text into "quotes". Leave "note" OMITTED when highlighting unless the user EXPLICITLY asks to write a note/comment!
 8. save_memory: {"category": "learned"|"personal"|"connected"|"evolving"|"applied", "facet": "priority"|"pattern"|"working_style"?, "content": string, "sourceBookId": "<exact id>"?, "evidenceQuote": string?} — Save a user priority/goal (facet="priority"), reading completion/drop-off pattern or blocker (facet="pattern"), or preference/background/working style (facet="working_style") into Memory so Mempa personalizes future recommendations and coaching. NEVER use this when the user asks to GO TO / OPEN the Memory tab!
 9. update_or_delete_memory: {"action": "update"|"delete"|"mark_applied", "memoryId": "<exact id>", "newContent": string?, "appliedNote": string?} — Correct, delete, or mark an existing memory as applied.
 10. log_reading_progress: {"bookId": "<exact id>", "minutesRead": number?, "currentPage": number?, "progressPct": number?} — Log offline/physical reading progress ONLY when user says they already read.
@@ -1185,6 +1185,36 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
       }
     }
   }
+
+    // Deterministic Highlight-Delete Rescue: if user asked to delete/remove/clear highlights
+    // ("delete highlights", "remove highlight", "highlights हटा दो", "साफ़ कर दो") and LLM forgot the tool call!
+    if (!userIsInterruptingNo && activeBook?.id) {
+      const mentionsHighlight = /(highlight|हाइलाइट|mark|मार्क)/i.test(message);
+      const wantsDelete =
+        /\b(delete|remove|clear|undo|erase|unhighlight|drop)\b|(हटा|मिटा|डिलीट|साफ|साफ़|खत्म कर)/i.test(
+          message,
+        );
+      const alreadyHasRemove = sanitizedTools.some(
+        (tc) =>
+          tc.tool === 'save_note_or_highlight' &&
+          (['remove_highlight', 'clear_highlights'].includes(String(tc.args?.kind || '').toLowerCase()) ||
+            ['remove', 'delete', 'clear', 'clear_all'].includes(String(tc.args?.action || '').toLowerCase()) ||
+            Boolean(tc.args?.clearAll)),
+      );
+      if (mentionsHighlight && wantsDelete && !alreadyHasRemove) {
+        const wantsAll = /\b(all|every|clear all|everything)\b|(सब|सभी|सारे|सारा)/i.test(message);
+        const wantsCurrentPage = /\b(this page|current page|page)\b|(इस पेज|पेज)/i.test(message);
+        sanitizedTools.push({
+          tool: 'save_note_or_highlight',
+          args: {
+            bookId: activeBook.id,
+            kind: wantsAll || !wantsCurrentPage ? 'clear_highlights' : 'remove_highlight',
+            clearAll: wantsAll || !wantsCurrentPage,
+            ...(wantsCurrentPage && activeBook.currentPage ? { pageNumber: activeBook.currentPage } : {}),
+          },
+        });
+      }
+    }
 
     // Deterministic View-Mode Rescue: ensure switching between PDF mode and Text mode ALWAYS works
     // in both directions (PDF -> Text AND Text -> PDF) on the currently open book!
