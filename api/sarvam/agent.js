@@ -1156,23 +1156,33 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
           cleanedReply,
         ))
     ) {
-      const recentContextText = [
-        message,
-        cleanedReply,
-        ...priorTurns.slice(-2).map((t) => t.content),
-      ].join(' ');
-      // When already in Reader, only rescue a DIFFERENT book so we switch cleanly without re-opening the current one
-      const candidateBooks =
-        surface === 'reader' && activeBook?.id
-          ? (Array.isArray(books) ? books : []).filter((b) => b.id !== activeBook.id)
-          : books;
-      const rescuedBook = findMatchingBook(
-        recentContextText,
-        candidateBooks,
-        surface === 'reader' ? null : activeBook,
-      );
-      if (rescuedBook && rescuedBook.id !== activeBook?.id) {
-        sanitizedTools.push({ tool: 'open_book', args: { bookId: rescuedBook.id } });
+      const compactNorm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9\u0900-\u0D7F]+/g, '');
+      const compactPromptAndReply = compactNorm(`${message} ${cleanedReply}`);
+      const allBooksList = Array.isArray(books) ? books : [];
+
+      // First check if the user/reply explicitly named a specific book (including space-collapsed STT like "screen wise" -> "screenwise")
+      const explicitBookMatch = allBooksList.find((b) => {
+        const titleCompact = compactNorm(b.title);
+        const shortTitle = compactNorm(String(b.title || '').split(/[:·—-]/)[0]);
+        return (
+          (shortTitle.length >= 4 && compactPromptAndReply.includes(shortTitle)) ||
+          (titleCompact.length >= 6 && compactPromptAndReply.includes(titleCompact))
+        );
+      });
+
+      // If the user explicitly asked for the book that is ALREADY open in Reader, never hijack to another book!
+      if (explicitBookMatch && explicitBookMatch.id !== activeBook?.id) {
+        sanitizedTools.push({ tool: 'open_book', args: { bookId: explicitBookMatch.id } });
+      } else if (!explicitBookMatch && surface !== 'reader') {
+        const recentContextText = [
+          message,
+          cleanedReply,
+          ...priorTurns.slice(-2).map((t) => t.content),
+        ].join(' ');
+        const rescuedBook = findMatchingBook(recentContextText, allBooksList, activeBook);
+        if (rescuedBook && rescuedBook.id !== activeBook?.id) {
+          sanitizedTools.push({ tool: 'open_book', args: { bookId: rescuedBook.id } });
+        }
       }
     }
 
