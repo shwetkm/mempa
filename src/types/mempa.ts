@@ -330,6 +330,7 @@ export type ReaderJumpTarget = {
   snippet?: string;
   blockId?: string;
   pageNumber?: number;
+  viewMode?: 'pdf' | 'text';
 };
 
 export type WeeklyReflectionEntry = {

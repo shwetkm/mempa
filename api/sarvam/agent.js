@@ -234,6 +234,23 @@ function buildDeterministicFallback(body) {
     }
   }
 
+  // 2a. Switch Reader view mode (Text mode vs Original PDF mode) on the active/target book
+  const wantsTextMode = /\b(text mode|text view|reading mode|readable text|reader mode)\b|(टेक्स्ट मोड|टेक्स्ट में खोलो)/i.test(message);
+  const wantsPdfMode = /\b(pdf mode|pdf view|original pdf|scanned pdf)\b|(पीडीएफ मोड|पीडीएफ में खोलो)/i.test(message);
+  if ((wantsTextMode || wantsPdfMode) && (activeBook || targetBook)) {
+    const modeBook = activeBook || targetBook;
+    const mode = wantsTextMode ? 'text' : 'pdf';
+    toolCalls.push({
+      tool: 'open_book',
+      args: { bookId: modeBook.id, viewMode: mode },
+    });
+    return {
+      reply: `Switched ${modeBook.title} to ${mode === 'text' ? 'Text' : 'Original PDF'} mode.`,
+      toolCalls,
+      citations: [{ bookId: modeBook.id, title: modeBook.title }],
+    };
+  }
+
   // 2. Navigation / opening a book OR jumping to a specific page (NEVER auto-start Listen mode; never trigger on past-tense "already read")
   const explicitPageMatch =
     message.match(/\b(?:page|pg|p\.)\s*(?:number|no\.?)?\s*(\d{1,4})\b/i) ||
@@ -796,7 +813,7 @@ CURRENT SCREEN: ${surface}
 USER PREFERENCES: dailyGoalMinutes=${preferences.dailyGoalMinutes || 15}, minutesToday=${preferences.minutesToday || 0}, daysReadThisWeek=${preferences.daysReadThisWeek || 0}, skippedToday=${Boolean(preferences.skippedToday)}, language=${effectiveLangCode}, theme=${preferences.appTheme || 'daylight'}.
 
 AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested or clearly implied by the user):
-1. open_book: {"bookId": "<exact id>", "pageNumber": number (1-based)?, "chapterIndex": number (1-based)?, "chapterTitle": string?} — Open a book/article/PDF in the Reader, jump to ANY specific page number (e.g. pageNumber: 75 for page 75, works both on the currently open PDF/book and when opening another book!), OR switch to a specific Part/Chapter (e.g. chapterIndex: 2 for Part 2). ONLY skip calling open_book if CURRENT SCREEN is already "reader", activeBook.id already equals bookId, AND NO pageNumber/chapterIndex/chapterTitle jump was requested!
+1. open_book: {"bookId": "<exact id>", "pageNumber": number (1-based)?, "chapterIndex": number (1-based)?, "chapterTitle": string?, "viewMode": "pdf"|"text"?} — Open a book/article/PDF in the Reader, switch between Original PDF and Text view ("viewMode": "text" or "pdf"), jump to ANY specific page number (e.g. pageNumber: 75), OR switch to a specific Part/Chapter. CRITICAL: When the user says "open this/that book in text mode" or "switch to PDF mode" while reading a book, ALWAYS use CURRENTLY OPEN / FOCUSED ITEM's exact bookId with viewMode ("text" or "pdf") — NEVER open a different book! ONLY skip calling open_book if CURRENT SCREEN is already "reader", activeBook.id already equals bookId, AND NO pageNumber/chapterIndex/chapterTitle/viewMode change was requested!
 2. navigate_to: {"tab": "today"|"library"|"memory"} — Switch workspace screen.
 3. set_reading_commitment: {"bookId": "<exact id>", "targetMinutesPerSession": number (5-60), "cadence": "daily"|"weekdays"|"three_per_week"|"weekends"|"flexible", "targetDate": "YYYY-MM-DD"|null, "preferredTimeWindow": string?, "obstacle": string?} — Create/update a reading plan.
 4. adjust_commitment: {"bookId": "<exact id>", "action": "pause"|"resume"|"reschedule"|"complete"|"cancel", "targetDate": "YYYY-MM-DD"|null, "targetMinutesPerSession": number?, "note": string?} — Pause, reschedule, ease, or finish a commitment.

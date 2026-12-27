@@ -616,11 +616,20 @@ export function ReaderView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book.id, activeChapter.id]);
 
-  // Deep-link jump handling (from Knowledge Briefs or Assistant source citations)
+  // Deep-link jump handling (from Knowledge Briefs, Assistant source citations, or Mempa Voice Agent)
   useEffect(() => {
     if (!jumpTarget || jumpTarget.bookId !== book.id) return;
     const anchor = (jumpTarget.anchor || '').trim();
     const snippet = (jumpTarget.snippet || '').trim();
+
+    // 0. Switch view mode (Text vs Original PDF) if requested by Mempa Voice Agent
+    if (jumpTarget.viewMode) {
+      setViewMode(jumpTarget.viewMode);
+      if (!jumpTarget.pageNumber && !anchor && !snippet && !jumpTarget.blockId) {
+        onClearJumpTarget?.();
+        return;
+      }
+    }
 
     // 1. PDF page jump if requested or parsed from anchor (e.g. "p. 12" / "Page 12")
     const pageMatch = anchor.match(/(?:p\.|page)\s*(\d+)/i);

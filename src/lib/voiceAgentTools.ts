@@ -27,7 +27,11 @@ export type VoiceAgentToolHandlers = {
   memories: StructuredMemoryItem[];
   currentSurface?: string;
   focusBook: Book | null;
-  onOpenBook: (bookId: string, autoListen?: boolean, jump?: { pageNumber?: number; chapterTitle?: string }) => void;
+  onOpenBook: (
+    bookId: string,
+    autoListen?: boolean,
+    jump?: { pageNumber?: number; chapterTitle?: string; viewMode?: 'pdf' | 'text' },
+  ) => void;
   onJumpToPage?: (bookId: string, pageNumber: number) => void;
   onSelectChapter?: (bookId: string, chapterId: string) => void;
   onNavigateTab: (tab: NavTab) => void;
@@ -332,13 +336,29 @@ export function executeVoiceAgentTools(
           }
         }
 
+        const rawViewMode = typeof args.viewMode === 'string' ? args.viewMode.trim().toLowerCase() : '';
+        const targetViewMode: 'pdf' | 'text' | undefined =
+          rawViewMode === 'text' ? 'text' : rawViewMode === 'pdf' ? 'pdf' : undefined;
+
         if (targetPage !== null && h.onJumpToPage) {
           h.onJumpToPage(book.id, targetPage);
         }
 
-        // Already open in Reader -> emit crisp receipt for page or chapter jump
+        // Already open in Reader -> emit crisp receipt for viewMode, page, or chapter jump
         if (h.currentSurface === 'reader' && h.focusBook?.id === book.id) {
-          if (targetPage !== null) {
+          if (targetViewMode) {
+            h.onOpenBook(book.id, false, {
+              ...(targetPage !== null ? { pageNumber: targetPage } : {}),
+              viewMode: targetViewMode,
+            });
+            receipts.push({
+              id: receiptId,
+              tool: 'open_book',
+              label: `Switched to ${targetViewMode === 'text' ? 'Text' : 'Original PDF'} mode`,
+              detail: book.title,
+              bookId: book.id,
+            });
+          } else if (targetPage !== null) {
             receipts.push({
               id: receiptId,
               tool: 'open_book',
@@ -357,12 +377,22 @@ export function executeVoiceAgentTools(
           }
           break;
         }
-        h.onOpenBook(book.id, false, targetPage !== null ? { pageNumber: targetPage } : undefined);
+        h.onOpenBook(
+          book.id,
+          false,
+          targetPage !== null || targetViewMode
+            ? {
+                ...(targetPage !== null ? { pageNumber: targetPage } : {}),
+                ...(targetViewMode ? { viewMode: targetViewMode } : {}),
+              }
+            : undefined,
+        );
         receipts.push({
           id: receiptId,
           tool: 'open_book',
-          label:
-            targetPage !== null
+          label: targetViewMode
+            ? `Opened “${book.title}” in ${targetViewMode === 'text' ? 'Text' : 'PDF'} mode`
+            : targetPage !== null
               ? `Opened “${book.title}” · Page ${targetPage}`
               : switchedChapterLabel
                 ? `Opened ${switchedChapterLabel}`
