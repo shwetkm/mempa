@@ -317,17 +317,59 @@ export function loadSarvamDemoState(): MempaReadState {
     if (raw) {
       const parsed = JSON.parse(raw) as MempaReadState;
       if (parsed && Array.isArray(parsed.books) && parsed.books.length > 0) {
+        const freshSeed = createSarvamDemoState();
+        let upgradedBooks = [...parsed.books];
+        let didUpgrade = false;
+
+        // Upgrade legacy 1-chapter Chanakya stub to full multi-chapter edition
+        const seedChanakya = freshSeed.books.find((b) => b.id === 'sarvam-chanakya');
+        if (seedChanakya) {
+          const idx = upgradedBooks.findIndex((b) => b.id === 'sarvam-chanakya');
+          if (idx >= 0 && (upgradedBooks[idx].chapters?.length || 0) < seedChanakya.chapters.length) {
+            upgradedBooks[idx] = {
+              ...seedChanakya,
+              highlights: upgradedBooks[idx].highlights?.length
+                ? upgradedBooks[idx].highlights
+                : seedChanakya.highlights,
+              notes: upgradedBooks[idx].notes || [],
+              bookmarks: upgradedBooks[idx].bookmarks || [],
+            };
+            didUpgrade = true;
+          }
+        }
+
+        // Inject Screenwise original PDF book if missing from cached demo state
+        const seedScreenwise = freshSeed.books.find((b) => b.id === 'sarvam-screenwise');
+        if (seedScreenwise && !upgradedBooks.some((b) => b.id === 'sarvam-screenwise')) {
+          const chanakyaIdx = upgradedBooks.findIndex((b) => b.id === 'sarvam-chanakya');
+          if (chanakyaIdx >= 0) {
+            upgradedBooks.splice(chanakyaIdx + 1, 0, seedScreenwise);
+          } else {
+            upgradedBooks.unshift(seedScreenwise);
+          }
+          didUpgrade = true;
+        }
+
         const hydrated = hydrateVoiceSessions({
           rawSessions: parsed.voiceChatSessions,
           legacyTurns: parsed.voiceCompanionTurns,
           rawActiveId: parsed.activeVoiceSessionId,
         });
-        return {
+        const mergedState: MempaReadState = {
           ...parsed,
+          books: upgradedBooks,
           voiceChatSessions: hydrated.voiceChatSessions,
           activeVoiceSessionId: hydrated.activeVoiceSessionId,
           voiceCompanionTurns: hydrated.activeTurns,
         };
+        if (didUpgrade) {
+          try {
+            window.localStorage.setItem(SARVAM_DEMO_STORAGE_KEY, JSON.stringify(mergedState));
+          } catch {
+            // ignore quota
+          }
+        }
+        return mergedState;
       }
     }
   } catch {
