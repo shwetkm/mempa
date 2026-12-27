@@ -1148,9 +1148,18 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
       sanitizedTools.push({ tool: 'control_voice_agent', args: { action: 'minimize' } });
     }
 
-    if (
-      !userIsInterruptingNo &&
-      !sanitizedTools.some((tc) => tc.tool === 'open_book' || tc.tool === 'navigate_to') &&
+  if (
+    !userIsInterruptingNo &&
+    !sanitizedTools.some((tc) => tc.tool === 'open_book' || tc.tool === 'navigate_to')
+  ) {
+    const wantsBacklogOrLibrary =
+      /\b(backlog|library|shelf|bookshelf)\b|(बैकलॉग|लाइब्रेरी)/i.test(message) &&
+      /\b(open|show|go to|view)\b|(खोलो|खोलिए|दिखाओ|जाओ|जाइए)/i.test(message);
+    if (wantsBacklogOrLibrary && surface !== 'library') {
+      sanitizedTools.push({ tool: 'navigate_to', args: { tab: 'library' } });
+    } else if (
+      !/[?？]\s*$/.test(cleanedReply.trim()) &&
+      !/(कौन सी|which book|which one|किस किताब)/i.test(cleanedReply) &&
       (userWantsToOpenOrSwitchBook ||
         /(open कर दिया|खोल दिया|open कर रही|खोल रही|\b(?:i'?ve|i have|already|just)?\s*opened\b|\bopening\s+["“]?[A-Z]|\bswitched to\b)/i.test(
           cleanedReply,
@@ -1160,7 +1169,8 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
       const compactPromptAndReply = compactNorm(`${message} ${cleanedReply}`);
       const allBooksList = Array.isArray(books) ? books : [];
 
-      // First check if the user/reply explicitly named a specific book (including space-collapsed STT like "screen wise" -> "screenwise")
+      // ONLY rescue `open_book` when a specific book title is EXPLICITLY matched (including space-collapsed
+      // STT like "screen wise" -> "screenwise"). NEVER fall back to `books[0]` when unsure or ambiguous!
       const explicitBookMatch = allBooksList.find((b) => {
         const titleCompact = compactNorm(b.title);
         const shortTitle = compactNorm(String(b.title || '').split(/[:·—-]/)[0]);
@@ -1170,21 +1180,11 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
         );
       });
 
-      // If the user explicitly asked for the book that is ALREADY open in Reader, never hijack to another book!
       if (explicitBookMatch && explicitBookMatch.id !== activeBook?.id) {
         sanitizedTools.push({ tool: 'open_book', args: { bookId: explicitBookMatch.id } });
-      } else if (!explicitBookMatch && surface !== 'reader') {
-        const recentContextText = [
-          message,
-          cleanedReply,
-          ...priorTurns.slice(-2).map((t) => t.content),
-        ].join(' ');
-        const rescuedBook = findMatchingBook(recentContextText, allBooksList, activeBook);
-        if (rescuedBook && rescuedBook.id !== activeBook?.id) {
-          sanitizedTools.push({ tool: 'open_book', args: { bookId: rescuedBook.id } });
-        }
       }
     }
+  }
 
     // Deterministic Page-Jump Rescue: if user asked to jump to a specific page OR Mempa claimed
     // to jump/go to a page ("page 136 पर जा रही हूँ" / "jumping to page 136") without emitting

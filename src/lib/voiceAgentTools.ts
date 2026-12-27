@@ -292,7 +292,12 @@ export function executeVoiceAgentTools(
 
     switch (call.tool) {
       case 'open_book': {
-        const book = resolveBook(h.books, h.focusBook, args.bookId, args.title);
+        // Require an explicit bookId/title unless we are already in Reader (for page/chapter/viewMode jumps)
+        const hasExplicitTarget =
+          (typeof args.bookId === 'string' && args.bookId.trim().length > 0) ||
+          (typeof args.title === 'string' && args.title.trim().length > 0);
+        if (!hasExplicitTarget && h.currentSurface !== 'reader') break;
+        const book = resolveBook(h.books, h.currentSurface === 'reader' ? h.focusBook : null, args.bookId, args.title);
         if (!book) break;
 
         // Optional specific page jump (e.g. "Go to page 75" -> pageNumber: 75 or page: 75)
