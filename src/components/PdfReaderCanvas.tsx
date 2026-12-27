@@ -159,6 +159,7 @@ export function PdfReaderCanvas({
   const [showCommentInput, setShowCommentInput] = useState(false);
   const [translatedText, setTranslatedText] = useState('');
   const [translating, setTranslating] = useState(false);
+  const [textLayerReadyKey, setTextLayerReadyKey] = useState(0);
   const [autoTextHighlights, setAutoTextHighlights] = useState<
     Array<{ id: string; text: string; rects: PdfHighlightRect[] }>
   >([]);
@@ -390,10 +391,8 @@ export function PdfReaderCanvas({
             viewport,
           });
           await textLayerInstance.render();
-          if (!cancelled && wrapRef.current) {
-            setAutoTextHighlights(
-              matchTextHighlightsToPdfRects(textDiv, wrapRef.current, book.highlights || []),
-            );
+          if (!cancelled) {
+            setTextLayerReadyKey((k) => k + 1);
           }
         }
       } catch {
@@ -412,13 +411,17 @@ export function PdfReaderCanvas({
     };
   }, [pdfDoc, currentPage, scale, baseWidth]);
 
-  // Recompute agent/text highlight rectangles immediately whenever `book.highlights` updates on the current page
+  // Recompute agent/text highlight rectangles after TextLayer renders AND whenever `book.highlights` changes
   useEffect(() => {
-    if (!textLayerRef.current || !wrapRef.current) return;
-    setAutoTextHighlights(
-      matchTextHighlightsToPdfRects(textLayerRef.current, wrapRef.current, book.highlights || []),
-    );
-  }, [book.highlights, currentPage, dims.width, dims.height]);
+    if (!textLayerRef.current || !wrapRef.current || textLayerReadyKey === 0) return;
+    const raf = window.requestAnimationFrame(() => {
+      if (!textLayerRef.current || !wrapRef.current) return;
+      setAutoTextHighlights(
+        matchTextHighlightsToPdfRects(textLayerRef.current, wrapRef.current, book.highlights || []),
+      );
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [book.highlights, currentPage, dims.width, dims.height, textLayerReadyKey]);
 
   const handleMouseUp = () => {
     const sel = window.getSelection();
@@ -605,9 +608,9 @@ export function PdfReaderCanvas({
                 </button>
               </div>
 
-              {pageHighlights.length > 0 && (
+              {(pageHighlights.length + autoTextHighlights.length) > 0 && (
                 <span className="pill pill-amber" style={{ fontSize: '0.7rem' }}>
-                  <Highlighter size={11} /> {pageHighlights.length}
+                  <Highlighter size={11} /> {pageHighlights.length + autoTextHighlights.length}
                 </span>
               )}
             </div>
@@ -937,6 +940,8 @@ export function PdfReaderCanvas({
                         top: `${r.top * 100}%`,
                         width: `${r.width * 100}%`,
                         height: `${r.height * 100}%`,
+                        background: 'rgba(250, 204, 21, 0.48)',
+                        borderBottom: '2px solid rgba(217, 119, 6, 0.65)',
                       }}
                     />
                   )),
@@ -1005,9 +1010,9 @@ export function PdfReaderCanvas({
           </div>
 
           {/* Page Highlights & Inline Discuss Drawer */}
-          {(pageHighlights.length > 0 || discussOpen || pageNotes.length > 0) && (
+          {(pageHighlights.length > 0 || autoTextHighlights.length > 0 || discussOpen || pageNotes.length > 0) && (
             <div className="pdf-page-annotations">
-              {pageHighlights.length > 0 && (
+              {(pageHighlights.length > 0 || autoTextHighlights.length > 0) && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                   {pageHighlights.map((hl) => (
                     <div key={hl.id} className="pdf-hl-chip">
@@ -1027,6 +1032,16 @@ export function PdfReaderCanvas({
                       </button>
                     </div>
                   ))}
+                  {autoTextHighlights
+                    .filter((ah) => !pageHighlights.some((ph) => ph.text === ah.text))
+                    .map((hl) => (
+                      <div key={hl.id} className="pdf-hl-chip">
+                        <span style={{ flex: 1 }}>
+                          <Highlighter size={11} style={{ display: 'inline', verticalAlign: '-1px', marginInlineEnd: '0.35rem', color: '#9a5a14' }} />
+                          “{hl.text}”
+                        </span>
+                      </div>
+                    ))}
                 </div>
               )}
 

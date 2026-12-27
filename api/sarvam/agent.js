@@ -1186,6 +1186,36 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
     }
   }
 
+    // Deterministic View-Mode Rescue: ensure switching between PDF mode and Text mode ALWAYS works
+    // in both directions (PDF -> Text AND Text -> PDF) on the currently open book!
+    if (!userIsInterruptingNo && activeBook?.id) {
+      const wantsPdf =
+        /\b(pdf mode|pdf view|original pdf|back to pdf|switch to pdf|open pdf|in pdf|pdf format)\b|(पीडीएफ मोड|पीडीएफ में|पीडीएफ व्यू|वापस पीडीएफ)/i.test(
+          message,
+        ) ||
+        /(pdf mode में|original pdf में|switched? (?:back )?to pdf|opening (?:in )?pdf mode)/i.test(
+          cleanedReply,
+        );
+      const wantsText =
+        !wantsPdf &&
+        (/\b(text mode|text view|readable text|switch to text|in text)\b|(टेक्स्ट मोड|टेक्स्ट में|टेक्स्ट व्यू)/i.test(
+          message,
+        ) ||
+          /(text mode में|switched? to text|opening (?:in )?text mode)/i.test(cleanedReply));
+      const desiredMode = wantsPdf ? 'pdf' : wantsText ? 'text' : null;
+      if (desiredMode) {
+        const existingOpen = sanitizedTools.find((tc) => tc.tool === 'open_book');
+        if (existingOpen) {
+          existingOpen.args = { ...existingOpen.args, bookId: activeBook.id, viewMode: desiredMode };
+        } else {
+          sanitizedTools.push({
+            tool: 'open_book',
+            args: { bookId: activeBook.id, viewMode: desiredMode },
+          });
+        }
+      }
+    }
+
     // Deterministic Page-Jump Rescue: if user asked to jump to a specific page OR Mempa claimed
     // to jump/go to a page ("page 136 पर जा रही हूँ" / "jumping to page 136") without emitting
     // `open_book` with `pageNumber`, inject it directly so the Reader ALWAYS turns to that exact page!

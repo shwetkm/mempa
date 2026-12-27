@@ -192,7 +192,15 @@ function snapQuoteToBookText(
     book.chapters[Math.round(preferredChapterIndex) - 1]
       ? book.chapters[Math.round(preferredChapterIndex) - 1]
       : null;
+  const activePdfPage = book.pdfStorageKey ? book.lastPdfPage || book.currentPage : undefined;
+  const currentPdfPageBlocks = activePdfPage
+    ? [
+        ...(book.chapters || []).flatMap((c) => c.blocks || []),
+        ...(book.blocks || []),
+      ].filter((b) => new RegExp(`(?:-p|page-)${activePdfPage}$`, 'i').test(b.id))
+    : [];
   const allBlocks = [
+    ...currentPdfPageBlocks,
     ...(preferredCh?.blocks || []),
     ...(activeCh?.blocks || []),
     ...(book.chapters || [])

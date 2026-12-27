@@ -128,9 +128,31 @@ function renderHighlightedPlain(
   type Span = { start: number; end: number; original: string; color: HighlightColor };
   const spans: Span[] = [];
   for (const cand of candidates) {
-    const tokens = cand.phrase.split(/\s+/).filter(Boolean);
-    if (tokens.length === 0) continue;
-    const pattern = tokens.map(escapeRegExp).join('\\s+');
+    // Split into word runs and punctuation runs so PDF-extracted spaces around punctuation
+    // (e.g. "curious ." vs "curious.", "children —growing" vs "children—growing") still match cleanly!
+    const parts = cand.phrase
+      .replace(/[‘’]/g, "'")
+      .replace(/[“”]/g, '"')
+      .match(/[A-Za-z0-9\u0900-\u0D7F]+|[^\sA-Za-z0-9\u0900-\u0D7F]/g);
+    if (!parts || parts.length === 0) continue;
+    let pattern = '';
+    for (let i = 0; i < parts.length; i += 1) {
+      const part = parts[i];
+      const escaped =
+        part === "'"
+          ? "['‘’]"
+          : part === '"'
+            ? '["“”]'
+            : part === '-' || part === '—' || part === '–'
+              ? '[-–—]'
+              : escapeRegExp(part);
+      if (i > 0) {
+        const prevIsWord = /[A-Za-z0-9\u0900-\u0D7F]/.test(parts[i - 1]);
+        const curIsWord = /[A-Za-z0-9\u0900-\u0D7F]/.test(part);
+        pattern += prevIsWord && curIsWord ? '\\s+' : '\\s*';
+      }
+      pattern += escaped;
+    }
     let re: RegExp;
     try {
       re = new RegExp(pattern, 'gi');

@@ -601,11 +601,22 @@ export default function App() {
         if (b.id !== bookId) return b;
         const denom = b.pdfPageCount || b.totalPages || clamped;
         const pct = Math.min(100, Math.round((clamped / Math.max(1, denom)) * 100));
+        const pageRe = new RegExp(`(?:-p|page-)${clamped}$`, 'i');
+        const matchedChapter = (b.chapters || []).find((c) =>
+          (c.blocks || []).some((blk) => pageRe.test(blk.id)),
+        );
         return {
           ...b,
           lastPdfPage: b.pdfStorageKey ? clamped : b.lastPdfPage,
           currentPage: clamped,
           progressPct: Math.max(b.progressPct, pct),
+          ...(matchedChapter
+            ? {
+                activeChapterId: matchedChapter.id,
+                chapterTitle: matchedChapter.title,
+                blocks: matchedChapter.blocks,
+              }
+            : {}),
           lastOpenedAt: now,
         };
       }),
@@ -628,6 +639,10 @@ export default function App() {
           nextProgress >= 25
             ? true
             : b.dueForRecall;
+        const pageRe = new RegExp(`(?:-p|page-)${pageNumber}$`, 'i');
+        const matchedChapter = (b.chapters || []).find((c) =>
+          (c.blocks || []).some((blk) => pageRe.test(blk.id)),
+        );
         return {
           ...b,
           lastPdfPage: pageNumber,
@@ -635,6 +650,13 @@ export default function App() {
           pdfPageCount: pageCount,
           progressPct: nextProgress,
           dueForRecall: readyForFirstRecall,
+          ...(matchedChapter
+            ? {
+                activeChapterId: matchedChapter.id,
+                chapterTitle: matchedChapter.title,
+                blocks: matchedChapter.blocks,
+              }
+            : {}),
           lastOpenedAt: new Date().toISOString(),
         };
       }),

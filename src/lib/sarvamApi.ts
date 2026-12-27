@@ -1687,24 +1687,19 @@ export async function runVoiceAgentTurn(params: {
             .map((b) => b.text)
             .join('\n')
             .slice(0, 9500);
+          let effectiveSiblingChapters = siblingChapters;
           if (params.activeBook.pdfStorageKey && activePdfPage) {
             const allPdfBlocks = [
               ...chapters.flatMap((c) => c.blocks || []),
               ...(params.activeBook.blocks || []),
             ];
             const pageRe = new RegExp(`(?:-p|page-)${activePdfPage}$`, 'i');
-            const nextPageRe = new RegExp(`(?:-p|page-)${activePdfPage + 1}$`, 'i');
             const curPageBlk = allPdfBlocks.find((b) => pageRe.test(b.id));
-            const nextPageBlk = allPdfBlocks.find((b) => nextPageRe.test(b.id));
             if (curPageBlk?.text) {
-              sourceText = [
-                `--- [CURRENTLY VISIBLE PDF PAGE ${activePdfPage}] ---`,
-                curPageBlk.text,
-                nextPageBlk?.text ? `--- [NEXT PDF PAGE ${activePdfPage + 1}] ---\n${nextPageBlk.text}` : '',
-              ]
-                .filter(Boolean)
-                .join('\n')
-                .slice(0, 9500);
+              // Strictly scope PDF verbatim text to the currently visible PDF page so Mempa NEVER
+              // confuses sentences from earlier chapters/pages (like Page 14) with Page 75!
+              sourceText = `--- [CURRENTLY VISIBLE PDF PAGE ${activePdfPage} — ONLY HIGHLIGHT VERBATIM SENTENCES FROM THIS EXACT PAGE] ---\n${curPageBlk.text}`.slice(0, 9500);
+              effectiveSiblingChapters = [];
             }
           }
           return {
@@ -1740,7 +1735,7 @@ export async function runVoiceAgentTurn(params: {
             currentPage: activePdfPage,
             totalPages: params.activeBook.pdfPageCount || params.activeBook.totalPages,
             sourceText,
-            siblingChapters,
+            siblingChapters: effectiveSiblingChapters,
             highlights: params.activeBook.highlights.slice(0, 14),
             notes: params.activeBook.notes
               .filter((n) => !n.deleted)
