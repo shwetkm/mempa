@@ -1,6 +1,8 @@
 import type { MempaReadState } from '../types/mempa';
 import { todayKey } from '../lib/gamification';
 import { localDateIso } from '../lib/commitments';
+import { CHANAKYA_NEETI_CHAPTERS, CHANAKYA_NEETI_SOURCE_URL } from './chanakyaNeetiContent';
+import { SCREENWISE_CHAPTERS, SCREENWISE_PAGE_COUNT } from './screenwiseContent';
 
 /**
  * Dedicated pre-populated demo workspace for the Sarvam AI demo account (`sarvam` / `ai4india`).
@@ -735,22 +737,27 @@ export function createSarvamDemoState(): MempaReadState {
       // 5. STORY 4 (Indic / Bilingual): Chanakya Neeti in Hindi + English (Mayura Translate + Hinglish Voice)
       {
         id: 'sarvam-chanakya',
-        title: 'Chanakya Neeti · रणनीति और विद्या',
+        title: 'Chanakya Neeti (Hindi) · चाणक्य नीति',
         author: 'Acharya Chanakya',
         chapterTitle: 'अध्याय 4 · विद्या और संगति',
         category: 'Indian Classics',
         language: 'hi-IN',
-        languageLabel: 'Hindi · English',
+        languageLabel: 'Hindi · Sanskrit',
         coverTone: 'plum',
         coverQuote: 'विद्या मित्रं प्रवासेषु — Knowledge is the truest companion wherever you travel.',
         sourceKind: 'bilingual-classic',
         sourceType: 'book_nonfiction',
         format: 'digital_book',
+        sourceUrl: CHANAKYA_NEETI_SOURCE_URL,
+        bookMetadata: {
+          publisher: 'Om Books International',
+          edition: 'Chanakya Neeti (Hindi)',
+        },
         collectionId: 'col-indic-phil',
         collectionIds: ['col-indic-phil', 'col-classics'],
         tags: ['indian-classics', 'strategy', 'hindi', 'wisdom'],
-        progressPct: 55,
-        minutesLeft: 10,
+        progressPct: 45,
+        minutesLeft: 38,
         retentionPct: null,
         nextReviewDays: 5,
         dueForRecall: false,
@@ -761,43 +768,62 @@ export function createSarvamDemoState(): MempaReadState {
         readingMode: 'reflect',
         curiosityHook: 'Timeless Indian principles on disciplined learning, focus, and durable knowledge.',
         reminderTime: '08:30',
-        keyterms: ['विद्या', 'रणनीति', 'संगति', 'अनुशासन'],
-        activeChapterId: 'ch-chan-1',
-        blocks: [
-          {
-            id: 'chan-p1',
-            type: 'paragraph',
-            text: 'विद्या मित्रं प्रवासेषु, भार्या मित्रं गृहेषु च। व्याधितस्यौषधं मित्रं, धर्मो मित्रं मृतस्य च॥ जो ज्ञान आपने सचमुच आत्मसात किया है, वही हर नई परिस्थिति और हर कठिन निर्णय में आपका सबसे भरोसेमंद साथी बनता है।',
-          },
-          {
-            id: 'chan-p2',
-            type: 'paragraph',
-            text: 'Knowledge that merely sits on a shelf or in a hundred saved tabs gives no strength in the moment of action. Chanakya distinguishes between information collected for pride and Vidya practiced daily until it becomes instinct.',
-          },
-        ],
-        chapters: [
-          {
-            id: 'ch-chan-1',
-            title: 'अध्याय 4 · विद्या और संगति',
-            minutes: 10,
-            completed: false,
-            blocks: [
-              {
-                id: 'chan-p1',
-                type: 'paragraph',
-                text: 'विद्या मित्रं प्रवासेषु, भार्या मित्रं गृहेषु च। व्याधितस्यौषधं मित्रं, धर्मो मित्रं मृतस्य च॥ जो ज्ञान आपने सचमुच आत्मसात किया है, वही हर नई परिस्थिति और हर कठिन निर्णय में आपका सबसे भरोसेमंद साथी बनता है।',
-              },
-              {
-                id: 'chan-p2',
-                type: 'paragraph',
-                text: 'Knowledge that merely sits on a shelf or in a hundred saved tabs gives no strength in the moment of action. Chanakya distinguishes between information collected for pride and Vidya practiced daily until it becomes instinct.',
-              },
-            ],
-          },
-        ],
+        keyterms: ['विद्या', 'रणनीति', 'संगति', 'अनुशासन', 'विवेक', 'संतोष'],
+        activeChapterId: 'ch-chan-4',
+        blocks: CHANAKYA_NEETI_CHAPTERS[3]?.blocks || [],
+        chapters: CHANAKYA_NEETI_CHAPTERS,
         highlights: [
           'Knowledge that merely sits on a shelf or in a hundred saved tabs gives no strength in the moment of action.',
+          'जो विद्या केवल पुस्तकों में ही रखी रह गई (जिसका अभ्यास और मनन नहीं किया गया) और जो धन दूसरों के हाथ में चला गया—आवश्यकता पड़ने पर न तो वह विद्या काम आती है और न ही वह धन।',
         ],
+        notes: [],
+        bookmarks: [],
+      },
+
+      // 5b. Uploaded Original PDF Book: Screenwise by Devorah Heitner
+      {
+        id: 'sarvam-screenwise',
+        title: 'Screenwise: Helping Kids Thrive (and Survive) in Their Digital World',
+        author: 'Devorah Heitner, PhD',
+        chapterTitle: 'Chapter 1 · Raising Digital Natives',
+        category: 'Digital Life & Parenting',
+        language: 'en-IN',
+        languageLabel: 'English · Original PDF',
+        coverTone: 'indigo',
+        coverQuote: 'Mentoring, not just monitoring, helps kids build real empathy and judgment in a connected world.',
+        sourceKind: 'book',
+        sourceType: 'book_nonfiction',
+        format: 'pdf',
+        pdfStorageKey: 'url:demo/screenwise-devorah-heitner.pdf',
+        pdfPageCount: SCREENWISE_PAGE_COUNT,
+        totalPages: SCREENWISE_PAGE_COUNT,
+        currentPage: 12,
+        lastPdfPage: 12,
+        bookMetadata: {
+          publisher: 'Bibliomotion (Taylor & Francis Group)',
+          publicationDate: '2016',
+        },
+        collectionId: 'col-classics',
+        collectionIds: ['col-classics'],
+        tags: ['digital-citizenship', 'parenting', 'empathy', 'technology', 'pdf'],
+        progressPct: 10,
+        minutesLeft: 240,
+        retentionPct: null,
+        nextReviewDays: 4,
+        dueForRecall: false,
+        lastOpenedAt: isoDaysAgo(1, 21),
+        finished: false,
+        planned: false,
+        archived: false,
+        readingMode: 'remember',
+        curiosityHook: 'Shift from screen-worried monitoring to tech-positive mentoring across every stage of growing up.',
+        reminderTime: '21:00',
+        keyterms: ['digital natives', 'mentoring', 'empathy', 'digital citizenship', 'tech-positive'],
+        activeChapterId: 'ch-sw-1',
+        blocks: SCREENWISE_CHAPTERS[0]?.blocks || [],
+        chapters: SCREENWISE_CHAPTERS,
+        highlights: [],
+        pdfHighlights: [],
         notes: [],
         bookmarks: [],
       },

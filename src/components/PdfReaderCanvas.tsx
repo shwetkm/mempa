@@ -140,7 +140,20 @@ export function PdfReaderCanvas({
           setLoading(false);
           return;
         }
-        const binary = await loadPdfBinary(book.pdfStorageKey);
+        let binary: ArrayBuffer | null = null;
+        if (book.pdfStorageKey.startsWith('url:')) {
+          const rawPath = book.pdfStorageKey.slice(4);
+          const resolvedUrl = /^https?:\/\//i.test(rawPath)
+            ? rawPath
+            : `${import.meta.env.BASE_URL}${rawPath.replace(/^\/+/, '')}`;
+          const res = await fetch(resolvedUrl);
+          if (!res.ok) {
+            throw new Error(`Could not fetch PDF (${res.status})`);
+          }
+          binary = await res.arrayBuffer();
+        } else {
+          binary = await loadPdfBinary(book.pdfStorageKey);
+        }
         if (!binary) {
           setError('Could not load this PDF from local storage. Try re-uploading it.');
           setLoading(false);
