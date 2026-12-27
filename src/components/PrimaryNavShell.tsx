@@ -3,6 +3,7 @@ import {
   BookMarked,
   Brain,
   CalendarDays,
+  Compass,
   FileText,
   Globe,
   Library,
@@ -35,6 +36,7 @@ type PrimaryNavShellProps = {
   onOpenAddBook: (mode: ImportSourceTab) => void;
   onToggleAppTheme: () => void;
   onOpenSettings: () => void;
+  onOpenQuickTour?: () => void;
   onResetDemo?: () => void;
   onSignOut?: () => void;
 };
@@ -80,6 +82,7 @@ export function PrimaryNavShell({
   onOpenAddBook,
   onToggleAppTheme,
   onOpenSettings,
+  onOpenQuickTour,
   onResetDemo,
   onSignOut,
 }: PrimaryNavShellProps) {
@@ -154,8 +157,20 @@ export function PrimaryNavShell({
             })}
           </nav>
 
-          {/* Right: Add + Compact Account/Preferences Menu (Agent lives in ONE unified bottom bar) */}
+          {/* Right: Quick Tour + Add + Compact Account/Preferences Menu */}
           <div className="primary-header-actions">
+            {onOpenQuickTour && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={onOpenQuickTour}
+                title="Take a 60-second Quick Tour of Mempa"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontWeight: 500 }}
+              >
+                <Compass size={14} aria-hidden="true" />
+                <span>Quick Tour</span>
+              </button>
+            )}
             <div ref={addChooserRef} style={{ position: 'relative' }}>
               <button
                 type="button"

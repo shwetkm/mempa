@@ -90,6 +90,7 @@ import { VoiceRecallDialog } from './components/VoiceRecallDialog';
 import { CommitmentPlannerModal } from './components/CommitmentPlannerModal';
 import { BacklogResetModal, type BacklogDecision } from './components/BacklogResetModal';
 import { FloatingVoiceDock } from './components/FloatingVoiceDock';
+import { QuickTourModal } from './components/QuickTourModal';
 import { LandingPageView } from './components/LandingPageView';
 import { executeVoiceAgentTools } from './lib/voiceAgentTools';
 import { indexPdfInBackground } from './lib/pdfExtract';
@@ -234,6 +235,7 @@ export default function App() {
     targetBookId: string;
   }>({ open: false, mode: 'pdf', targetBookId: 'new' });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [quickTourOpen, setQuickTourOpen] = useState(false);
   const [onboardingModal, setOnboardingModal] = useState<{
     open: boolean;
     mode: 'onboarding' | 'personalize';
@@ -3692,12 +3694,14 @@ export default function App() {
       <LandingPageView
         googleClientId={authSession.googleClientId}
         configured={authSession.configured}
-        onSignedIn={(user) =>
-          setAuthSession((prev) => ({ ...prev, authenticated: true, user }))
-        }
+        onSignedIn={(user) => {
+          setAuthSession((prev) => ({ ...prev, authenticated: true, user }));
+          setQuickTourOpen(true);
+        }}
         onEnterLocalPreview={() => {
           const previewUser = enterLocalPreviewSession();
           setAuthSession((prev) => ({ ...prev, authenticated: true, user: previewUser }));
+          setQuickTourOpen(true);
         }}
       />
     );
@@ -3741,6 +3745,7 @@ export default function App() {
           onOpenAddBook={(mode) => setAddBookState({ open: true, mode, targetBookId: 'new' })}
           onToggleAppTheme={handleToggleAppTheme}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenQuickTour={() => setQuickTourOpen(true)}
           onResetDemo={isSarvamDemoUser ? handleResetSarvamDemo : undefined}
         />
       )}
@@ -4308,6 +4313,30 @@ export default function App() {
         isSampleShelf={Boolean(state.isSampleShelf)}
         onClose={handleCloseOnboarding}
         onApply={handleApplyPersonalizedCollections}
+      />
+
+      <QuickTourModal
+        open={quickTourOpen}
+        onClose={() => setQuickTourOpen(false)}
+        onNavigateTab={(tab) => {
+          if (tab === 'memory') setAssistantSubTab('ideas');
+          setActiveTab(tab);
+        }}
+        onOpenSamplePdf={() => {
+          const pdfBook =
+            state.books.find((b) => b.id === 'sarvam-screenwise') ||
+            state.books.find((b) => Boolean(b.pdfStorageKey));
+          if (pdfBook) handleOpenBook(pdfBook.id, false);
+          else setActiveTab('library');
+        }}
+        onOpenBilingualBook={() => {
+          const bilingual =
+            state.books.find((b) => b.id === 'sarvam-chanakya') ||
+            state.books.find((b) => b.language === 'hi-IN');
+          if (bilingual) handleOpenBook(bilingual.id, false);
+          else setActiveTab('library');
+        }}
+        onStartVoice={() => setVoiceDockOpen(true)}
       />
 
       <FloatingVoiceDock
