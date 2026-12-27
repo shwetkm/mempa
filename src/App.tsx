@@ -4318,6 +4318,14 @@ export default function App() {
       <QuickTourModal
         open={quickTourOpen}
         onClose={() => setQuickTourOpen(false)}
+        activeTab={activeTab}
+        voiceDockOpen={voiceDockOpen}
+        voiceActive={voiceCompanion.alwaysOnActive && !voiceCompanion.micMuted}
+        voiceTurnsCount={activeVoiceTurns.length}
+        activeBookCheckpointsCount={(activeBook?.checkpoints || []).length}
+        activeBookHighlightsCount={
+          (activeBook?.highlights || []).length + (activeBook?.pdfHighlights || []).length
+        }
         onNavigateTab={(tab) => {
           if (tab === 'memory') setAssistantSubTab('ideas');
           setActiveTab(tab);
@@ -4329,14 +4337,22 @@ export default function App() {
           if (pdfBook) handleOpenBook(pdfBook.id, false);
           else setActiveTab('library');
         }}
-        onOpenBilingualBook={() => {
-          const bilingual =
-            state.books.find((b) => b.id === 'sarvam-chanakya') ||
-            state.books.find((b) => b.language === 'hi-IN');
-          if (bilingual) handleOpenBook(bilingual.id, false);
-          else setActiveTab('library');
-        }}
         onStartVoice={() => setVoiceDockOpen(true)}
+        onSendQuickPrompt={(prompt) => {
+          setVoiceDockOpen(true);
+          const focus = activeTab === 'reader' ? activeBook || null : null;
+          void voiceCompanion.sendTextTurn(prompt, 'text', {
+            surface:
+              activeTab === 'reader'
+                ? 'reader'
+                : activeTab === 'library'
+                  ? 'library'
+                  : activeTab === 'memory'
+                    ? 'memory'
+                    : 'today',
+            focusBook: focus,
+          });
+        }}
       />
 
       <FloatingVoiceDock
