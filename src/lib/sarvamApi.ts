@@ -1681,6 +1681,32 @@ export async function runVoiceAgentTurn(params: {
                 params.activeBook.totalPages &&
                   (params.activeBook.currentPage || 0) >= params.activeBook.totalPages,
               ));
+          const activePdfPage = params.activeBook.lastPdfPage || params.activeBook.currentPage;
+          let sourceText = sourceBlocks
+            .slice(0, 45)
+            .map((b) => b.text)
+            .join('\n')
+            .slice(0, 9500);
+          if (params.activeBook.pdfStorageKey && activePdfPage) {
+            const allPdfBlocks = [
+              ...chapters.flatMap((c) => c.blocks || []),
+              ...(params.activeBook.blocks || []),
+            ];
+            const pageRe = new RegExp(`(?:-p|page-)${activePdfPage}$`, 'i');
+            const nextPageRe = new RegExp(`(?:-p|page-)${activePdfPage + 1}$`, 'i');
+            const curPageBlk = allPdfBlocks.find((b) => pageRe.test(b.id));
+            const nextPageBlk = allPdfBlocks.find((b) => nextPageRe.test(b.id));
+            if (curPageBlk?.text) {
+              sourceText = [
+                `--- [CURRENTLY VISIBLE PDF PAGE ${activePdfPage}] ---`,
+                curPageBlk.text,
+                nextPageBlk?.text ? `--- [NEXT PDF PAGE ${activePdfPage + 1}] ---\n${nextPageBlk.text}` : '',
+              ]
+                .filter(Boolean)
+                .join('\n')
+                .slice(0, 9500);
+            }
+          }
           return {
             id: params.activeBook.id,
             title: params.activeBook.title,
@@ -1711,13 +1737,9 @@ export async function runVoiceAgentTurn(params: {
               minutes: cp.minutes,
               completed: Boolean(cp.completed),
             })),
-            currentPage: params.activeBook.lastPdfPage || params.activeBook.currentPage,
+            currentPage: activePdfPage,
             totalPages: params.activeBook.pdfPageCount || params.activeBook.totalPages,
-            sourceText: sourceBlocks
-              .slice(0, 45)
-              .map((b) => b.text)
-              .join('\n')
-              .slice(0, 9500),
+            sourceText,
             siblingChapters,
             highlights: params.activeBook.highlights.slice(0, 14),
             notes: params.activeBook.notes

@@ -42,6 +42,85 @@ type ActiveSelection = {
   rects: PdfHighlightRect[];
 };
 
+// In-memory cache for URL-backed PDFs so navigating/re-mounting never re-downloads 10MB+ files
+const urlPdfBinaryCache = new Map<string, ArrayBuffer>();
+
+/**
+ * Matches text-based highlights (e.g., created by Mempa Voice Agent) against the rendered
+ * PDF.js TextLayer spans on the current page and returns normalized highlight rectangles.
+ */
+function matchTextHighlightsToPdfRects(
+  textDiv: HTMLElement,
+  wrapEl: HTMLElement,
+  quotes: string[],
+): Array<{ id: string; text: string; rects: PdfHighlightRect[] }> {
+  if (!quotes || quotes.length === 0) return [];
+  const wrapRect = wrapEl.getBoundingClientRect();
+  if (wrapRect.width <= 0 || wrapRect.height <= 0) return [];
+
+  const spans = Array.from(textDiv.querySelectorAll('span')).filter(
+    (s) => (s.textContent || '').trim().length > 0,
+  );
+  if (spans.length === 0) return [];
+
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\u0900-\u0D7F]+/g, ' ').trim();
+  const entries: Array<{ span: HTMLElement; start: number; end: number }> = [];
+  let fullNorm = '';
+  for (const span of spans) {
+    const piece = norm(span.textContent || '');
+    if (!piece) continue;
+    if (fullNorm.length > 0) fullNorm += ' ';
+    const start = fullNorm.length;
+    fullNorm += piece;
+    entries.push({ span, start, end: fullNorm.length });
+  }
+  if (!fullNorm) return [];
+
+  const matched: Array<{ id: string; text: string; rects: PdfHighlightRect[] }> = [];
+  quotes.forEach((rawQuote, qIdx) => {
+    const qNorm = norm(rawQuote);
+    if (qNorm.length < 10) return;
+
+    let matchStart = fullNorm.indexOf(qNorm);
+    let matchEnd = matchStart >= 0 ? matchStart + qNorm.length : -1;
+
+    // Fallback: match first 6 words + last 4 words if punctuation/hyphenation differed slightly
+    if (matchStart < 0) {
+      const words = qNorm.split(' ').filter((w) => w.length >= 2);
+      if (words.length >= 4) {
+        const head = words.slice(0, Math.min(6, words.length)).join(' ');
+        const headIdx = fullNorm.indexOf(head);
+        if (headIdx >= 0) {
+          matchStart = headIdx;
+          const tail = words.slice(-Math.min(4, words.length)).join(' ');
+          const tailIdx = fullNorm.indexOf(tail, headIdx);
+          matchEnd = tailIdx >= 0 ? tailIdx + tail.length : Math.min(fullNorm.length, headIdx + qNorm.length);
+        }
+      }
+    }
+
+    if (matchStart < 0 || matchEnd <= matchStart) return;
+
+    const rects: PdfHighlightRect[] = [];
+    for (const e of entries) {
+      if (e.end <= matchStart || e.start >= matchEnd) continue;
+      const r = e.span.getBoundingClientRect();
+      if (r.width <= 1 || r.height <= 1) continue;
+      rects.push({
+        left: Math.max(0, Math.min(1, (r.left - wrapRect.left) / wrapRect.width)),
+        top: Math.max(0, Math.min(1, (r.top - wrapRect.top) / wrapRect.height)),
+        width: Math.max(0, Math.min(1, r.width / wrapRect.width)),
+        height: Math.max(0, Math.min(1, r.height / wrapRect.height)),
+      });
+    }
+    if (rects.length > 0) {
+      matched.push({ id: `auto-hl-${qIdx}`, text: rawQuote, rects });
+    }
+  });
+
+  return matched;
+}
+
 export function PdfReaderCanvas({
   book,
   theme,
@@ -80,6 +159,9 @@ export function PdfReaderCanvas({
   const [showCommentInput, setShowCommentInput] = useState(false);
   const [translatedText, setTranslatedText] = useState('');
   const [translating, setTranslating] = useState(false);
+  const [autoTextHighlights, setAutoTextHighlights] = useState<
+    Array<{ id: string; text: string; rects: PdfHighlightRect[] }>
+  >([]);
 
   const pageCount = pdfDoc?.numPages || book.pdfPageCount || 0;
 
@@ -148,11 +230,17 @@ export function PdfReaderCanvas({
           const resolvedUrl = /^https?:\/\//i.test(rawPath)
             ? rawPath
             : `${import.meta.env.BASE_URL}${rawPath.replace(/^\/+/, '')}`;
-          const res = await fetch(resolvedUrl);
-          if (!res.ok) {
-            throw new Error(`Could not fetch PDF (${res.status})`);
+          const cached = urlPdfBinaryCache.get(resolvedUrl);
+          if (cached) {
+            binary = cached;
+          } else {
+            const res = await fetch(resolvedUrl);
+            if (!res.ok) {
+              throw new Error(`Could not fetch PDF (${res.status})`);
+            }
+            binary = await res.arrayBuffer();
+            urlPdfBinaryCache.set(resolvedUrl, binary);
           }
-          binary = await res.arrayBuffer();
         } else {
           binary = await loadPdfBinary(book.pdfStorageKey);
         }
@@ -302,6 +390,11 @@ export function PdfReaderCanvas({
             viewport,
           });
           await textLayerInstance.render();
+          if (!cancelled && wrapRef.current) {
+            setAutoTextHighlights(
+              matchTextHighlightsToPdfRects(textDiv, wrapRef.current, book.highlights || []),
+            );
+          }
         }
       } catch {
         // ignore cancelled render tasks on page flip / zoom
@@ -318,6 +411,14 @@ export function PdfReaderCanvas({
       }
     };
   }, [pdfDoc, currentPage, scale, baseWidth]);
+
+  // Recompute agent/text highlight rectangles immediately whenever `book.highlights` updates on the current page
+  useEffect(() => {
+    if (!textLayerRef.current || !wrapRef.current) return;
+    setAutoTextHighlights(
+      matchTextHighlightsToPdfRects(textLayerRef.current, wrapRef.current, book.highlights || []),
+    );
+  }, [book.highlights, currentPage, dims.width, dims.height]);
 
   const handleMouseUp = () => {
     const sel = window.getSelection();
@@ -810,9 +911,23 @@ export function PdfReaderCanvas({
             >
               <canvas ref={canvasRef} className="pdf-canvas" />
 
-              {/* Persistent Amber Highlight Rectangles */}
+              {/* Persistent Amber Highlight Rectangles (manual + Mempa voice-agent highlights) */}
               <div className="pdf-highlight-layer" aria-hidden="true">
                 {pageHighlights.map((hl) =>
+                  hl.rects.map((r, idx) => (
+                    <div
+                      key={`${hl.id}-${idx}`}
+                      className="pdf-highlight-rect"
+                      style={{
+                        left: `${r.left * 100}%`,
+                        top: `${r.top * 100}%`,
+                        width: `${r.width * 100}%`,
+                        height: `${r.height * 100}%`,
+                      }}
+                    />
+                  )),
+                )}
+                {autoTextHighlights.map((hl) =>
                   hl.rects.map((r, idx) => (
                     <div
                       key={`${hl.id}-${idx}`}

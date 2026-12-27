@@ -629,6 +629,7 @@ export default function App() {
         return {
           ...b,
           lastPdfPage: pageNumber,
+          currentPage: pageNumber,
           pdfPageCount: pageCount,
           progressPct: nextProgress,
           dueForRecall: readyForFirstRecall,
