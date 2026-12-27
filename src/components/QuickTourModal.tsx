@@ -9,7 +9,7 @@ import {
   ChevronUp,
   Compass,
   Flag,
-  Languages,
+  Layers,
   Mic,
   Send,
   X,
@@ -49,62 +49,62 @@ type TourStep = {
 
 const STEPS: TourStep[] = [
   {
-    id: 'welcome',
-    eyebrow: '1 of 5 · Welcome',
-    title: 'Your calm reading desk',
-    body: 'Mempa helps you collect less, finish more, and actually remember what you read — driven entirely by your personal Memory.',
-    tip: 'Take this at your own pace. You can click around freely or pause the tour anytime.',
+    id: 'why-mempa',
+    eyebrow: '1 of 5 · Why Mempa',
+    title: 'Built to help you read more & remember more',
+    body: 'Most tools make it easy to hoard links and PDFs — then leave you with a guilt pile. Mempa turns your reading list into a calm daily rhythm where ideas actually stick.',
+    tip: 'Go at your own pace — click Next whenever you’re ready.',
     icon: Compass,
     targetSelector: '[data-tour="nav-today"]',
     targetLabel: 'Today desk',
   },
   {
-    id: 'memory',
-    eyebrow: '2 of 5 · My Memory',
-    title: 'Everything starts from Memory',
-    body: 'Click Memory in the top bar to see your Priorities, Finish vs. Drop-Off patterns, and Living Themes across books.',
-    tip: 'Mempa uses this to groom your backlog, suggest lighter days, and connect ideas automatically.',
-    icon: Brain,
-    targetSelector: '[data-tour="nav-memory"]',
-    targetLabel: 'Memory',
-    ctaLabel: 'Visit Memory',
-  },
-  {
-    id: 'voice-backlog',
-    eyebrow: '3 of 5 · Voice & Backlog Grooming',
-    title: 'Talk to Mempa in English or Hinglish',
-    body: 'Tap the Mempa bar at the bottom to ask questions, plan a light session, or clear off-priority backlog items guilt-free.',
-    tip: 'Want silence while reading? Just say “go to sleep” or “so jao” anytime to mute the mic.',
-    icon: Mic,
+    id: 'read-more-backlog',
+    eyebrow: '2 of 5 · How You Read More',
+    title: 'Clear clutter with guilt-free Backlog Grooming',
+    body: 'Mempa learns your priorities and when you finish vs. drop off — helping you archive off-priority clutter and keep your daily sessions light and reachable.',
+    tip: 'Missed a day? Mempa adjusts gently instead of nagging you with overdue badges.',
+    icon: Layers,
     targetSelector: '[data-tour="voice-bar"]',
     targetLabel: 'Talk to Mempa',
     tryPrompt: 'Mempa, mere priorities ke hisaab se backlog groom karo',
-    tryPromptHint: 'Say this aloud or tap to try:',
+    tryPromptHint: 'Try saying in Hinglish (or tap):',
     ctaLabel: 'Open Backlog Reset',
   },
   {
-    id: 'pdf-reader',
-    eyebrow: '4 of 5 · Smart PDF Reader',
-    title: 'Conquer long PDFs with Checkpoints',
-    body: 'Open a 200-page PDF like Screenwise — jump to any page by voice, highlight directly on the PDF, or add non-destructive Checkpoints.',
-    tip: 'Checkpoints appear as a quiet milestone rail so big books feel approachable, 10 minutes at a time.',
+    id: 'read-more-checkpoints',
+    eyebrow: '3 of 5 · Conquer Long PDFs',
+    title: 'Break 200-page PDFs into Checkpoints',
+    body: 'Long books kill momentum. Mempa layers non-destructive Checkpoints over your original PDF pages — with a live milestone rail and start/end banners so big reads feel light.',
+    tip: 'Original chapters and notes stay untouched; large PDFs index smoothly in the background.',
     icon: Flag,
     targetSelector: '[data-tour="nav-library"]',
     targetLabel: 'Library',
-    ctaLabel: 'Open Screenwise PDF',
-    tryPrompt: 'Screenwise ka page 75 kholo aur 6 checkpoints bana do',
-    tryPromptHint: 'Once open, try saying or tapping:',
+    ctaLabel: 'Open Screenwise (220-page PDF)',
   },
   {
-    id: 'bilingual',
-    eyebrow: '5 of 5 · Indic-Native Reading',
-    title: 'Read & reflect in your language',
-    body: 'Switch seamlessly across Hindi, Hinglish, and 6 other Indian languages with Mayura translation and Bulbul voice.',
-    tip: 'Every highlight, shloka explanation, and voice recall flows right back into My Memory.',
-    icon: Languages,
+    id: 'remember-more',
+    eyebrow: '4 of 5 · How You Remember More',
+    title: 'My Memory & Living Themes across books',
+    body: 'Highlights fade when trapped in silos. Every highlight, note, and 30-second voice recall compounds into My Memory — linking ideas across books into Living Themes.',
+    tip: 'My Memory also drives Mempa’s recommendations, backlog grooming, and coaching.',
+    icon: Brain,
+    targetSelector: '[data-tour="nav-memory"]',
+    targetLabel: 'Memory',
+    ctaLabel: 'Explore My Memory',
+  },
+  {
+    id: 'features-to-use',
+    eyebrow: '5 of 5 · Features to Use Daily',
+    title: 'Hands-free voice, PDF highlights & 7 Indian languages',
+    body: 'Use the bottom Mempa bar in English or Hinglish to jump to any page, highlight key lines right on a PDF, or translate & discuss classics like Chanakya Neeti.',
+    tip: 'Want quiet while reading? Just say “go to sleep” or “so jao” anytime to mute the mic.',
+    icon: Mic,
+    targetSelector: '[data-tour="voice-bar"]',
+    targetLabel: 'Voice & Chat Bar',
+    tryPrompt: 'Screenwise ka page 75 kholo aur important lines highlight kar do',
+    tryPromptHint: 'Try saying in Hinglish (or tap):',
     ctaLabel: 'Try Chanakya Neeti (Hindi)',
-    tryPrompt: 'Chanakya Neeti ka yeh shloka aasan Hinglish mein samjhao',
-    tryPromptHint: 'Try asking Mempa:',
   },
 ];
 
@@ -153,7 +153,6 @@ export function QuickTourModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepIndex]);
 
-  // Softly highlight the relevant UI element for the current step (never blocks clicks)
   useEffect(() => {
     if (!open || collapsed) {
       setSpotlightRect(null);
@@ -190,7 +189,6 @@ export function QuickTourModal({
     };
   }, [open, collapsed, stepIndex, activeTab, voiceDockOpen]);
 
-  // Quietly check off a step when the user tries it — NEVER yank or auto-skip before they're ready!
   useEffect(() => {
     if (!open) return;
     const current = STEPS[stepIndex];
@@ -199,21 +197,23 @@ export function QuickTourModal({
     const markDone = () =>
       setCompletedIds((prev) => (prev.includes(current.id) ? prev : [...prev, current.id]));
 
-    if (current.id === 'memory' && activeTab === 'memory') {
-      markDone();
-    } else if (
-      current.id === 'voice-backlog' &&
+    if (
+      current.id === 'read-more-backlog' &&
       (voiceDockOpen || voiceActive || voiceTurnsCount > baselineTurnsRef.current)
     ) {
       markDone();
     } else if (
-      current.id === 'pdf-reader' &&
-      (activeTab === 'reader' ||
-        activeBookCheckpointsCount > baselineCheckpointsRef.current ||
-        activeBookHighlightsCount > baselineHighlightsRef.current)
+      current.id === 'read-more-checkpoints' &&
+      (activeTab === 'reader' || activeBookCheckpointsCount > baselineCheckpointsRef.current)
     ) {
       markDone();
-    } else if (current.id === 'bilingual' && voiceTurnsCount > baselineTurnsRef.current) {
+    } else if (current.id === 'remember-more' && activeTab === 'memory') {
+      markDone();
+    } else if (
+      current.id === 'features-to-use' &&
+      (voiceTurnsCount > baselineTurnsRef.current ||
+        activeBookHighlightsCount > baselineHighlightsRef.current)
+    ) {
       markDone();
     }
   }, [
@@ -296,10 +296,10 @@ export function QuickTourModal({
   }
 
   const handleCta = () => {
-    if (step.id === 'memory') onNavigateTab('memory');
-    else if (step.id === 'voice-backlog') onOpenBacklogReset();
-    else if (step.id === 'pdf-reader') onOpenSamplePdf();
-    else if (step.id === 'bilingual') onOpenBilingualBook();
+    if (step.id === 'read-more-backlog') onOpenBacklogReset();
+    else if (step.id === 'read-more-checkpoints') onOpenSamplePdf();
+    else if (step.id === 'remember-more') onNavigateTab('memory');
+    else if (step.id === 'features-to-use') onOpenBilingualBook();
   };
 
   return (
@@ -354,7 +354,7 @@ export function QuickTourModal({
           position: 'fixed',
           top: '68px',
           right: '18px',
-          width: 'min(340px, calc(100vw - 24px))',
+          width: 'min(348px, calc(100vw - 24px))',
           zIndex: 1150,
           padding: '0.95rem 1.05rem',
           borderRadius: '16px',
@@ -363,6 +363,8 @@ export function QuickTourModal({
           display: 'flex',
           flexDirection: 'column',
           gap: '0.65rem',
+          boxSizing: 'border-box',
+          overflow: 'hidden',
         }}
       >
         {/* Subtle header */}
@@ -402,7 +404,7 @@ export function QuickTourModal({
           </div>
         </div>
 
-        {/* Calm thin progress dots */}
+        {/* Calm thin progress bars */}
         <div style={{ display: 'flex', gap: '0.28rem' }}>
           {STEPS.map((s, idx) => {
             const done = completedIds.includes(s.id) || idx < stepIndex;
@@ -479,36 +481,44 @@ export function QuickTourModal({
           </div>
         </div>
 
-        {/* Single optional try-it prompt (calm, non-pushy) */}
+        {/* Single optional try-it prompt — guaranteed clean wrapping inside the card */}
         {step.tryPrompt && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', minInlineSize: 0 }}>
             <span style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', fontWeight: 500 }}>
               {step.tryPromptHint || 'Try saying or tapping:'}
             </span>
             <button
               type="button"
-              className="btn btn-sm"
               onClick={() => onSendQuickPrompt(step.tryPrompt!)}
               style={{
+                display: 'flex',
+                width: '100%',
+                boxSizing: 'border-box',
                 justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '0.45rem',
+                alignItems: 'flex-start',
+                gap: '0.5rem',
                 textAlign: 'left',
-                fontSize: '0.78rem',
-                lineHeight: 1.35,
-                padding: '0.42rem 0.65rem',
+                whiteSpace: 'normal',
+                wordBreak: 'break-word',
+                overflowWrap: 'anywhere',
+                borderRadius: '10px',
+                border: '1px solid rgba(23, 107, 83, 0.24)',
                 background: 'rgba(23, 107, 83, 0.06)',
-                borderColor: 'rgba(23, 107, 83, 0.22)',
                 color: 'var(--ink-primary)',
+                fontFamily: 'inherit',
+                fontSize: '0.78rem',
+                lineHeight: 1.42,
+                padding: '0.5rem 0.65rem',
+                cursor: 'pointer',
               }}
             >
-              <span>“{step.tryPrompt}”</span>
-              <Send size={12} style={{ color: 'var(--brand-forest)', flexShrink: 0 }} />
+              <span style={{ flex: 1, minInlineSize: 0 }}>“{step.tryPrompt}”</span>
+              <Send size={12} style={{ color: 'var(--brand-forest)', flexShrink: 0, marginTop: '0.22rem' }} />
             </button>
           </div>
         )}
 
-        {/* Single optional navigation shortcut */}
+        {/* Single optional action button */}
         {step.ctaLabel && (
           <button
             type="button"
@@ -520,7 +530,7 @@ export function QuickTourModal({
           </button>
         )}
 
-        {/* Calm Back / Next navigation — user controls the pace */}
+        {/* Calm Back / Next navigation */}
         <div
           style={{
             display: 'flex',
