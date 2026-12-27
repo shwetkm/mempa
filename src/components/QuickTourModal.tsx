@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
+  BookOpen,
   Brain,
-  CheckCircle2,
+  Check,
   ChevronDown,
   ChevronUp,
   Compass,
   Flag,
   Languages,
-  Layers,
   Mic,
   Send,
-  Sparkles,
   X,
 } from 'lucide-react';
 import type { NavTab } from '../types/mempa';
@@ -33,117 +33,78 @@ type QuickTourModalProps = {
   onSendQuickPrompt: (prompt: string) => void;
 };
 
-type InteractiveStep = {
+type TourStep = {
   id: string;
-  stepNum: number;
+  eyebrow: string;
   title: string;
-  actionInstruction: string;
-  whyItMatters: string;
+  body: string;
+  tip: string;
   icon: typeof Compass;
-  accent: string;
-  /** CSS selector of the real on-screen element to spotlight with a pulsing ring */
   targetSelector?: string;
-  targetBadge?: string;
-  quickPrompts?: Array<{ text: string; langTag: 'Hinglish' | 'English' }>;
-  primaryCtaLabel?: string;
+  targetLabel?: string;
+  ctaLabel?: string;
+  tryPrompt?: string;
+  tryPromptHint?: string;
 };
 
-const STEPS: InteractiveStep[] = [
+const STEPS: TourStep[] = [
   {
-    id: 'memory-first',
-    stepNum: 1,
-    title: 'Start with My Memory (The Brain)',
-    actionInstruction:
-      'Click Memory in the top navigation bar (highlighted) to see your Current Priorities, Finish vs. Drop-Off patterns, and Living Themes.',
-    whyItMatters:
-      'Everything in Mempa — backlog grooming, daily plans, checkpoints, and cross-book sparks — is driven from your Memory.',
+    id: 'welcome',
+    eyebrow: '1 of 5 · Welcome',
+    title: 'Your calm reading desk',
+    body: 'Mempa helps you collect less, finish more, and actually remember what you read — driven entirely by your personal Memory.',
+    tip: 'Take this at your own pace. You can click around freely or pause the tour anytime.',
+    icon: Compass,
+    targetSelector: '[data-tour="nav-today"]',
+    targetLabel: 'Today desk',
+  },
+  {
+    id: 'memory',
+    eyebrow: '2 of 5 · My Memory',
+    title: 'Everything starts from Memory',
+    body: 'Click Memory in the top bar to see your Priorities, Finish vs. Drop-Off patterns, and Living Themes across books.',
+    tip: 'Mempa uses this to groom your backlog, suggest lighter days, and connect ideas automatically.',
     icon: Brain,
-    accent: '#176b53',
     targetSelector: '[data-tour="nav-memory"]',
-    targetBadge: 'Click Memory',
-    primaryCtaLabel: 'Open My Memory',
+    targetLabel: 'Memory',
+    ctaLabel: 'Visit Memory',
   },
   {
-    id: 'open-mempa',
-    stepNum: 2,
-    title: 'Wake Mempa (Voice-First Companion)',
-    actionInstruction:
-      'Click the Mempa mic in the bottom bar (highlighted) to talk hands-free in English or Hinglish.',
-    whyItMatters:
-      'Powered by Sarvam Saaras v4 + 105B + Bulbul v4 Flash — Mempa holds 16 real tools so you never hunt through menus.',
+    id: 'voice-backlog',
+    eyebrow: '3 of 5 · Voice & Backlog Grooming',
+    title: 'Talk to Mempa in English or Hinglish',
+    body: 'Tap the Mempa bar at the bottom to ask questions, plan a light session, or clear off-priority backlog items guilt-free.',
+    tip: 'Want silence while reading? Just say “go to sleep” or “so jao” anytime to mute the mic.',
     icon: Mic,
-    accent: '#d95d39',
     targetSelector: '[data-tour="voice-bar"]',
-    targetBadge: 'Click Mempa Mic',
-    primaryCtaLabel: 'Open Mempa Bar',
+    targetLabel: 'Talk to Mempa',
+    tryPrompt: 'Mempa, mere priorities ke hisaab se backlog groom karo',
+    tryPromptHint: 'Say this aloud or tap to try:',
+    ctaLabel: 'Open Backlog Reset',
   },
   {
-    id: 'backlog-grooming',
-    stepNum: 3,
-    title: 'Memory-Driven Backlog Grooming',
-    actionInstruction:
-      'Speak in Hinglish (or tap a prompt below) to let Mempa triage your unread backlog against your Memory priorities — guilt-free!',
-    whyItMatters:
-      'Mempa spots off-priority clutter & high drop-off risk items automatically and archives or schedules them for you.',
-    icon: Layers,
-    accent: '#0f766e',
-    targetSelector: '[data-tour="voice-bar"]',
-    targetBadge: 'Speak or Tap Prompt',
-    quickPrompts: [
-      {
-        text: 'Mempa, mere priorities ke hisaab se backlog groom karo — off-priority items archive kar do',
-        langTag: 'Hinglish',
-      },
-      {
-        text: 'Mere reading pattern ke hisaab se aaj 10 minute ka light plan bana do',
-        langTag: 'Hinglish',
-      },
-    ],
-    primaryCtaLabel: 'Open Backlog Reset Tool',
-  },
-  {
-    id: 'pdf-checkpoints-highlights',
-    stepNum: 4,
-    title: 'PDF Page Jumps, Highlights & Checkpoints',
-    actionInstruction:
-      'Open Screenwise (220-page PDF), then speak in Hinglish to jump to any exact page, highlight verbatim lines on the PDF, or add Checkpoints.',
-    whyItMatters:
-      'Instant non-destructive checkpoints on 200+ page PDFs + background Web Worker indexing + live on-canvas yellow highlights.',
+    id: 'pdf-reader',
+    eyebrow: '4 of 5 · Smart PDF Reader',
+    title: 'Conquer long PDFs with Checkpoints',
+    body: 'Open a 200-page PDF like Screenwise — jump to any page by voice, highlight directly on the PDF, or add non-destructive Checkpoints.',
+    tip: 'Checkpoints appear as a quiet milestone rail so big books feel approachable, 10 minutes at a time.',
     icon: Flag,
-    accent: '#b45309',
     targetSelector: '[data-tour="nav-library"]',
-    targetBadge: 'Library / Reader',
-    quickPrompts: [
-      {
-        text: 'Screenwise ka page 75 kholo aur important lines highlight kar do',
-        langTag: 'Hinglish',
-      },
-      {
-        text: 'Is PDF ko 6 reachable checkpoints mein baant do',
-        langTag: 'Hinglish',
-      },
-    ],
-    primaryCtaLabel: 'Open Screenwise (220-page PDF)',
+    targetLabel: 'Library',
+    ctaLabel: 'Open Screenwise PDF',
+    tryPrompt: 'Screenwise ka page 75 kholo aur 6 checkpoints bana do',
+    tryPromptHint: 'Once open, try saying or tapping:',
   },
   {
-    id: 'bilingual-living-themes',
-    stepNum: 5,
-    title: 'Bilingual Hinglish & Living Themes',
-    actionInstruction:
-      'Open Chanakya Neeti (Hindi) and ask Mempa in Hinglish to explain a shloka and save the insight straight into My Memory.',
-    whyItMatters:
-      'Native Indic reading with Mayura translation, natural Hinglish voice, and Sarvam Prism recall scoring.',
+    id: 'bilingual',
+    eyebrow: '5 of 5 · Indic-Native Reading',
+    title: 'Read & reflect in your language',
+    body: 'Switch seamlessly across Hindi, Hinglish, and 6 other Indian languages with Mayura translation and Bulbul voice.',
+    tip: 'Every highlight, shloka explanation, and voice recall flows right back into My Memory.',
     icon: Languages,
-    accent: '#6d28d9',
-    targetSelector: '[data-tour="voice-bar"]',
-    targetBadge: 'Speak in Hinglish',
-    quickPrompts: [
-      {
-        text: 'Chanakya Neeti ka yeh shloka aasan Hinglish mein samjhao aur Memory mein save karo',
-        langTag: 'Hinglish',
-      },
-    ],
-    primaryCtaLabel: 'Open Chanakya Neeti (Hindi)',
+    ctaLabel: 'Try Chanakya Neeti (Hindi)',
+    tryPrompt: 'Chanakya Neeti ka yeh shloka aasan Hinglish mein samjhao',
+    tryPromptHint: 'Try asking Mempa:',
   },
 ];
 
@@ -162,13 +123,11 @@ export function QuickTourModal({
   onOpenSamplePdf,
   onOpenBilingualBook,
   onOpenBacklogReset,
-  onStartVoice,
   onSendQuickPrompt,
 }: QuickTourModalProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
   const [completedIds, setCompletedIds] = useState<string[]>([]);
-  const [justCompletedMsg, setJustCompletedMsg] = useState<string | null>(null);
   const [spotlightRect, setSpotlightRect] = useState<SpotlightRect | null>(null);
 
   const baselineTurnsRef = useRef(voiceTurnsCount);
@@ -180,7 +139,6 @@ export function QuickTourModal({
       setStepIndex(0);
       setCollapsed(false);
       setCompletedIds([]);
-      setJustCompletedMsg(null);
       baselineTurnsRef.current = voiceTurnsCount;
       baselineCheckpointsRef.current = activeBookCheckpointsCount;
       baselineHighlightsRef.current = activeBookHighlightsCount;
@@ -195,7 +153,7 @@ export function QuickTourModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepIndex]);
 
-  // Dynamically track & spotlight the real target element on screen for the active tour step!
+  // Softly highlight the relevant UI element for the current step (never blocks clicks)
   useEffect(() => {
     if (!open || collapsed) {
       setSpotlightRect(null);
@@ -218,16 +176,11 @@ export function QuickTourModal({
         setSpotlightRect(null);
         return;
       }
-      setSpotlightRect({
-        top: r.top,
-        left: r.left,
-        width: r.width,
-        height: r.height,
-      });
+      setSpotlightRect({ top: r.top, left: r.left, width: r.width, height: r.height });
     };
 
     measure();
-    const timer = window.setInterval(measure, 450);
+    const timer = window.setInterval(measure, 500);
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', measure, true);
     return () => {
@@ -237,50 +190,40 @@ export function QuickTourModal({
     };
   }, [open, collapsed, stepIndex, activeTab, voiceDockOpen]);
 
-  const markStepDoneAndAdvance = (stepId: string, celebration: string) => {
-    setCompletedIds((prev) => (prev.includes(stepId) ? prev : [...prev, stepId]));
-    setJustCompletedMsg(celebration);
-    window.setTimeout(() => {
-      setJustCompletedMsg(null);
-      setStepIndex((idx) => (idx < STEPS.length - 1 ? idx + 1 : idx));
-    }, 1150);
-  };
-
-  // Live reactive completion detection
+  // Quietly check off a step when the user tries it — NEVER yank or auto-skip before they're ready!
   useEffect(() => {
     if (!open) return;
     const current = STEPS[stepIndex];
     if (!current || completedIds.includes(current.id)) return;
 
-    if (current.id === 'memory-first' && activeTab === 'memory') {
-      markStepDoneAndAdvance('memory-first', 'Great! Memory drives everything in Mempa.');
-    } else if (current.id === 'open-mempa' && (voiceDockOpen || voiceActive)) {
-      markStepDoneAndAdvance('open-mempa', 'Mempa is awake and listening!');
-    } else if (current.id === 'backlog-grooming' && voiceTurnsCount > baselineTurnsRef.current) {
-      markStepDoneAndAdvance('backlog-grooming', 'Backlog groomed via Memory!');
+    const markDone = () =>
+      setCompletedIds((prev) => (prev.includes(current.id) ? prev : [...prev, current.id]));
+
+    if (current.id === 'memory' && activeTab === 'memory') {
+      markDone();
     } else if (
-      current.id === 'pdf-checkpoints-highlights' &&
-      (activeBookCheckpointsCount > baselineCheckpointsRef.current ||
+      current.id === 'voice-backlog' &&
+      (voiceDockOpen || voiceActive || voiceTurnsCount > baselineTurnsRef.current)
+    ) {
+      markDone();
+    } else if (
+      current.id === 'pdf-reader' &&
+      (activeTab === 'reader' ||
+        activeBookCheckpointsCount > baselineCheckpointsRef.current ||
         activeBookHighlightsCount > baselineHighlightsRef.current)
     ) {
-      markStepDoneAndAdvance('pdf-checkpoints-highlights', 'Live on the PDF page!');
-    } else if (
-      current.id === 'bilingual-living-themes' &&
-      voiceTurnsCount > baselineTurnsRef.current
-    ) {
-      setCompletedIds((prev) =>
-        prev.includes('bilingual-living-themes') ? prev : [...prev, 'bilingual-living-themes'],
-      );
-      setJustCompletedMsg('Tour complete! Enjoy reading with Mempa.');
+      markDone();
+    } else if (current.id === 'bilingual' && voiceTurnsCount > baselineTurnsRef.current) {
+      markDone();
     }
   }, [
     open,
     stepIndex,
     completedIds,
+    activeTab,
     voiceDockOpen,
     voiceActive,
     voiceTurnsCount,
-    activeTab,
     activeBookCheckpointsCount,
     activeBookHighlightsCount,
   ]);
@@ -289,7 +232,9 @@ export function QuickTourModal({
 
   const step = STEPS[stepIndex] || STEPS[0];
   const Icon = step.icon;
-  const allDone = completedIds.includes('bilingual-living-themes') || completedIds.length >= STEPS.length;
+  const isFirst = stepIndex === 0;
+  const isLast = stepIndex === STEPS.length - 1;
+  const stepCompleted = completedIds.includes(step.id);
 
   if (collapsed) {
     return (
@@ -302,16 +247,17 @@ export function QuickTourModal({
           display: 'inline-flex',
           alignItems: 'center',
           gap: '0.45rem',
-          padding: '0.42rem 0.75rem',
+          padding: '0.38rem 0.72rem',
           borderRadius: '999px',
-          background: '#17372d',
-          color: '#f4faf6',
-          boxShadow: '0 8px 24px rgba(0,0,0,0.22)',
-          fontSize: '0.8rem',
+          background: 'var(--surface-card, #ffffff)',
+          color: 'var(--ink-primary)',
+          border: '1px solid var(--border-subtle)',
+          boxShadow: '0 6px 20px rgba(15, 23, 20, 0.12)',
+          fontSize: '0.78rem',
           fontWeight: 600,
         }}
       >
-        <Compass size={14} />
+        <Compass size={13} style={{ color: 'var(--brand-forest)' }} />
         <button
           type="button"
           onClick={() => setCollapsed(false)}
@@ -323,12 +269,12 @@ export function QuickTourModal({
             cursor: 'pointer',
             display: 'inline-flex',
             alignItems: 'center',
-            gap: '0.35rem',
+            gap: '0.3rem',
             padding: 0,
           }}
         >
-          <span>Quick Tour · {stepIndex + 1}/{STEPS.length}</span>
-          <ChevronDown size={14} />
+          <span>Tour · {stepIndex + 1}/{STEPS.length}</span>
+          <ChevronDown size={13} />
         </button>
         <button
           type="button"
@@ -337,9 +283,9 @@ export function QuickTourModal({
           style={{
             background: 'none',
             border: 'none',
-            color: 'rgba(244,250,246,0.75)',
+            color: 'var(--ink-muted)',
             cursor: 'pointer',
-            padding: '0.1rem',
+            padding: '0.08rem',
             display: 'inline-flex',
           }}
         >
@@ -349,52 +295,52 @@ export function QuickTourModal({
     );
   }
 
-  const handlePrimaryCta = () => {
-    if (step.id === 'memory-first') onNavigateTab('memory');
-    else if (step.id === 'open-mempa') onStartVoice();
-    else if (step.id === 'backlog-grooming') onOpenBacklogReset();
-    else if (step.id === 'pdf-checkpoints-highlights') onOpenSamplePdf();
-    else if (step.id === 'bilingual-living-themes') onOpenBilingualBook();
+  const handleCta = () => {
+    if (step.id === 'memory') onNavigateTab('memory');
+    else if (step.id === 'voice-backlog') onOpenBacklogReset();
+    else if (step.id === 'pdf-reader') onOpenSamplePdf();
+    else if (step.id === 'bilingual') onOpenBilingualBook();
   };
 
   return (
     <>
-      {/* Live Pulsing Spotlight Ring over the exact on-screen element to click */}
+      {/* Gentle, calm spotlight highlight over the target control (non-blocking) */}
       {spotlightRect && (
         <div
           aria-hidden="true"
           style={{
             position: 'fixed',
-            top: `${Math.max(4, spotlightRect.top - 6)}px`,
-            left: `${Math.max(4, spotlightRect.left - 6)}px`,
-            width: `${spotlightRect.width + 12}px`,
-            height: `${spotlightRect.height + 12}px`,
-            borderRadius: '14px',
-            border: `2.5px solid ${step.accent}`,
-            boxShadow: `0 0 0 4px ${step.accent}33, 0 0 22px ${step.accent}66`,
+            top: `${Math.max(4, spotlightRect.top - 5)}px`,
+            left: `${Math.max(4, spotlightRect.left - 5)}px`,
+            width: `${spotlightRect.width + 10}px`,
+            height: `${spotlightRect.height + 10}px`,
+            borderRadius: '12px',
+            border: '2px solid var(--brand-forest, #176b53)',
+            boxShadow: '0 0 0 4px rgba(23, 107, 83, 0.16)',
             pointerEvents: 'none',
             zIndex: 1140,
-            transition: 'all 0.22s ease',
+            transition: 'all 0.25s ease',
           }}
         >
-          {step.targetBadge && (
+          {step.targetLabel && (
             <span
               style={{
                 position: 'absolute',
-                top: spotlightRect.top > 44 ? '-28px' : `${spotlightRect.height + 16}px`,
+                top: spotlightRect.top > 40 ? '-24px' : `${spotlightRect.height + 12}px`,
                 left: '50%',
                 transform: 'translateX(-50%)',
                 whiteSpace: 'nowrap',
-                padding: '0.2rem 0.6rem',
+                padding: '0.14rem 0.52rem',
                 borderRadius: '999px',
-                background: step.accent,
+                background: 'var(--brand-forest, #176b53)',
                 color: '#fff',
-                fontSize: '0.72rem',
-                fontWeight: 700,
-                boxShadow: '0 4px 12px rgba(0,0,0,0.22)',
+                fontSize: '0.68rem',
+                fontWeight: 600,
+                letterSpacing: '0.02em',
+                boxShadow: '0 3px 10px rgba(0,0,0,0.14)',
               }}
             >
-              👆 {step.targetBadge}
+              {step.targetLabel}
             </span>
           )}
         </div>
@@ -402,49 +348,46 @@ export function QuickTourModal({
 
       <aside
         role="region"
-        aria-label="Interactive Quick Tour"
+        aria-label="Mempa Quick Tour"
         className="surface-card"
         style={{
           position: 'fixed',
           top: '68px',
           right: '18px',
-          width: 'min(370px, calc(100vw - 24px))',
+          width: 'min(340px, calc(100vw - 24px))',
           zIndex: 1150,
-          padding: '1rem 1.1rem',
+          padding: '0.95rem 1.05rem',
           borderRadius: '16px',
-          border: `1.5px solid ${step.accent}44`,
-          boxShadow: '0 18px 48px rgba(15, 23, 20, 0.22)',
+          border: '1px solid var(--border-subtle)',
+          boxShadow: '0 14px 38px rgba(15, 23, 20, 0.14)',
           display: 'flex',
           flexDirection: 'column',
-          gap: '0.75rem',
+          gap: '0.65rem',
         }}
       >
-        {/* Header */}
+        {/* Subtle header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
           <span
             className="font-mono-sm"
             style={{
-              color: step.accent,
-              fontWeight: 700,
-              letterSpacing: '0.06em',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.35rem',
+              color: 'var(--brand-forest)',
+              fontWeight: 600,
+              letterSpacing: '0.05em',
+              fontSize: '0.7rem',
             }}
           >
-            <Sparkles size={12} />
-            INTERACTIVE TOUR · {stepIndex + 1}/{STEPS.length}
+            {step.eyebrow}
           </span>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.15rem' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.12rem' }}>
             <button
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => setCollapsed(true)}
               aria-label="Minimize Quick Tour"
               title="Minimize"
-              style={{ padding: '0.2rem' }}
+              style={{ padding: '0.18rem', color: 'var(--ink-muted)' }}
             >
-              <ChevronUp size={15} />
+              <ChevronUp size={14} />
             </button>
             <button
               type="button"
@@ -452,17 +395,18 @@ export function QuickTourModal({
               onClick={onClose}
               aria-label="Close Quick Tour"
               title="Close"
-              style={{ padding: '0.2rem' }}
+              style={{ padding: '0.18rem', color: 'var(--ink-muted)' }}
             >
-              <X size={15} />
+              <X size={14} />
             </button>
           </div>
         </div>
 
-        {/* Progress bar */}
-        <div style={{ display: 'flex', gap: '0.3rem' }}>
+        {/* Calm thin progress dots */}
+        <div style={{ display: 'flex', gap: '0.28rem' }}>
           {STEPS.map((s, idx) => {
-            const isDone = completedIds.includes(s.id);
+            const done = completedIds.includes(s.id) || idx < stepIndex;
+            const current = idx === stepIndex;
             return (
               <button
                 key={s.id}
@@ -471,114 +415,112 @@ export function QuickTourModal({
                 aria-label={`Step ${idx + 1}: ${s.title}`}
                 style={{
                   flex: 1,
-                  height: '5px',
+                  height: '4px',
                   borderRadius: '999px',
                   border: 'none',
                   padding: 0,
                   cursor: 'pointer',
-                  background: isDone ? '#176b53' : idx === stepIndex ? step.accent : 'var(--border-subtle)',
-                  opacity: isDone || idx === stepIndex ? 1 : 0.45,
+                  background: current || done ? 'var(--brand-forest)' : 'var(--border-subtle)',
+                  opacity: current ? 1 : done ? 0.5 : 0.45,
+                  transition: 'opacity 0.2s ease',
                 }}
               />
             );
           })}
         </div>
 
-        {/* Live completion banner */}
-        {justCompletedMsg && (
+        {/* Step body */}
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.65rem' }}>
           <div
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.45rem',
-              padding: '0.45rem 0.65rem',
-              borderRadius: '10px',
-              background: 'rgba(23, 107, 83, 0.12)',
-              color: '#145a45',
-              fontSize: '0.8rem',
-              fontWeight: 600,
-            }}
-          >
-            <CheckCircle2 size={15} />
-            <span>{justCompletedMsg}</span>
-          </div>
-        )}
-
-        {/* Active Step Body */}
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.7rem' }}>
-          <div
-            style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '10px',
-              background: `${step.accent}18`,
-              color: step.accent,
+              width: '32px',
+              height: '32px',
+              borderRadius: '9px',
+              background: 'rgba(23, 107, 83, 0.1)',
+              color: 'var(--brand-forest)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
+              marginTop: '0.1rem',
             }}
           >
-            <Icon size={18} />
+            <Icon size={16} />
           </div>
           <div style={{ flex: 1, minInlineSize: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--ink-primary)', lineHeight: 1.25 }}>
-              {step.title}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+              <strong style={{ fontSize: '0.94rem', color: 'var(--ink-primary)', lineHeight: 1.25 }}>
+                {step.title}
+              </strong>
+              {stepCompleted && (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.2rem',
+                    fontSize: '0.68rem',
+                    fontWeight: 600,
+                    padding: '0.1rem 0.42rem',
+                    borderRadius: '999px',
+                    background: 'rgba(23, 107, 83, 0.12)',
+                    color: 'var(--brand-forest)',
+                  }}
+                >
+                  <Check size={10} /> Tried
+                </span>
+              )}
             </div>
-            <p style={{ margin: '0.3rem 0 0', fontSize: '0.83rem', lineHeight: 1.48, color: 'var(--ink-primary)' }}>
-              {step.actionInstruction}
+            <p style={{ margin: '0.28rem 0 0', fontSize: '0.82rem', lineHeight: 1.48, color: 'var(--ink-primary)' }}>
+              {step.body}
             </p>
-            <p style={{ margin: '0.28rem 0 0', fontSize: '0.76rem', lineHeight: 1.42, color: 'var(--ink-muted)' }}>
-              {step.whyItMatters}
+            <p style={{ margin: '0.25rem 0 0', fontSize: '0.75rem', lineHeight: 1.42, color: 'var(--ink-muted)' }}>
+              {step.tip}
             </p>
           </div>
         </div>
 
-        {/* Actionable Hinglish / English 1-Click Voice Prompts */}
-        {step.quickPrompts && step.quickPrompts.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-            <span className="font-mono-sm" style={{ color: 'var(--ink-muted)', fontSize: '0.68rem' }}>
-              SAY IN HINGLISH (OR TAP TO SEND LIVE):
+        {/* Single optional try-it prompt (calm, non-pushy) */}
+        {step.tryPrompt && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+            <span style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', fontWeight: 500 }}>
+              {step.tryPromptHint || 'Try saying or tapping:'}
             </span>
-            {step.quickPrompts.map((p) => (
-              <button
-                key={p.text}
-                type="button"
-                className="btn btn-sm"
-                onClick={() => onSendQuickPrompt(p.text)}
-                style={{
-                  justifyContent: 'space-between',
-                  alignItems: 'flex-start',
-                  gap: '0.45rem',
-                  textAlign: 'left',
-                  fontSize: '0.79rem',
-                  lineHeight: 1.38,
-                  padding: '0.45rem 0.65rem',
-                  background: `${step.accent}10`,
-                  borderColor: `${step.accent}35`,
-                  color: 'var(--ink-primary)',
-                }}
-              >
-                <span>“{p.text}”</span>
-                <Send size={12} style={{ color: step.accent, flexShrink: 0, marginTop: '0.2rem' }} />
-              </button>
-            ))}
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onSendQuickPrompt(step.tryPrompt!)}
+              style={{
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '0.45rem',
+                textAlign: 'left',
+                fontSize: '0.78rem',
+                lineHeight: 1.35,
+                padding: '0.42rem 0.65rem',
+                background: 'rgba(23, 107, 83, 0.06)',
+                borderColor: 'rgba(23, 107, 83, 0.22)',
+                color: 'var(--ink-primary)',
+              }}
+            >
+              <span>“{step.tryPrompt}”</span>
+              <Send size={12} style={{ color: 'var(--brand-forest)', flexShrink: 0 }} />
+            </button>
           </div>
         )}
 
-        {/* Primary Action Button */}
-        {step.primaryCtaLabel && (
+        {/* Single optional navigation shortcut */}
+        {step.ctaLabel && (
           <button
             type="button"
-            className="btn btn-primary btn-sm"
-            onClick={handlePrimaryCta}
-            style={{ width: '100%', justifyContent: 'center' }}
+            className="btn btn-sm"
+            onClick={handleCta}
+            style={{ width: '100%', justifyContent: 'center', fontSize: '0.8rem' }}
           >
-            {step.primaryCtaLabel} <ArrowRight size={14} />
+            <BookOpen size={13} /> {step.ctaLabel}
           </button>
         )}
 
-        {/* Footer */}
+        {/* Calm Back / Next navigation — user controls the pace */}
         <div
           style={{
             display: 'flex',
@@ -586,24 +528,45 @@ export function QuickTourModal({
             justifyContent: 'space-between',
             paddingTop: '0.35rem',
             borderTop: '1px solid var(--border-subtle)',
-            fontSize: '0.76rem',
           }}
         >
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} style={{ fontSize: '0.75rem' }}>
-            {allDone ? 'Done' : 'Exit tour'}
-          </button>
-          {stepIndex < STEPS.length - 1 ? (
+          {!isFirst ? (
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              onClick={() => setStepIndex((i) => Math.min(STEPS.length - 1, i + 1))}
-              style={{ fontSize: '0.75rem', color: step.accent }}
+              onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
+              style={{ fontSize: '0.76rem' }}
             >
-              Next step <ArrowRight size={12} />
+              <ArrowLeft size={13} /> Back
             </button>
           ) : (
-            <button type="button" className="btn btn-primary btn-sm" onClick={onClose} style={{ fontSize: '0.75rem' }}>
-              Finish Tour ✓
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={onClose}
+              style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}
+            >
+              Skip
+            </button>
+          )}
+
+          {!isLast ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => setStepIndex((i) => Math.min(STEPS.length - 1, i + 1))}
+              style={{ fontSize: '0.78rem' }}
+            >
+              Next <ArrowRight size={13} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={onClose}
+              style={{ fontSize: '0.78rem' }}
+            >
+              Start Reading <Check size={13} />
             </button>
           )}
         </div>
