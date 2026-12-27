@@ -92,6 +92,7 @@ import { BacklogResetModal, type BacklogDecision } from './components/BacklogRes
 import { FloatingVoiceDock } from './components/FloatingVoiceDock';
 import { LandingPageView } from './components/LandingPageView';
 import { executeVoiceAgentTools } from './lib/voiceAgentTools';
+import { indexPdfInBackground } from './lib/pdfExtract';
 import {
   enterLocalPreviewSession,
   fetchAuthSession,
@@ -568,15 +569,46 @@ export default function App() {
   };
 
   const handleSelectChapter = (bookId: string, chapterId: string) => {
+    const now = new Date().toISOString();
     setState((prev) => ({
       ...prev,
       books: prev.books.map((b) => {
         if (b.id !== bookId) return b;
         const ch = b.chapters.find((c) => c.id === chapterId);
         if (!ch) return b;
-        return { ...b, activeChapterId: ch.id, chapterTitle: ch.title, blocks: ch.blocks };
+        return {
+          ...b,
+          activeChapterId: ch.id,
+          chapterTitle: ch.title,
+          blocks: ch.blocks,
+          lastOpenedAt: now,
+        };
       }),
     }));
+  };
+
+  const handleJumpToPage = (bookId: string, pageNumber: number) => {
+    const targetBook = state.books.find((b) => b.id === bookId);
+    if (!targetBook) return;
+    const total = targetBook.pdfPageCount || targetBook.totalPages || pageNumber;
+    const clamped = Math.max(1, Math.min(Math.max(total, pageNumber), Math.round(pageNumber)));
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      books: prev.books.map((b) => {
+        if (b.id !== bookId) return b;
+        const denom = b.pdfPageCount || b.totalPages || clamped;
+        const pct = Math.min(100, Math.round((clamped / Math.max(1, denom)) * 100));
+        return {
+          ...b,
+          lastPdfPage: b.pdfStorageKey ? clamped : b.lastPdfPage,
+          currentPage: clamped,
+          progressPct: Math.max(b.progressPct, pct),
+          lastOpenedAt: now,
+        };
+      }),
+    }));
+    setReaderJumpTarget({ bookId, pageNumber: clamped });
   };
 
   const handleUpdatePdfPage = (bookId: string, pageNumber: number, pageCount: number) => {
@@ -2059,7 +2091,11 @@ export default function App() {
   const handleAddNewBooks = (incoming: Book[], _sourceLabel: string, isScanOrPdf = false) => {
     if (incoming.length === 0) return;
     const openedAt = new Date().toISOString();
-    const stamped = incoming.map((b, idx) => (idx === 0 ? { ...b, lastOpenedAt: openedAt } : b));
+    const stamped = incoming.map((b, idx) => ({
+      ...b,
+      firstEncounteredAt: b.firstEncounteredAt || openedAt,
+      ...(idx === 0 ? { lastOpenedAt: openedAt } : {}),
+    }));
     const finishedDelta = stamped.filter((b) => b.finished).length;
     setState((prev) => ({
       ...prev,
@@ -2074,6 +2110,40 @@ export default function App() {
     setActiveBookId(stamped[0].id);
     setAutoListen(false);
     setActiveTab(stamped.length === 1 ? 'reader' : 'library');
+
+    // Kick off non-blocking background PDF indexing for large PDFs (using PDF.js Web Worker + idle batches)
+    for (const added of stamped) {
+      const totalPdfPages = added.pdfPageCount || added.totalPages || 0;
+      if (added.pdfStorageKey && totalPdfPages > (added.blocks?.length || 0)) {
+        void indexPdfInBackground({
+          pdfStorageKey: added.pdfStorageKey,
+          onComplete: ({ pageCount, blocks, chapters, estimatedMinutes }) => {
+            setState((prev) => ({
+              ...prev,
+              books: prev.books.map((b) => {
+                if (b.id !== added.id) return b;
+                const nextChapters = chapters && chapters.length >= 2 ? chapters : b.chapters;
+                return {
+                  ...b,
+                  pdfPageCount: pageCount,
+                  totalPages: pageCount,
+                  blocks: blocks.length > b.blocks.length ? blocks : b.blocks,
+                  chapters: nextChapters,
+                  minutesLeft: b.progressPct === 0 ? estimatedMinutes : b.minutesLeft,
+                };
+              }),
+            }));
+            enqueueNotice(
+              `Indexed all ${pageCount} pages of “${added.title}”`,
+              chapters && chapters.length >= 2
+                ? `Extracted ${chapters.length} chapters in the background for Search, Recall & Checkpoints`
+                : 'Ready for Audio, Search, Recall & Checkpoints',
+            );
+          },
+        });
+      }
+    }
+
     // Greet gently via Mempa Voice Companion instead of interrupting with a multi-field form modal
     if (!stamped[0].finished) {
       setJustAddedBookId(stamped[0].id);
@@ -3396,11 +3466,13 @@ export default function App() {
         memories: state.structuredMemories || [],
         currentSurface: currentVoiceSurface,
         focusBook,
-        onOpenBook: (bookId) => {
-          // Auto-collapse drawer when navigating to a book so the article is immediately unobstructed
-          setVoiceDockOpen(false);
-          handleOpenBook(bookId, false);
+        onOpenBook: (bookId, autoListen, jump) => {
+          handleOpenBook(bookId, Boolean(autoListen), jump);
+          if (jump?.pageNumber) {
+            handleJumpToPage(bookId, jump.pageNumber);
+          }
         },
+        onJumpToPage: (bookId, pageNumber) => handleJumpToPage(bookId, pageNumber),
         onSelectChapter: (bookId, chapterId) => handleSelectChapter(bookId, chapterId),
         onNavigateTab: (tab) => {
           if (tab === 'talk') {
@@ -3582,6 +3654,22 @@ export default function App() {
       return receipts;
     },
   });
+
+  // Auto-open the right-bottom Mempa chat box by default whenever Mempa speaks on the Reader page
+  // (while respecting explicit manual close/minimize for the current turn).
+  const lastMempaTurnId = activeVoiceTurns
+    .slice()
+    .reverse()
+    .find((t) => t.role === 'mempa')?.id;
+  const dismissedReaderTurnRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (activeTab !== 'reader') return;
+    if (voiceCompanion.voiceState === 'speaking' || voiceCompanion.voiceState === 'thinking') {
+      if (dismissedReaderTurnRef.current !== (lastMempaTurnId || '__speaking__')) {
+        setVoiceDockOpen(true);
+      }
+    }
+  }, [activeTab, voiceCompanion.voiceState, lastMempaTurnId]);
 
   const handleSignOut = async () => {
     await voiceCompanion.stopAlwaysOn();
@@ -4225,6 +4313,11 @@ export default function App() {
         mode={activeTab === 'reader' ? 'reader' : 'workspace'}
         open={voiceDockOpen}
         onToggleOpen={(nextOpen) => {
+          if (!nextOpen && activeTab === 'reader') {
+            dismissedReaderTurnRef.current = lastMempaTurnId || '__speaking__';
+          } else if (nextOpen) {
+            dismissedReaderTurnRef.current = null;
+          }
           setVoiceDockOpen(nextOpen);
         }}
         surface={

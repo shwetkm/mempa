@@ -33,6 +33,7 @@ type PdfReaderCanvasProps = {
   onTranslateSelection: (text: string) => Promise<string>;
   onSpeakSelection: (text: string) => void;
   onDiscussSelection?: (text: string, pageNumber: number) => void;
+  onToggleCheckpoint?: (bookId: string, checkpointId: string) => void;
 };
 
 type ActiveSelection = {
@@ -53,6 +54,7 @@ export function PdfReaderCanvas({
   onTranslateSelection,
   onSpeakSelection,
   onDiscussSelection,
+  onToggleCheckpoint,
 }: PdfReaderCanvasProps) {
   const pageCardRef = useRef<HTMLElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -181,6 +183,20 @@ export function PdfReaderCanvas({
       void (loadedDoc as unknown as { destroy?: () => Promise<void> })?.destroy?.();
     };
   }, [book.id, book.pdfStorageKey]);
+
+  // Sync rendered PDF page whenever `book.lastPdfPage` changes externally (Mempa voice page jump, checkpoint click, bookmark jump)
+  useEffect(() => {
+    if (!pdfDoc) return;
+    const externalPage = book.lastPdfPage;
+    if (typeof externalPage !== 'number' || !Number.isFinite(externalPage)) return;
+    const clamped = Math.max(1, Math.min(pdfDoc.numPages, Math.round(externalPage)));
+    if (clamped !== currentPage) {
+      setCurrentPage(clamped);
+      setSelection(null);
+      setTranslatedText('');
+      setShowCommentInput(false);
+    }
+  }, [book.lastPdfPage, pdfDoc]);
 
   // Sync fullscreen exit & keyboard shortcuts (ArrowLeft/Right, +/-/0, Esc)
   useEffect(() => {
@@ -399,6 +415,30 @@ export function PdfReaderCanvas({
 
   const progressPct = pageCount > 0 ? Math.round((currentPage / pageCount) * 100) : 0;
 
+  // Compute checkpoint positions & active/start/end checkpoint context for the current PDF page
+  const pdfCheckpoints = (book.checkpoints || []).map((cp, idx, arr) => {
+    const startPage =
+      cp.startPage ||
+      (idx === 0
+        ? 1
+        : Math.min(
+            pageCount || 1,
+            (arr[idx - 1]?.endPage || Math.round(((arr[idx - 1]?.targetPct || 0) / 100) * (pageCount || 1))) + 1,
+          ));
+    const endPage =
+      cp.endPage ||
+      Math.max(startPage, Math.min(pageCount || startPage, Math.round((cp.targetPct / 100) * (pageCount || 1))));
+    return { ...cp, startPage, endPage };
+  });
+  const activeCheckpoint = pdfCheckpoints.find(
+    (cp) => currentPage >= cp.startPage && currentPage <= cp.endPage,
+  );
+  const startingCheckpoint = pdfCheckpoints.find((cp) => cp.startPage === currentPage);
+  const endingCheckpoint = pdfCheckpoints.find((cp) => cp.endPage === currentPage);
+  const nextAfterEnding = endingCheckpoint
+    ? pdfCheckpoints.find((cp) => cp.index === endingCheckpoint.index + 1) || null
+    : null;
+
   return (
     <div className="pdf-reader-shell">
       {loading && (
@@ -538,10 +578,89 @@ export function PdfReaderCanvas({
             </div>
           </div>
 
-          {/* Slim page progress strip */}
-          <div className="pdf-progress-track" aria-hidden="true">
+          {/* Slim page progress strip + Interactive PDF Checkpoint Milestone Rail */}
+          <div className="pdf-progress-track" style={{ position: 'relative', overflow: 'visible' }} aria-hidden={pdfCheckpoints.length === 0}>
             <div className="pdf-progress-fill" style={{ width: `${progressPct}%` }} />
+            {pdfCheckpoints.length > 0 && pageCount > 1 && pdfCheckpoints.map((cp) => {
+              const leftPct = Math.max(2, Math.min(98, ((cp.endPage - 1) / Math.max(1, pageCount - 1)) * 100));
+              const isCurrent = activeCheckpoint?.id === cp.id;
+              return (
+                <button
+                  key={cp.id}
+                  type="button"
+                  title={`${cp.title} (${cp.rangeLabel}${cp.completed ? ' · Reached' : ''}) — jump to p. ${cp.startPage}`}
+                  onClick={() => goToPage(cp.startPage)}
+                  style={{
+                    position: 'absolute',
+                    left: `${leftPct}%`,
+                    top: '50%',
+                    transform: 'translate(-50%, -50%)',
+                    width: isCurrent ? '14px' : '11px',
+                    height: isCurrent ? '14px' : '11px',
+                    borderRadius: '999px',
+                    border: '2px solid #fff',
+                    background: cp.completed ? '#1f7a5a' : isCurrent ? '#d97706' : '#64748b',
+                    cursor: 'pointer',
+                    padding: 0,
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.25)',
+                    zIndex: 3,
+                  }}
+                  aria-label={`Jump to ${cp.title}, page ${cp.startPage}`}
+                />
+              );
+            })}
           </div>
+
+          {activeCheckpoint && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.6rem',
+                flexWrap: 'wrap',
+                padding: '0.45rem 0.9rem',
+                background: activeCheckpoint.completed ? 'rgba(31, 122, 90, 0.08)' : 'rgba(217, 119, 6, 0.08)',
+                borderBottom: '1px solid var(--border-subtle)',
+                fontSize: '0.78rem',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    padding: '0.12rem 0.5rem',
+                    borderRadius: '999px',
+                    fontWeight: 700,
+                    fontSize: '0.7rem',
+                    background: activeCheckpoint.completed ? '#1f7a5a' : '#b45309',
+                    color: '#fff',
+                  }}
+                >
+                  {activeCheckpoint.completed ? '✓' : '⚑'} {activeCheckpoint.title}
+                </span>
+                <span style={{ color: 'var(--ink-primary)', fontWeight: 500 }}>
+                  pp. {activeCheckpoint.startPage}–{activeCheckpoint.endPage}
+                </span>
+                <span style={{ color: 'var(--ink-muted)' }}>
+                  · {Math.max(0, activeCheckpoint.endPage - currentPage) === 0
+                    ? 'Final page of this checkpoint'
+                    : `${activeCheckpoint.endPage - currentPage} page${activeCheckpoint.endPage - currentPage === 1 ? '' : 's'} left to milestone`}
+                </span>
+              </div>
+              {onToggleCheckpoint && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  style={{ fontSize: '0.73rem', padding: '0.18rem 0.55rem' }}
+                  onClick={() => onToggleCheckpoint(book.id, activeCheckpoint.id)}
+                >
+                  {activeCheckpoint.completed ? 'Reached ✓' : 'Mark Reached'}
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Sticky Selection Action Bar (Highlight / Discuss / Translate / Listen) */}
           {selection && (
@@ -654,7 +773,34 @@ export function PdfReaderCanvas({
           )}
 
           {/* Rendered PDF Page Canvas + Persistent Highlight Overlays + Selectable TextLayer */}
-          <div className="pdf-page-stage">
+          <div className="pdf-page-stage" style={{ flexDirection: 'column', alignItems: 'center', gap: '0.75rem' }}>
+            {startingCheckpoint && (
+              <div
+                style={{
+                  width: '100%',
+                  maxWidth: `${Math.max(dims.width, 460)}px`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem',
+                  padding: '0.45rem 0.85rem',
+                  borderRadius: '10px',
+                  background: 'rgba(23, 107, 83, 0.1)',
+                  border: '1px solid rgba(23, 107, 83, 0.28)',
+                  fontSize: '0.8rem',
+                  color: 'var(--brand-forest)',
+                }}
+              >
+                <span>
+                  <strong>⚑ {startingCheckpoint.title} starts on Page {startingCheckpoint.startPage}</strong> ·{' '}
+                  {startingCheckpoint.rangeLabel} (~{startingCheckpoint.minutes}m)
+                </span>
+                <span style={{ fontSize: '0.72rem', opacity: 0.85 }}>
+                  Goal: reach p. {startingCheckpoint.endPage}
+                </span>
+              </div>
+            )}
+
             <div
               ref={wrapRef}
               className="pdf-canvas-wrap"
@@ -685,6 +831,62 @@ export function PdfReaderCanvas({
               {/* Native Selectable PDF Text Layer */}
               <div ref={textLayerRef} className="textLayer pdf-text-layer" />
             </div>
+
+            {endingCheckpoint && (
+              <div
+                style={{
+                  width: '100%',
+                  maxWidth: `${Math.max(dims.width, 460)}px`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.65rem',
+                  flexWrap: 'wrap',
+                  padding: '0.65rem 0.95rem',
+                  borderRadius: '12px',
+                  background: endingCheckpoint.completed
+                    ? 'rgba(31, 122, 90, 0.12)'
+                    : 'rgba(245, 158, 11, 0.12)',
+                  border: endingCheckpoint.completed
+                    ? '1px solid rgba(31, 122, 90, 0.35)'
+                    : '1px solid rgba(217, 119, 6, 0.35)',
+                  fontSize: '0.83rem',
+                }}
+              >
+                <div>
+                  <strong style={{ color: 'var(--ink-primary)' }}>
+                    {endingCheckpoint.completed
+                      ? `✓ ${endingCheckpoint.title} completed!`
+                      : `End of ${endingCheckpoint.title} (Page ${endingCheckpoint.endPage})`}
+                  </strong>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>
+                    {endingCheckpoint.completed
+                      ? 'Great pace — pause here guilt-free or continue to the next milestone.'
+                      : 'Nice milestone! Mark this checkpoint reached to lock in your progress.'}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  {onToggleCheckpoint && !endingCheckpoint.completed && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => onToggleCheckpoint(book.id, endingCheckpoint.id)}
+                    >
+                      Mark {endingCheckpoint.title} Reached ✓
+                    </button>
+                  )}
+                  {nextAfterEnding && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => goToPage(nextAfterEnding.startPage)}
+                    >
+                      Next: {nextAfterEnding.title} (p. {nextAfterEnding.startPage}) →
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Page Highlights & Inline Discuss Drawer */}

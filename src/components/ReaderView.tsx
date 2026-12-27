@@ -1480,7 +1480,21 @@ export function ReaderView({
                     type="button"
                     className="reader-checkpoint-jump"
                     onClick={() => {
-                      if (cp.chapterIds && cp.chapterIds[0]) {
+                      if (book.pdfStorageKey && viewMode === 'pdf') {
+                        const targetPage =
+                          cp.startPage ||
+                          Math.max(
+                            1,
+                            Math.round(
+                              (((cp.index > 1 ? book.checkpoints![cp.index - 2]?.targetPct || 0 : 0) / 100) *
+                                (book.pdfPageCount || book.totalPages || 1)),
+                            ),
+                          );
+                        onUpdatePdfPage(book.id, targetPage, book.pdfPageCount || cp.endPage || targetPage);
+                        if (cp.chapterIds && cp.chapterIds[0]) {
+                          onSelectChapter(book.id, cp.chapterIds[0]);
+                        }
+                      } else if (cp.chapterIds && cp.chapterIds[0]) {
                         onSelectChapter(book.id, cp.chapterIds[0]);
                       } else if (cp.startPage && book.pdfStorageKey) {
                         onUpdatePdfPage(book.id, cp.startPage, book.pdfPageCount || cp.endPage || cp.startPage);
@@ -2030,6 +2044,7 @@ export function ReaderView({
               onDiscussSelection={(selectedText) => {
                 openContextualAssistant(selectedText);
               }}
+              onToggleCheckpoint={onToggleCheckpoint}
             />
 
             {/* PDF Lightweight Post-Session Reflection (skipping always allowed) */}

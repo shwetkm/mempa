@@ -234,7 +234,31 @@ function buildDeterministicFallback(body) {
     }
   }
 
-  // 2. Navigation / opening a book (NEVER auto-start Listen mode; never trigger on past-tense "already read")
+  // 2. Navigation / opening a book OR jumping to a specific page (NEVER auto-start Listen mode; never trigger on past-tense "already read")
+  const explicitPageMatch =
+    message.match(/\b(?:page|pg|p\.)\s*(?:number|no\.?)?\s*(\d{1,4})\b/i) ||
+    message.match(/(?:पेज|पृष्ठ)\s*(?:नंबर|संख्या)?\s*(\d{1,4})/i) ||
+    message.match(/\b(\d{1,4})\s*(?:पेज|पृष्ठ)\b/i);
+  const requestedPage = explicitPageMatch ? Math.max(1, Number(explicitPageMatch[1])) : null;
+  const wantsPageJump =
+    requestedPage !== null &&
+    (/\b(open|go to|jump to|turn to|skip to|flip to|move to|show|take me to|read)\b|खोलो|खोलिए|जाओ|जाइए|दिखाओ|चलो/i.test(
+      message,
+    ) ||
+      /^\s*(?:page|pg|p\.|पेज)\s*\d{1,4}\s*$/i.test(message.trim()));
+
+  if (wantsPageJump && targetBook) {
+    toolCalls.push({
+      tool: 'open_book',
+      args: { bookId: targetBook.id, pageNumber: requestedPage },
+    });
+    return {
+      reply: `Jumping to page ${requestedPage} of ${targetBook.title}.`,
+      toolCalls,
+      citations: [{ bookId: targetBook.id, title: targetBook.title, location: `Page ${requestedPage}` }],
+    };
+  }
+
   if (
     (/\b(open|start reading|continue reading|resume)\b|खोलो|खोलिए|पढ़ते हैं/i.test(message) &&
       targetBook &&
@@ -243,10 +267,12 @@ function buildDeterministicFallback(body) {
   ) {
     toolCalls.push({
       tool: 'open_book',
-      args: { bookId: targetBook.id },
+      args: { bookId: targetBook.id, ...(requestedPage ? { pageNumber: requestedPage } : {}) },
     });
     return {
-      reply: `Opening ${targetBook.title} right where you left off.`,
+      reply: requestedPage
+        ? `Opening ${targetBook.title} at page ${requestedPage}.`
+        : `Opening ${targetBook.title} right where you left off.`,
       toolCalls,
       citations: [{ bookId: targetBook.id, title: targetBook.title }],
     };
@@ -576,16 +602,46 @@ export default async function handler(req, res) {
     return 0;
   }).slice(0, 32);
 
+  const formatRelativeDate = (iso) => {
+    if (!iso || typeof iso !== 'string') return null;
+    const ts = Date.parse(iso);
+    if (!Number.isFinite(ts)) return null;
+    const days = Math.max(0, Math.floor((Date.now() - ts) / (24 * 60 * 60 * 1000)));
+    const datePart = iso.slice(0, 10);
+    const rel = days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days}d ago`;
+    return `${datePart} (${rel})`;
+  };
+
   const booksSummary = orderedBooks
     .map((b) => {
       const openMarker = activeBook?.id === b.id ? ' [CURRENTLY OPEN IN READER]' : '';
-      const base = `- id="${b.id}"${openMarker} | "${b.title}" by ${b.author || 'Unknown'} | status=${b.status || 'waiting'} | progress=${b.progressPct || 0}%${b.chapterTitle ? ` | at="${b.chapterTitle}"` : ''} | ${b.minutesLeft || 0}m left | collections=[${(b.collectionNames || []).join(', ')}]`;
+      const addedStr = formatRelativeDate(b.dateAdded);
+      const lastOpenedStr = formatRelativeDate(b.lastOpenedAt);
+      const lastReviewedStr = formatRelativeDate(b.lastReviewedAt);
+      const pageStr = b.totalPages
+        ? ` | page=${b.currentPage || 1}/${b.totalPages}`
+        : b.currentPage
+          ? ` | page=${b.currentPage}`
+          : '';
+      const datesStr = [
+        addedStr ? `added=${addedStr}` : '',
+        lastOpenedStr ? `lastOpened=${lastOpenedStr}` : 'lastOpened=never',
+        lastReviewedStr ? `lastReviewed=${lastReviewedStr}` : '',
+      ]
+        .filter(Boolean)
+        .join(' | ');
+      const base = `- id="${b.id}"${openMarker} | "${b.title}" by ${b.author || 'Unknown'}${b.format ? ` | format=${b.format}` : ''} | status=${b.status || 'waiting'} | progress=${b.progressPct || 0}%${pageStr}${b.chapterTitle ? ` | at="${b.chapterTitle}"` : ''} | ${b.minutesLeft || 0}m left | ${datesStr} | collections=[${(b.collectionNames || []).join(', ')}]`;
       const partsLine =
         Array.isArray(b.chapters) && b.chapters.length > 1
           ? `  Parts/Chapters: ${b.chapters.map((c) => `${c.title} (${c.minutes || 5}m${c.completed ? ', done' : ''})`).join(' | ')}`
           : '';
+      const cpLine =
+        Array.isArray(b.checkpoints) && b.checkpoints.length > 0
+          ? `  Checkpoints: ${b.checkpoints.map((cp) => `${cp.title} (${cp.rangeLabel}${cp.completed ? ', done' : ''})`).join(' | ')}`
+          : '';
       const extra = [
         partsLine,
+        cpLine,
         Array.isArray(b.highlights) && b.highlights.length > 0
           ? `  Highlights: ${b.highlights.slice(0, 3).join(' | ')}`
           : '',
@@ -667,7 +723,7 @@ export default async function handler(req, res) {
 
   const activeBookBlock = activeBook
     ? [
-        `CURRENTLY OPEN / FOCUSED ITEM: id="${activeBook.id}" | "${activeBook.title}" by ${activeBook.author || 'Unknown'} | progress=${activeBook.progressPct || 0}% | finished=${Boolean(activeBook.finished)}${activeBook.reachedEndPendingConfirmation ? ' [REACHED LAST PAGE / 100% — NOT YET MARKED AS READ]' : ''}${activeBook.chapterTitle ? ` | activeSection="${activeBook.chapterTitle}"` : ''}${activeBook.currentPage ? ` | page ${activeBook.currentPage}/${activeBook.totalPages || '?'}` : ''}`,
+        `CURRENTLY OPEN / FOCUSED ITEM: id="${activeBook.id}" | "${activeBook.title}" by ${activeBook.author || 'Unknown'}${activeBook.format ? ` | format=${activeBook.format}` : ''} | progress=${activeBook.progressPct || 0}% | finished=${Boolean(activeBook.finished)}${activeBook.reachedEndPendingConfirmation ? ' [REACHED LAST PAGE / 100% — NOT YET MARKED AS READ]' : ''}${activeBook.chapterTitle ? ` | activeSection="${activeBook.chapterTitle}"` : ''}${activeBook.currentPage || activeBook.totalPages ? ` | page ${activeBook.currentPage || 1}/${activeBook.totalPages || '?'}` : ''}${activeBook.dateAdded ? ` | added=${formatRelativeDate(activeBook.dateAdded)}` : ''}${activeBook.lastOpenedAt ? ` | lastOpened=${formatRelativeDate(activeBook.lastOpenedAt)}` : ''}${activeBook.lastReviewedAt ? ` | lastReviewed=${formatRelativeDate(activeBook.lastReviewedAt)}` : ''}`,
         Array.isArray(activeBook.chapters) && activeBook.chapters.length > 1
           ? `Original Chapters (NEVER overwritten by checkpoints): ${activeBook.chapters.map((c, idx) => `[${idx + 1}] ${c.title} (${c.minutes || 5}m${c.isActive ? ', OPEN NOW' : ''}${c.completed ? ', done' : ''})`).join(' | ')}`
           : '',
@@ -740,7 +796,7 @@ CURRENT SCREEN: ${surface}
 USER PREFERENCES: dailyGoalMinutes=${preferences.dailyGoalMinutes || 15}, minutesToday=${preferences.minutesToday || 0}, daysReadThisWeek=${preferences.daysReadThisWeek || 0}, skippedToday=${Boolean(preferences.skippedToday)}, language=${effectiveLangCode}, theme=${preferences.appTheme || 'daylight'}.
 
 AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested or clearly implied by the user):
-1. open_book: {"bookId": "<exact id>", "chapterIndex": number (1-based)?, "chapterTitle": string?} — Open a book/article silently in the Reader, OR switch to a specific Part/Section (e.g. chapterIndex: 2 for Part 2). NEVER call this without a chapter change if CURRENT SCREEN is already "reader" and activeBook.id already equals bookId!
+1. open_book: {"bookId": "<exact id>", "pageNumber": number (1-based)?, "chapterIndex": number (1-based)?, "chapterTitle": string?} — Open a book/article/PDF in the Reader, jump to ANY specific page number (e.g. pageNumber: 75 for page 75, works both on the currently open PDF/book and when opening another book!), OR switch to a specific Part/Chapter (e.g. chapterIndex: 2 for Part 2). ONLY skip calling open_book if CURRENT SCREEN is already "reader", activeBook.id already equals bookId, AND NO pageNumber/chapterIndex/chapterTitle jump was requested!
 2. navigate_to: {"tab": "today"|"library"|"memory"} — Switch workspace screen.
 3. set_reading_commitment: {"bookId": "<exact id>", "targetMinutesPerSession": number (5-60), "cadence": "daily"|"weekdays"|"three_per_week"|"weekends"|"flexible", "targetDate": "YYYY-MM-DD"|null, "preferredTimeWindow": string?, "obstacle": string?} — Create/update a reading plan.
 4. adjust_commitment: {"bookId": "<exact id>", "action": "pause"|"resume"|"reschedule"|"complete"|"cancel", "targetDate": "YYYY-MM-DD"|null, "targetMinutesPerSession": number?, "note": string?} — Pause, reschedule, ease, or finish a commitment.
@@ -763,7 +819,7 @@ RULES FOR TOOL CALLS:
 - NEVER call open_book on pure conceptual questions (e.g. asking about derived insights or how Memory works) — ONLY call open_book when the user explicitly asks to open/read a specific book/part!
 - When the user explicitly asks you to derive AND store/save an insight, call save_derived_insight IMMEDIATELY in this turn — do NOT ask permission first!
 - NEVER repeat the previous tool call when the user interrupts or says "नहीं नहीं" / "no no" / "wait" / "रुको" — pause, listen to their correction, and answer directly.
-- ALWAYS call open_book with the new bookId when the user asks to open or switch to a DIFFERENT book/article while on CURRENT SCREEN = "reader"! ONLY skip open_book if the requested book is ALREADY the CURRENTLY OPEN item (and no chapterIndex/chapterTitle change was requested).
+- ALWAYS call open_book with the new bookId when the user asks to open or switch to a DIFFERENT book/article while on CURRENT SCREEN = "reader"! AND whenever the user asks to go/jump/turn to a specific page (e.g. "go to page 50", "open page 12", "open Screenwise page 75"), ALWAYS call open_book with {"bookId": "<exact id>", "pageNumber": <number>} — even if that book is ALREADY open in the Reader! ONLY skip open_book if the requested book is ALREADY the CURRENTLY OPEN item AND no pageNumber/chapterIndex/chapterTitle change was requested.
 - NEVER call control_voice_agent ("sleep"/"mute"/"minimize") unless the user EXPLICITLY asks you to sleep, mute, be quiet, stop listening, or minimize the dialog box!
 - NEVER call set_reading_commitment again when an active commitment ALREADY exists for THAT SAME book and the user is only asking a follow-up question. If the user is reading a DIFFERENT open book and asks to set a reminder/plan for "this" ("इसका"), ALWAYS create the commitment for CURRENTLY OPEN / FOCUSED ITEM!
 - When the user asks to see their commitments or where commitments appear ("मेरे reading commitments दिखाओ" / "commitment कहाँ दिखेंगे?" / "show my plans"), ALWAYS call navigate_to {"tab": "today"} (if CURRENT SCREEN is not already "today") so they immediately see YOUR READING PLANS on screen!

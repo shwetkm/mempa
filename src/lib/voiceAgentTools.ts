@@ -27,7 +27,8 @@ export type VoiceAgentToolHandlers = {
   memories: StructuredMemoryItem[];
   currentSurface?: string;
   focusBook: Book | null;
-  onOpenBook: (bookId: string, autoListen?: boolean) => void;
+  onOpenBook: (bookId: string, autoListen?: boolean, jump?: { pageNumber?: number; chapterTitle?: string }) => void;
+  onJumpToPage?: (bookId: string, pageNumber: number) => void;
   onSelectChapter?: (bookId: string, chapterId: string) => void;
   onNavigateTab: (tab: NavTab) => void;
   onControlVoiceAgent?: (action: 'sleep' | 'mute' | 'minimize' | 'new_session') => void;
@@ -290,6 +291,25 @@ export function executeVoiceAgentTools(
         const book = resolveBook(h.books, h.focusBook, args.bookId, args.title);
         if (!book) break;
 
+        // Optional specific page jump (e.g. "Go to page 75" -> pageNumber: 75 or page: 75)
+        const rawPage =
+          typeof args.pageNumber === 'number'
+            ? args.pageNumber
+            : typeof args.page === 'number'
+              ? args.page
+              : typeof args.pageNumber === 'string' && /^\d+$/.test(args.pageNumber.trim())
+                ? Number(args.pageNumber.trim())
+                : typeof args.page === 'string' && /^\d+$/.test(args.page.trim())
+                  ? Number(args.page.trim())
+                  : null;
+        const maxPages = book.pdfPageCount || book.totalPages || 0;
+        const targetPage =
+          rawPage !== null && Number.isFinite(rawPage) && rawPage >= 1
+            ? maxPages > 0
+              ? Math.min(maxPages, Math.round(rawPage))
+              : Math.round(rawPage)
+            : null;
+
         // Optional chapter / part jump (e.g. "Open Part 2" -> chapterIndex: 2 or chapterTitle: "Part 2")
         let switchedChapterLabel = '';
         if (h.onSelectChapter && book.chapters && book.chapters.length > 0) {
@@ -299,6 +319,12 @@ export function executeVoiceAgentTools(
           } else if (typeof args.chapterTitle === 'string' && args.chapterTitle.trim()) {
             const q = args.chapterTitle.trim().toLowerCase();
             targetCh = book.chapters.find((c) => c.title.toLowerCase().includes(q)) || null;
+          } else if (targetPage !== null && book.chapters.length > 1) {
+            // Also sync matching chapter if blocks carry page IDs like sw-p75 or pdf-p75
+            const pageBlockMatch = book.chapters.find((c) =>
+              (c.blocks || []).some((blk) => new RegExp(`(?:-p|page-)${targetPage}$`, 'i').test(blk.id)),
+            );
+            if (pageBlockMatch) targetCh = pageBlockMatch;
           }
           if (targetCh && targetCh.id !== book.activeChapterId) {
             h.onSelectChapter(book.id, targetCh.id);
@@ -306,9 +332,21 @@ export function executeVoiceAgentTools(
           }
         }
 
-        // Never redundantly re-open a book that is already open in Reader (unless we just switched parts!)
+        if (targetPage !== null && h.onJumpToPage) {
+          h.onJumpToPage(book.id, targetPage);
+        }
+
+        // Already open in Reader -> emit crisp receipt for page or chapter jump
         if (h.currentSurface === 'reader' && h.focusBook?.id === book.id) {
-          if (switchedChapterLabel) {
+          if (targetPage !== null) {
+            receipts.push({
+              id: receiptId,
+              tool: 'open_book',
+              label: `Jumped to Page ${targetPage}`,
+              detail: switchedChapterLabel ? `${book.title} · ${switchedChapterLabel}` : book.title,
+              bookId: book.id,
+            });
+          } else if (switchedChapterLabel) {
             receipts.push({
               id: receiptId,
               tool: 'open_book',
@@ -319,12 +357,17 @@ export function executeVoiceAgentTools(
           }
           break;
         }
-        h.onOpenBook(book.id, false);
+        h.onOpenBook(book.id, false, targetPage !== null ? { pageNumber: targetPage } : undefined);
         receipts.push({
           id: receiptId,
           tool: 'open_book',
-          label: switchedChapterLabel ? `Opened ${switchedChapterLabel}` : `Opened “${book.title}”`,
-          detail: switchedChapterLabel ? book.title : 'In Reader',
+          label:
+            targetPage !== null
+              ? `Opened “${book.title}” · Page ${targetPage}`
+              : switchedChapterLabel
+                ? `Opened ${switchedChapterLabel}`
+                : `Opened “${book.title}”`,
+          detail: switchedChapterLabel ? book.title : targetPage !== null ? `Page ${targetPage}` : 'In Reader',
           bookId: book.id,
         });
         break;

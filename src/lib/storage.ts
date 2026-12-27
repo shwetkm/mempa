@@ -350,6 +350,20 @@ export function loadSarvamDemoState(): MempaReadState {
           didUpgrade = true;
         }
 
+        // Backfill missing date-added (`firstEncounteredAt`) timestamps from demo seed or `lastOpenedAt`
+        const seedById = new Map(freshSeed.books.map((b) => [b.id, b]));
+        upgradedBooks = upgradedBooks.map((b) => {
+          if (b.firstEncounteredAt) return b;
+          const seedMatch = seedById.get(b.id);
+          const fallbackAdded =
+            seedMatch?.firstEncounteredAt || b.lastOpenedAt || new Date().toISOString();
+          didUpgrade = true;
+          return {
+            ...b,
+            firstEncounteredAt: fallbackAdded,
+          };
+        });
+
         const hydrated = hydrateVoiceSessions({
           rawSessions: parsed.voiceChatSessions,
           legacyTurns: parsed.voiceCompanionTurns,

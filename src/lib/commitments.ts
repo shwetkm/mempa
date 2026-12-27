@@ -299,9 +299,21 @@ export function splitBookIntoSections(
   });
 }
 
+function extractChapterPageBounds(chapter: Book['chapters'][number]): { start?: number; end?: number } {
+  const nums: number[] = [];
+  for (const blk of chapter.blocks || []) {
+    const m = String(blk.id || '').match(/(?:-p|page-)(\d+)$/i);
+    if (m) nums.push(Number(m[1]));
+  }
+  if (nums.length === 0) return {};
+  return { start: Math.min(...nums), end: Math.max(...nums) };
+}
+
 /**
  * Builds non-destructive reading Checkpoints (milestones) layered ON TOP OF a book's
  * original chapters/pages — NEVER alters, renames, or deletes `book.chapters`!
+ * For PDFs, ALWAYS attaches exact `startPage` and `endPage` so checkpoints work natively
+ * inside the rendered PDF viewer (milestone rail, start/end page banners, and one-click jump).
  */
 export function buildBookCheckpoints(
   book: Book,
@@ -310,13 +322,16 @@ export function buildBookCheckpoints(
 ): ReadingCheckpoint[] {
   const chapters = book.chapters || [];
   const totalPages = book.pdfPageCount || book.totalPages || 0;
+  const isPdf = Boolean(book.pdfStorageKey || book.format === 'pdf');
+  const currentPage = book.lastPdfPage || book.currentPage || 0;
   const totalRemainingMins = Math.max(
     10,
     book.minutesLeft || chapters.reduce((s, c) => s + (c.minutes || 8), 0) || 30,
   );
   const nowId = Date.now();
 
-  // Case A: Multi-chapter book (>= 2 chapters) -> group real chapters into N checkpoints cleanly
+  // Case A: Multi-chapter book (>= 2 chapters) -> group real chapters into N checkpoints cleanly,
+  // AND preserve exact PDF page bounds whenever this is a PDF/page-tracked book!
   if (chapters.length >= 2) {
     const count = Math.max(2, Math.min(chapters.length, Math.min(8, Math.round(rawCount || 3))));
     const perGroup = Math.ceil(chapters.length / count);
@@ -327,21 +342,47 @@ export function buildBookCheckpoints(
       const slice = chapters.slice(cursor, Math.min(chapters.length, cursor + perGroup));
       const startNum = cursor + 1;
       const endNum = cursor + slice.length;
-      const rangeLabel =
+
+      let startPage: number | undefined;
+      let endPage: number | undefined;
+      if (isPdf && totalPages >= 2) {
+        const bounds = slice.map(extractChapterPageBounds);
+        const validStarts = bounds.map((b) => b.start).filter((n): n is number => typeof n === 'number');
+        const validEnds = bounds.map((b) => b.end).filter((n): n is number => typeof n === 'number');
+        if (validStarts.length > 0 && validEnds.length > 0) {
+          startPage = Math.min(...validStarts);
+          endPage = Math.max(...validEnds);
+        } else {
+          startPage = Math.max(1, Math.floor((cursor / chapters.length) * totalPages) + 1);
+          endPage = Math.min(totalPages, Math.max(startPage, Math.round((endNum / chapters.length) * totalPages)));
+        }
+      }
+
+      const chapterSpanLabel =
         slice.length === 1
-          ? `Ch. ${startNum} · ${slice[0].title.replace(/^Chapter\s+\d+\s*[·:-]?\s*/i, '').slice(0, 26)}`
+          ? `Ch. ${startNum} · ${slice[0].title.replace(/^Chapter\s+\d+\s*[·:-]?\s*/i, '').slice(0, 22)}`
           : `Ch. ${startNum}–${endNum}`;
+      const rangeLabel =
+        startPage && endPage
+          ? `pp. ${startPage}–${endPage} · ${chapterSpanLabel}`
+          : chapterSpanLabel;
       const mins =
         minutesPerCheckpoint ||
         Math.max(4, slice.reduce((s, c) => s + (c.minutes || 6), 0));
-      const allDone = slice.every((c) => c.completed);
-      const targetPct = Math.round((endNum / chapters.length) * 100);
+      const allDone =
+        slice.every((c) => c.completed) || (Boolean(endPage) && currentPage >= (endPage as number));
+      const targetPct =
+        endPage && totalPages > 0
+          ? Math.round((endPage / totalPages) * 100)
+          : Math.round((endNum / chapters.length) * 100);
       out.push({
         id: `cp-${nowId}-${idx + 1}`,
         index: idx + 1,
         title: `Checkpoint ${idx + 1}`,
         rangeLabel,
         chapterIds: slice.map((c) => c.id),
+        ...(startPage ? { startPage } : {}),
+        ...(endPage ? { endPage } : {}),
         targetPct,
         minutes: mins,
         completed: allDone,
@@ -352,11 +393,10 @@ export function buildBookCheckpoints(
     return out;
   }
 
-  // Case B: Page-tracked book or PDF with known page count -> clean page milestones
+  // Case B: Page-tracked book or PDF with known page count -> clean page milestones (instant even on 1000-page PDFs!)
   const count = Math.max(2, Math.min(8, Math.round(rawCount || 4)));
   if (totalPages >= count * 2) {
     const pagesPerCp = Math.ceil(totalPages / count);
-    const currentPage = book.lastPdfPage || book.currentPage || 0;
     return Array.from({ length: count }, (_, idx) => {
       const startPage = idx * pagesPerCp + 1;
       const endPage = idx === count - 1 ? totalPages : Math.min(totalPages, (idx + 1) * pagesPerCp);
