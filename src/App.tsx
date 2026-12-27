@@ -4337,6 +4337,17 @@ export default function App() {
           if (pdfBook) handleOpenBook(pdfBook.id, false);
           else setActiveTab('library');
         }}
+        onOpenBilingualBook={() => {
+          const bilingual =
+            state.books.find((b) => b.id === 'sarvam-chanakya') ||
+            state.books.find((b) => b.language === 'hi-IN');
+          if (bilingual) handleOpenBook(bilingual.id, false);
+          else setActiveTab('library');
+        }}
+        onOpenBacklogReset={() => {
+          setActiveTab('library');
+          setBacklogResetOpen(true);
+        }}
         onStartVoice={() => setVoiceDockOpen(true)}
         onSendQuickPrompt={(prompt) => {
           setVoiceDockOpen(true);

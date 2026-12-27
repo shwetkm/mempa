@@ -142,6 +142,7 @@ export function PrimaryNavShell({
                 <button
                   key={item.id}
                   type="button"
+                  data-tour={`nav-${item.id}`}
                   className={`primary-nav-item ${isCurrent ? 'active' : ''}`}
                   aria-current={isCurrent ? 'page' : undefined}
                   onClick={() => onSelectTab(item.id)}

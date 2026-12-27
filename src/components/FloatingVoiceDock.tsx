@@ -579,7 +579,7 @@ export function FloatingVoiceDock({
       )}
 
       {/* Single Persistent Bottom-Center Command & Voice Bar */}
-      <form className={`mempa-agent-bar ${isLive ? 'is-live' : ''}`} onSubmit={handleSubmit}>
+      <form data-tour="voice-bar" className={`mempa-agent-bar ${isLive ? 'is-live' : ''}`} onSubmit={handleSubmit}>
         <button
           type="button"
           className={`mempa-agent-mic-cta ${isLive ? 'live' : ''} ${voiceState === 'speaking' || voiceState === 'thinking' ? 'busy' : ''}`}
