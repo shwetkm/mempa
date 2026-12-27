@@ -108,7 +108,7 @@ function getBarPlaceholder(
 ): string {
   if (voiceState === 'thinking') return 'Working on it…';
   if (voiceState === 'speaking') return 'Mempa is speaking — interrupt anytime…';
-  if (isLive) return 'Listening — speak naturally, or type here…';
+  if (isLive) return 'Listening — speak naturally, or say “go to sleep” / “so jao” to mute…';
   if (surface === 'library') return 'Or type to find a read, organize, or tidy…';
   if (surface === 'memory') return 'Or type a priority, pattern, or preference…';
   return 'Or type a request — open, plan, or split…';
@@ -433,6 +433,7 @@ export function FloatingVoiceDock({
             type="button"
             className={`floating-voice-mic ${isLive ? 'live' : ''}`}
             onClick={handlePrimaryMicClick}
+            title={isLive ? 'Tap to sleep — or say “go to sleep” / “so jao”' : 'Tap to wake Mempa'}
             aria-label={isLive ? 'Put Mempa to sleep' : 'Wake Mempa'}
             style={{
               boxShadow: isLive
@@ -460,7 +461,7 @@ export function FloatingVoiceDock({
                     ? 'Asleep · Tap mic to wake'
                     : vadSpeechActive
                       ? 'Hearing you…'
-                      : 'Listening · say “sleep” to mute'}
+                      : 'Listening · say “go to sleep” or “so jao” to mute'}
             </span>
           </div>
 
