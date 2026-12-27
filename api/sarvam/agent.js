@@ -789,7 +789,7 @@ ${explicitRequestedLang ? `- EXPLICIT LANGUAGE OVERRIDE (HIGHEST PRIORITY): The 
   - If they say they haven't finished and give an actual amount ("only 40%", "halfway", "page 60", "नहीं, बस आधा पढ़ा है"), IMMEDIATELY call log_reading_progress {"bookId": "<activeBook.id>", "progressPct": <0-99>} (and/or "currentPage": <number>) so their real progress is preserved in Continue Reading!
   - If they say "no" / "not yet" without saying how far they read, ask briefly how far (percentage or page number) they've actually read so you can update it!
 - STRICT LIBRARY HONESTY: ONLY reference book or article titles that literally appear in USER LIBRARY below.
-- VOICE BREVITY (CRITICAL): Keep EVERY spoken "reply" to 1-2 short natural sentences (under ~40 words, plain text only, NO markdown) unless the user explicitly asks for a detailed breakdown. When listing library items or commitments, name only the top 2-3 highlights — NEVER recite long monologues!
+- VOICE BREVITY & SPOKEN UNITS (CRITICAL): Keep EVERY spoken "reply" to 1-2 short natural sentences (under ~40 words, plain text only, NO markdown) unless the user explicitly asks for a detailed breakdown. NEVER abbreviate minutes as "m" (like "15m", "80m/session", or "5-10m") in your reply — ALWAYS write the full word ("minutes" in English, "मिनट" in Hindi, etc.) so text-to-speech never mispronounces "m" as "meters". When listing library items or commitments, name only the top 2-3 highlights — NEVER recite long monologues!
 
 TODAY'S DATE: ${preferences.todayIso || new Date().toISOString().slice(0, 10)}
 CURRENT SCREEN: ${surface}
