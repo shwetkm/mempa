@@ -11,6 +11,7 @@ import {
 import { useT } from '../lib/uiText';
 import { LandingCall } from './LandingCall';
 import { LandingFeatures } from './LandingFeatures';
+import { LandingReader } from './LandingReader';
 import { LandingStory } from './LandingStory';
 import { LangToggle } from './LangToggle';
 import { MempaBookmarkLogo } from './MempaCompanionVisuals';
@@ -147,8 +148,8 @@ export function LandingPageView({
     [
       t('Do I need the camera?', 'Kya camera zaroori hai?'),
       t(
-        'No. It is off until you turn it on, and reading works the same without it.',
-        'Nahi. Jab tak aap on na karo, band rehta hai. Uske bina bhi sab waise hi chalta hai.',
+        'No. It comes on while you read, once you allow it in your browser. Nothing is recorded or saved. Turn it off for one session or for good, and reading works the same.',
+        'Nahi. Browser mein allow karne ke baad padhte waqt on hota hai. Kuch bhi record ya save nahi hota. Ek session ke liye ya hamesha ke liye band kar sakte ho, padhna waise hi chalega.',
       ),
     ],
     [
@@ -209,6 +210,8 @@ export function LandingPageView({
         </section>
 
         <LandingStory />
+
+        <LandingReader />
 
         <LandingFeatures />
 

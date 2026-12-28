@@ -86,6 +86,7 @@ type GoalSettingsDialogProps = {
   onLogFeedback: (rating: 'helpful' | 'okay' | 'friction', note?: string) => void;
   onImportBackup: (next: MempaReadState) => void;
   onResetStarter: () => void;
+  onDeleteConversations: () => void;
   onLaunchConnector: (mode: ImportSourceTab) => void;
   onOpenPersonalize: () => void;
 };
@@ -139,6 +140,7 @@ export function GoalSettingsDialog({
   onLogFeedback,
   onImportBackup,
   onResetStarter,
+  onDeleteConversations,
   onLaunchConnector,
   onOpenPersonalize,
 }: GoalSettingsDialogProps) {
@@ -1210,6 +1212,17 @@ export function GoalSettingsDialog({
                   }}
                 >
                   <RotateCcw size={13} /> Sample Library
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    if (!window.confirm('Delete everything you and Mempa have said to each other? What you remember is kept.')) return;
+                    onDeleteConversations();
+                    setNotice('Conversations deleted.');
+                  }}
+                >
+                  <Trash2 size={13} /> Delete conversations
                 </button>
               </div>
             </div>

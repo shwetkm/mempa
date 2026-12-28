@@ -63,8 +63,8 @@ After a call, Mempa asks Sarvam how it went:
 2. Run `node db/migrate.mjs`. It applies every migration, and each is safe to repeat.
 3. Add the settings above on Vercel, including `MEMPA_SITE_URL`, then deploy a preview first.
 
-The schedule in `vercel.json` looks for due calls every 15 minutes, so "call me in 20 minutes" and the
-5-minute retry can be up to 15 minutes late. On Vercel Pro, change the schedule to every minute. On Vercel's Hobby plan a run can also start up to 15 minutes late. Visitors on the shared demo account can never save a number.
+Each person's next call is a delayed Vercel Queues message, sent to `api/calls/ring.js` at the minute it is due. The
+schedule in `vercel.json` also looks for due calls every 15 minutes, in case a message is lost. Visitors on the shared demo account can never save a number.
 
 ## The way back to the book
 

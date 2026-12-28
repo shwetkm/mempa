@@ -36,6 +36,7 @@ export type VoiceAgentToolHandlers = {
   getPlanDefaults?: (book: Book) => { minutes: number; timeWindow: string };
   onStartRecall?: (bookId: string) => void;
   onScheduleCall?: (inMinutes: number) => void;
+  onAddBook?: (title: string) => void;
   onEndCall?: () => void;
   onSkipBook?: (bookId: string, reason: BookSkipReason) => void;
   /** Starts a sitting, or adds time to the one in progress. Without minutes, Mempa's own plan is used. */
@@ -385,6 +386,14 @@ export function executeVoiceAgentTools(
           tool: 'schedule_call',
           label: inMinutes ? `Calling in ${inMinutes} minutes` : 'Calling now',
         });
+        break;
+      }
+
+      case 'add_book': {
+        const title = String(args.title || '').trim().slice(0, 160);
+        if (!h.onAddBook) break;
+        h.onAddBook(title);
+        receipts.push({ id: receiptId, tool: 'add_book', label: 'Adding a book', detail: title || undefined });
         break;
       }
 

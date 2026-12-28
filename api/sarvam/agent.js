@@ -47,7 +47,36 @@ const VALID_TOOLS = new Set([
   'skip_book',
   'schedule_call',
   'end_call',
+  'add_book',
 ]);
+
+async function sayInEnglish(cfg, reply) {
+  try {
+    const resp = await sarvamFetchJson(
+      `${cfg.baseUrl}/v2/chat/completions`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'sarvam-105b',
+          reasoning_effort: 'none',
+          temperature: 0.1,
+          max_tokens: 260,
+          messages: [
+            { role: 'system', content: 'Rewrite this spoken line in plain, friendly English. Keep the meaning, names and any question. Return only the line.' },
+            { role: 'user', content: reply },
+          ],
+        }),
+      },
+      cfg.apiKey,
+      8_000,
+    );
+    const line = stripMarkdownForVoice(resp.data?.choices?.[0]?.message?.content || '');
+    return resp.ok && line && !/[\u0900-\u0D7F]{2}/.test(line) ? line : reply;
+  } catch {
+    return reply;
+  }
+}
 
 function stripMarkdownForVoice(text) {
   return String(text || '')
@@ -821,6 +850,7 @@ REMEMBERING (YOUR MOST IMPORTANT HABIT):
 REALISTIC PLANS:
 - CALLS: reading together happens on a call with you. CALL below says whether you are on one, which part it is in, and what happened last time. Use it: if asked "what did we do last time?", answer from Last sittings and their recalls.
 - On a call, during the "reading" part, they are in the middle of a page. Answer in one or two short sentences and do NOT end with a question, so they can go back to reading.
+- CAMERA: while they read, a camera can notice when they drift off and pause the timer. It is on unless they turn it off. The video is never recorded, saved or sent; it stays on their device. If they ask how to turn it off, tell them to say "camera off" or tap the camera button.
 - On a call, "less time", "only 5 minutes" or a number of minutes means start_reading_session for the same book with that number. Another book means start_reading_session for that one.
 - WHAT TO READ: when asked what to read, suggest TODAY'S PICK and say its reason in their language. It is the same book the Today screen and the daily call show. Choose another only if they ask for something specific (a topic, a mood, something shorter) that it does not fit.
 - "Open it", "okay" or "हाँ" after a suggestion means LAST BOOK YOU SUGGESTED, not TODAY'S PICK. Start that one.
@@ -832,7 +862,7 @@ REALISTIC PLANS:
 - If READING SESSION says in progress and you just asked "a little more, or done?": more time → start_reading_session for the open book (with minutes only if they said a number); done, enough or no → start_recall.
 - If asked how long to read, use NEXT SITTING and its reason. Never push for more than that.
 - If the user tells you a lasting limit ("I only get 10 minutes to read", "I am tired after 9 PM"), save it with the memory tool in their words. It changes how long Mempa asks them to read.
-- A reminder is not a reading plan. For "remind me", use update_preferences with remindersEnabled and reminderTime ("HH:MM", 24-hour). This turns on Mempa's daily reading call. Say it rings only while Mempa is open in the browser.
+- A reminder is not a reading plan. For "remind me", use update_preferences with remindersEnabled and reminderTime ("HH:MM", 24-hour). This sets Mempa's daily reading call. "I want to read this every day" means the same: do NOT use set_reading_commitment unless they name a date to finish by. If CALL says "Phone: number needed", tell them to type their number on the screen; never ask for it aloud.
 - Before set_reading_commitment, compare minutes left with the days available. If it cannot finish by the date, say so and suggest a kinder date. Never put several books on the same daily slot unless asked.
 - Use the times and session length they really manage (see their profile). If they gave you a time such as a commute, use it as preferredTimeWindow.
 
@@ -902,6 +932,7 @@ AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested 
 19. skip_book: {"bookId": "<exact id>", "reason": "boring"|"hard"|"mood"} — Sets a book aside for a while when the user does not want it. Nothing is deleted. Use "mood" if they give no reason.
 20. schedule_call: {"inMinutes": number} — You ring them to read. 0 means right now. Use for "call me in 20 minutes" or "call me now". For every day, use update_preferences with remindersEnabled and reminderTime.
 21. end_call: {} — Hangs up the current call.
+22. add_book: {"title": "<name they said, or empty>"} — Opens the window for adding a book that is NOT in USER LIBRARY. Use it whenever they want to read or add something they do not have yet. Never say a book is added; say you are opening the window.
 
 RULES FOR TOOL CALLS:
 - One screen at a time: never combine navigate_to or start_recall with open_book.
@@ -1468,6 +1499,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
           priorTurns,
           goalMatch: await goalMatchPromise,
           sessionInProgress: Boolean(preferences.sessionInProgress),
+        callContext: String(preferences.callContext || ''),
           isReading: String(preferences.callContext || '').includes('Part: reading'),
           toolCalls: hadExplicitToolCalls ? sanitizedTools : fb.toolCalls,
           reply: finalReply,
@@ -1488,11 +1520,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
         location: c.location ? String(c.location) : undefined,
       }));
 
-    return res.status(200).json({
-      mode: 'live',
-      model: 'sarvam-105b',
-      latencyMs: resp.latencyMs,
-      ...applyConversationRules({
+    const outcome = applyConversationRules({
         message,
         surface,
         activeBook,
@@ -1500,10 +1528,19 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
         priorTurns,
         goalMatch: await goalMatchPromise,
         sessionInProgress: Boolean(preferences.sessionInProgress),
+        callContext: String(preferences.callContext || ''),
           isReading: String(preferences.callContext || '').includes('Part: reading'),
         toolCalls: sanitizedTools,
         reply: finalCleanedReply,
-      }),
+      });
+    // The prompt is full of Hindi examples, and an English question sometimes gets a Hindi answer.
+    const askedInEnglish = effectiveLangCode === 'en-IN' && message.trim().split(/\s+/).length >= 3;
+    if (askedInEnglish && /[\u0900-\u0D7F]{2}/.test(outcome.reply)) outcome.reply = await sayInEnglish(cfg, outcome.reply);
+    return res.status(200).json({
+      mode: 'live',
+      model: 'sarvam-105b',
+      latencyMs: resp.latencyMs,
+      ...outcome,
       citations: sanitizedCitations,
     });
   } catch (err) {

@@ -1,3 +1,4 @@
+import { cameraAnswer, cameraCommand, saveCameraAnswer, savedCameraState, type CameraAnswer } from '../lib/cameraChoice';
 import { isInCalendar } from '../lib/readingDate';
 import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type {
@@ -113,6 +114,7 @@ export function useMempaCall(deps: Deps) {
       lang: (patch.voice && !patch.rang && langOfText(lastUser, screenLang)) || screenLang,
       tries: 0,
       maxTries: 3,
+      camera: savedCameraState(),
       ...patch,
     };
     setCall(next);
@@ -125,6 +127,16 @@ export function useMempaCall(deps: Deps) {
     const minutes = ref.current.beginSitting(bookId, undefined, true);
     const call = open({ bookId, phase: 'opening', voice: true, rang: true });
     ask(buildGreeting({ book, minutes, recalls: ref.current.recalls, sessions: ref.current.sessions, lang: call.lang }));
+  };
+
+  /** The Ask Mempa button. A call already going on stays as it is. */
+  const chat = (bookId = '', voice = false) => {
+    const current = callRef.current;
+    if (current && current.phase !== 'done') {
+      if (voice && !current.voice) update({ voice: true });
+      return;
+    }
+    open({ bookId, phase: 'chat', voice });
   };
 
   /** The reader started it, by tapping or by asking. Same call, without the ring. */
@@ -393,8 +405,57 @@ export function useMempaCall(deps: Deps) {
   };
 
   /** What this call answers itself. Everything else goes to the agent, which knows it is on a call. */
+  // ---- The camera: on by default, off the moment someone asks ----
+  const cameraQuestion = () =>
+    say(
+      'Your video is never recorded or saved, and it stays on this device. Are you sure you want the camera off? Only for this session, or every session until you turn it on again?',
+      'आपका video न record होता है, न save होता है, और इसी device पर रहता है। क्या camera सच में बंद रखना है? सिर्फ इस session के लिए, या हर session में, जब तक आप खुद चालू न करें?',
+    );
+  const applyCamera = (answer: CameraAnswer): string => {
+    saveCameraAnswer(answer);
+    update({ camera: answer === 'keep' ? 'on' : 'off' });
+    return answer === 'keep'
+      ? say('Okay, the camera is on.', 'ठीक है, camera चालू है।')
+      : answer === 'session'
+        ? say('Okay. The camera is off for this session.', 'ठीक है, इस session में camera बंद रहेगा।')
+        : say('Okay. The camera stays off until you turn it on.', 'ठीक है, जब तक आप चालू न करें, camera बंद रहेगा।');
+  };
+  const cameraReply = (text: string) => {
+    const call = callRef.current;
+    if (!call) return null;
+    const command = cameraCommand(text);
+    if (call.camera === 'asking') return command === 'on' ? 'keep' : cameraAnswer(text);
+    if (call.phase !== 'reading') return null;
+    return command === 'on' ? 'keep' : command === 'off' && call.camera === 'on' ? 'ask' : null;
+  };
+  const askAboutCamera = () => {
+    update({ camera: 'asking' });
+    // Always aloud, even for someone reading silently. The mic opens only if they were already talking.
+    if (callRef.current?.voice) ask(cameraQuestion());
+    else void ref.current.voice.speakPrompt(cameraQuestion());
+  };
+  /** From a button. Said aloud only if Mempa was asking. */
+  const chooseCamera = (answer: CameraAnswer) => {
+    const call = callRef.current;
+    if (!call) return;
+    const wasAsking = call.camera === 'asking';
+    const line = applyCamera(answer);
+    // Speaking the answer also cuts the question short.
+    if (wasAsking) void ref.current.voice.speakPrompt(line);
+  };
+  /** Once, before the browser asks for permission, so nobody is surprised by a camera light. */
+  const introduceCamera = () => {
+    if (!callRef.current) return;
+    const line = say(
+      'I will turn the camera on, so I can wait for you if you drift off. Nothing is recorded or saved. You can turn it off any time.',
+      'मैं camera चालू कर रही हूँ, ताकि ध्यान भटके तो मैं रुक सकूँ। कुछ भी record या save नहीं होता। आप इसे कभी भी बंद कर सकते हैं।',
+    );
+    void ref.current.voice.speakPrompt(line);
+  };
+
   const claims = async (text: string): Promise<boolean> => {
-    if (!callRef.current) return false;
+    if (!callRef.current || callRef.current.phase === 'chat') return false;
+    if (cameraReply(text)) return true;
     await readMeaning(text, callRef.current);
     const call = callRef.current;
     if (!call) return false;
@@ -419,6 +480,12 @@ export function useMempaCall(deps: Deps) {
     }
     if (modality === 'voice') update({ voice: true });
     const d = ref.current;
+    const camera = cameraReply(text);
+    if (camera === 'ask') {
+      update({ camera: 'asking' });
+      return { text: cameraQuestion(), listen: true };
+    }
+    if (camera) return { text: applyCamera(camera) };
 
     if (call.phase === 'recall') {
       if (saysStop(text) || saysSkip(text)) {
@@ -540,5 +607,5 @@ export function useMempaCall(deps: Deps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, voiceState]);
 
-  return { answer, start, startOrExtend, beginRecall, finishReading, hangUp, next, nudge, addTime, timeUp, switchBook, askAnother, ask };
+  return { answer, chat, start, startOrExtend, beginRecall, finishReading, hangUp, next, nudge, addTime, timeUp, switchBook, askAnother, ask, askAboutCamera, chooseCamera, introduceCamera };
 }

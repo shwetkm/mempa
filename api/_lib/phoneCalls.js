@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { getLocalSql } from './localDb.js';
 import { sendToDevices } from './push.js';
+import { scheduleWake } from './callQueue.js';
 import { getMempaSqlClient } from './mempaDb.js';
 
 /**
@@ -98,6 +99,25 @@ export function dueCall(row, now = new Date()) {
   const late = local.minute - (h * 60 + m);
   return late >= 0 && late < LATE_MINUTES ? 'daily' : null;
 }
+
+/** When to look at this person again: a result to read, a promised call, or the next daily one. */
+export function nextWake(row, now = new Date()) {
+  if (!row) return null;
+  // Nothing else can happen until this call's result is in.
+  if (row.lastStatus === 'ringing') return new Date(now.getTime() + 60000);
+  const times = [];
+  if (row.nextCallAt) times.push(new Date(row.nextCallAt).getTime());
+  if (row.daily !== false && isCallableTime(row.time)) {
+    const local = localNow(row.zone, now);
+    const [h, m] = row.time.split(':').map(Number);
+    const wait = h * 60 + m - local.minute;
+    const isOver = row.calledOn === local.date || row.readOn === local.date || wait <= -LATE_MINUTES;
+    const startOfMinute = Math.floor(now.getTime() / 60000) * 60000;
+    times.push(startOfMinute + (isOver ? wait + 1440 : Math.max(0, wait)) * 60000 + 1000);
+  }
+  return times.length ? new Date(Math.min(...times)) : null;
+}
+export const wakeFor = (row, now = new Date()) => scheduleWake(row?.userId, nextWake(row, now), now);
 
 // ---- Placing a call ----
 const secret = () => env('AUTH_SESSION_SECRET') || env('SARVAM_CALLS_API_KEY') || 'mempa-local-dev';
@@ -205,7 +225,9 @@ export async function settleCall(store, row, now = new Date()) {
   if (!found && now - new Date(row.lastAt) < RESULT_WAIT_MS) return row;
   if (found && found.status !== 'connected') console.log(`[phone call] not connected: ${found.status}`);
   await store.save(row.userId, found ? readResult(found, row.tries, now) : { lastStatus: 'unknown', lastReply: null });
-  return store.get(row.userId);
+  const settled = await store.get(row.userId);
+  await wakeFor(settled, now);
+  return settled;
 }
 
 // ---- Who asked to be called ----
@@ -304,26 +326,38 @@ export async function placeDueCalls(now = new Date(), store = undefined) {
   if (!from) return [];
   const done = [];
   for (const saved of await from.all()) {
-    const row = await settleCall(from, saved, now);
-    if (!row) continue;
-    // The computer was asleep when this one was due.
-    if (row.nextCallAt && now - new Date(row.nextCallAt) > LATE_MINUTES * 60000) {
-      row.nextCallAt = null;
-      await from.save(row.userId, { nextCallAt: null });
-    }
-    // Someone who wanted a single call has not agreed to have their number kept.
-    if (row.daily === false && !row.nextCallAt && now - new Date(row.lastAt || 0) > ONE_OFF_KEPT_MS) {
-      await from.remove(row.userId);
-      continue;
-    }
-    // Their last call is still going, or its answer is on the way. Ringing now would lose it.
-    if (row.lastStatus === 'ringing') continue;
-    const kind = dueCall(row, now);
-    if (!kind || !(await from.claim(row, kind, localNow(row.zone, now).date))) continue;
-    // A new day starts fresh. A second call after a missed one does not.
-    if (kind === 'daily') await from.save(row.userId, { tries: 0 });
-    const { status } = await ringPerson(from, row, now);
-    done.push({ kind, status });
+    const placed = await placeCallFor(from, saved, now);
+    if (placed) done.push(placed);
   }
   return done;
+}
+
+/** One person: reads how the last call went, rings if one is due, then sets the next exact time. */
+export async function placeCallFor(from, saved, now = new Date()) {
+  const placed = await ringIfDue(from, saved, now);
+  await wakeFor(await from.get(saved.userId), now);
+  return placed;
+}
+
+async function ringIfDue(from, saved, now) {
+  const row = await settleCall(from, saved, now);
+  if (!row) return null;
+  // The computer was asleep when this one was due.
+  if (row.nextCallAt && now - new Date(row.nextCallAt) > LATE_MINUTES * 60000) {
+    row.nextCallAt = null;
+    await from.save(row.userId, { nextCallAt: null });
+  }
+  // Someone who wanted a single call has not agreed to have their number kept.
+  if (row.daily === false && !row.nextCallAt && now - new Date(row.lastAt || 0) > ONE_OFF_KEPT_MS) {
+    await from.remove(row.userId);
+    return null;
+  }
+  // Their last call is still going, or its answer is on the way. Ringing now would lose it.
+  if (row.lastStatus === 'ringing') return null;
+  const kind = dueCall(row, now);
+  if (!kind || !(await from.claim(row, kind, localNow(row.zone, now).date))) return null;
+  // A new day starts fresh. A second call after a missed one does not.
+  if (kind === 'daily') await from.save(row.userId, { tries: 0 });
+  const { status } = await ringPerson(from, row, now);
+  return { kind, status };
 }

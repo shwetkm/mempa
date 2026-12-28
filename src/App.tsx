@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Mic, X } from 'lucide-react';
 import type {
   AccountabilityCheckInRecord,
   AccountabilityResolution,
@@ -54,8 +54,13 @@ import {
   type DesignedCollectionGroup,
 } from './lib/sarvamApi';
 import {
+  adoptSnapshot,
+  claimOldLibrary,
+  countOldBooks,
   createBlankState,
+  hasSavedLibrary,
   loadMempaState,
+  openLibraryOf,
   loadSarvamDemoState,
   resetMempaState,
   resetSarvamDemoState,
@@ -70,7 +75,7 @@ import {
   getBookCollectionIds,
   getCurrentWeekKey,
 } from './lib/coach';
-import { fetchCloudStatus, pushCloudSnapshot } from './lib/cloudSync';
+import { getLastSyncedAt, pullCloudSnapshot, pushCloudSnapshot, setSyncAccount } from './lib/cloudSync';
 import { requestNotificationPermission, sendReadingReminderNotification } from './lib/notifications';
 import { getChapterPages } from './lib/chapterNav';
 import {
@@ -93,7 +98,7 @@ import { ACTIVE_SESSION_KEY, MempaCallPanel, type ActiveSession } from './compon
 import { SNOOZE_MINUTES, useMempaCall } from './hooks/useMempaCall';
 import type { VoiceConversation } from './hooks/useMempaVoiceCompanion';
 import { shortTitle, type MempaCall } from './lib/mempaCall';
-import type { PhoneDetails } from './lib/phoneCall';
+import { hasDeclinedCalls, type PhoneDetails } from './lib/phoneCall';
 import { usePhoneCall } from './hooks/usePhoneCall';
 import { PhoneRinging } from './components/PhoneRinging';
 import { IncomingCall } from './components/IncomingCall';
@@ -108,10 +113,10 @@ import { isBookDueNow, RECALL_PASS_THRESHOLD } from './lib/srs';
 import { PrimaryNavShell } from './components/PrimaryNavShell';
 import { TodayView } from './components/TodayView';
 import { BookshelfView } from './components/BookshelfView';
-import type { AssistantSubTab } from './components/AssistantView';
 import { CommitmentPlannerModal } from './components/CommitmentPlannerModal';
 import { BacklogResetModal, type BacklogDecision } from './components/BacklogResetModal';
-import { FloatingVoiceDock } from './components/FloatingVoiceDock';
+import { HowToReadDialog } from './components/HowToReadDialog';
+import { ReadyDialog } from './components/ReadyDialog';
 import { LandingPageView } from './components/LandingPageView';
 import { executeVoiceAgentTools } from './lib/voiceAgentTools';
 import { indexPdfInBackground } from './lib/pdfExtract';
@@ -124,12 +129,6 @@ import {
 
 const ReaderView = lazy(() =>
   import('./components/ReaderView').then((m) => ({ default: m.ReaderView })),
-);
-const AssistantView = lazy(() =>
-  import('./components/AssistantView').then((m) => ({ default: m.AssistantView })),
-);
-const TalkToMempaView = lazy(() =>
-  import('./components/TalkToMempaView').then((m) => ({ default: m.TalkToMempaView })),
 );
 const MyMemoryView = lazy(() =>
   import('./components/MyMemoryView').then((m) => ({ default: m.MyMemoryView })),
@@ -156,6 +155,8 @@ import {
   MAX_VOICE_SESSIONS,
 } from './lib/voiceSessions';
 import { enforceEpistemicHonesty } from './lib/memoryEngine';
+import { startNewCameraSitting } from './lib/cameraChoice';
+import { createPaperBook } from './lib/paperBook';
 import { advancePdfProgress } from './lib/pdfProgress';
 import type { AccountabilityCheckInPrompt } from './lib/accountability';
 import { AddBookDialog, type ImportSourceTab } from './components/AddBookDialog';
@@ -179,6 +180,8 @@ const CALL_ONCE_KEY = 'mempa_call_once_v1';
 export default function App() {
   const [state, setState] = useState<MempaReadState>(() => loadMempaState());
   const [authLoading, setAuthLoading] = useState(true);
+  /** Already signed in when the page opened, rather than signing in now */
+  const wasSignedInRef = useRef(false);
   const [authSession, setAuthSession] = useState<AuthSessionState>({
     authenticated: false,
     configured: false,
@@ -190,6 +193,7 @@ export default function App() {
     let cancelled = false;
     void fetchAuthSession().then((session) => {
       if (!cancelled) {
+        wasSignedInRef.current = session.authenticated;
         setAuthSession(session);
         setAuthLoading(false);
       }
@@ -233,23 +237,16 @@ export default function App() {
   });
   const [autoListen, setAutoListen] = useState(false);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
-  const [assistantSubTab, setAssistantSubTab] = useState<AssistantSubTab>(() => {
-    if (typeof window !== 'undefined') {
-      const hash = window.location.hash.replace(/^#\/?/, '').trim();
-      if (hash === 'memory') return 'ideas';
-    }
-    return 'chat';
-  });
-  const [assistantFocusBookId, setAssistantFocusBookId] = useState<string | null>(null);
   const [readerJumpTarget, setReaderJumpTarget] = useState<ReaderJumpTarget | null>(null);
 
   const [commitmentModalState, setCommitmentModalState] = useState<{
     bookId: string | null;
     justAdded: boolean;
   }>({ bookId: null, justAdded: false });
-  const [voiceDockOpen, setVoiceDockOpen] = useState(false);
   const [voiceSelectedPassage, setVoiceSelectedPassage] = useState('');
-  const [justAddedBookId, setJustAddedBookId] = useState<string | null>(null);
+  const [namedBook, setNamedBook] = useState<string | null>(null);
+  const [readyBookId, setReadyBookId] = useState<string | null>(null);
+  const [oldBooks, setOldBooks] = useState(0);
   const [backlogResetOpen, setBacklogResetOpen] = useState(false);
   const [synthesizingInsights, setSynthesizingInsights] = useState(false);
   const [synthesizingTheme, setSynthesizingTheme] = useState<string | null>(null);
@@ -274,6 +271,9 @@ export default function App() {
   const [readNow, setReadNow] = useState<string | null>(
     () => (typeof window === 'undefined' ? null : (window.location.hash.match(/^#\/?now\/([\w-]*)$/)?.[1] ?? null)),
   );
+  // A link or notification already says what happens next, so the first question would be in the way.
+  const opensByLinkRef = useRef(false);
+  opensByLinkRef.current = joinRequested || readNow !== null;
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.data?.type === 'mempa-read-now') setReadNow(String(e.data.bookId || ''));
@@ -304,11 +304,9 @@ export default function App() {
   }>({ open: false, onlyUnsorted: false });
   const [notices, setNotices] = useState<CalmNotice[]>([]);
   const queuedNoticesRef = useRef<Array<Omit<CalmNotice, 'id'>>>([]);
-  const cloudConfiguredRef = useRef<boolean>(false);
   const cloudSyncTimerRef = useRef<number | null>(null);
 
   const isSarvamDemoUser = authSession.authenticated && authSession.user?.provider === 'demo';
-  const prevDemoUserRef = useRef<boolean>(false);
 
   // Choosing Tamil for the screens means wanting Mempa to speak Tamil too. It is kept with the preferences,
   // because signing in swaps them. A voice language picked separately in the menu stays.
@@ -330,30 +328,69 @@ export default function App() {
     }));
   }, [uiLang, followedLang]);
 
-  // Switch cleanly into isolated Sarvam Demo workspace on demo login (and restore personal state on sign-out)
+  // Whose library is on screen. Nothing is saved or uploaded until this matches who is signed in.
+  const accountId = authSession.authenticated ? (isSarvamDemoUser ? 'demo' : authSession.user?.id || 'reader') : null;
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const isLibraryReady = !authLoading && accountId !== null && loadedFor === accountId;
+  /** The cloud has been asked, so an empty shelf really is empty */
+  const [isLibrarySettled, setIsLibrarySettled] = useState(false);
+  const canUploadRef = useRef(false);
+  const showLibrary = (next: MempaReadState, id: string) => {
+    setState(next);
+    setSelectedCollectionId('all');
+    const linked = window.location.hash.match(/^#\/?read\/(.+)$/)?.[1];
+    const linkedBook = linked && next.books.find((b) => b.id === decodeURIComponent(linked));
+    setActiveBookId(linkedBook ? linkedBook.id : next.books[0]?.id || '');
+    if (linkedBook) setActiveTab('reader');
+    else setActiveTab((tab) => (tab === 'reader' ? 'today' : tab));
+    setLoadedFor(id);
+  };
+  const showLibraryRef = useRef(showLibrary);
+  showLibraryRef.current = showLibrary;
   useEffect(() => {
     if (authLoading) return;
-    if (isSarvamDemoUser && !prevDemoUserRef.current) {
-      prevDemoUserRef.current = true;
-      const demoState = loadSarvamDemoState();
-      setState(demoState);
-      setActiveTab('today');
-      setSelectedCollectionId('all');
-      setActiveBookId(demoState.books[0]?.id || 'sarvam-forgetting');
-      setVoiceDockOpen(false);
-    } else if (!isSarvamDemoUser && prevDemoUserRef.current) {
-      prevDemoUserRef.current = false;
-      const personalState = loadMempaState();
-      setState(personalState);
-      setActiveTab('today');
-      setSelectedCollectionId('all');
-      setActiveBookId(personalState.books[0]?.id || 'book-kahneman');
-      setVoiceDockOpen(false);
+    canUploadRef.current = false;
+    setIsLibrarySettled(false);
+    if (!accountId) {
+      setLoadedFor(null);
+      return;
     }
-  }, [isSarvamDemoUser, authLoading]);
-  // Links into a book wait for this. Set together with the swap above, so it is never true for someone else's shelf.
-  const [isLibraryReady, setIsLibraryReady] = useState(false);
-  useEffect(() => setIsLibraryReady(!authLoading && authSession.authenticated), [isSarvamDemoUser, authLoading, authSession.authenticated]);
+    openLibraryOf(accountId);
+    if (accountId === 'demo') {
+      showLibraryRef.current(loadSarvamDemoState(), accountId);
+      setWelcomeOpen(!hasSeenWelcome() && !opensByLinkRef.current);
+      return;
+    }
+    setSyncAccount(accountId);
+    // Someone still signed in from before is the one who was using the shared library.
+    if (!hasSavedLibrary() && wasSignedInRef.current) claimOldLibrary();
+    const isKnownHere = hasSavedLibrary();
+    if (isKnownHere) showLibraryRef.current(loadMempaState(), accountId);
+    const syncedAt = getLastSyncedAt();
+    let isCurrent = true;
+    void pullCloudSnapshot().then((cloud) => {
+      if (!isCurrent) return;
+      const isNewer = Boolean(cloud.updatedAt && syncedAt && Date.parse(cloud.updatedAt) - Date.parse(syncedAt) > 5000);
+      if (cloud.found && cloud.snapshot && Array.isArray(cloud.snapshot.books) && (!isKnownHere || isNewer)) {
+        showLibraryRef.current(adoptSnapshot(cloud.snapshot), accountId);
+      } else if (!isKnownHere) {
+        showLibraryRef.current(createBlankState(), accountId);
+      }
+      setOldBooks(countOldBooks());
+      setIsLibrarySettled(true);
+      // If the cloud could not be read, uploading might replace a library that is there.
+      canUploadRef.current = cloud.configured && !cloud.error;
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [accountId, authLoading]);
+
+  // An empty shelf has one useful question, on every visit until it is answered.
+  const isShelfEmpty = isLibrarySettled && state.books.length === 0;
+  useEffect(() => {
+    if (isShelfEmpty && !opensByLinkRef.current) setWelcomeOpen(true);
+  }, [isShelfEmpty]);
 
   const handleResetSarvamDemo = () => {
     const fresh = resetSarvamDemoState();
@@ -361,34 +398,30 @@ export default function App() {
     setActiveTab('today');
     setSelectedCollectionId('all');
     setActiveBookId(fresh.books[0]?.id || 'sarvam-forgetting');
-    setVoiceDockOpen(false);
     enqueueNotice('Demo reset', 'Everything is back to how it started');
   };
 
   useEffect(() => {
-    if (authLoading) return;
+    if (!isLibraryReady) return;
     const res = isSarvamDemoUser ? saveSarvamDemoState(state) : saveMempaState(state);
     if (res.warning) {
       setStorageWarning(res.warning);
     }
     // Guests all share one demo identity, so their activity never leaves this browser.
-    if (cloudConfiguredRef.current && authSession.authenticated && !isSarvamDemoUser) {
+    if (canUploadRef.current && !isSarvamDemoUser) {
       if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current);
       cloudSyncTimerRef.current = window.setTimeout(() => {
         void pushCloudSnapshot(state);
       }, 4500);
     }
-  }, [state, isSarvamDemoUser, authLoading, authSession.authenticated]);
+  }, [state, isSarvamDemoUser, isLibraryReady]);
 
-  // Detect optional Neon Postgres cloud sync availability once on boot
-  useEffect(() => {
-    void fetchCloudStatus().then((st) => {
-      cloudConfiguredRef.current = st.configured;
-    });
-    return () => {
+  useEffect(
+    () => () => {
       if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current);
-    };
-  }, []);
+    },
+    [isLibraryReady],
+  );
 
   // Sync URL hash with active destination so refresh & browser Back/Forward preserve context
   useEffect(() => {
@@ -400,11 +433,9 @@ export default function App() {
       else if (hash === 'today') setActiveTab('today');
       else if (hash === 'library') setActiveTab('library');
       else if (hash === 'memory') {
-        setAssistantSubTab('ideas');
         setActiveTab('memory');
       } else if (hash === 'talk' || hash === 'assistant') {
-        setAssistantSubTab('chat');
-        setActiveTab('talk');
+        setActiveTab('today');
       } else if (hash.startsWith('read/')) {
         const id = decodeURIComponent(hash.slice(5));
         if (state.books.some((b) => b.id === id)) {
@@ -424,9 +455,7 @@ export default function App() {
     const targetHash =
       activeTab === 'reader' && activeBookId
         ? `#/read/${encodeURIComponent(activeBookId)}`
-        : activeTab === 'assistant'
-          ? '#/talk'
-          : `#/${activeTab}`;
+        : `#/${activeTab}`;
     if (window.location.hash !== targetHash) {
       window.history.replaceState(null, '', targetHash);
     }
@@ -1849,17 +1878,10 @@ export default function App() {
     enqueueNotice('Feedback saved', 'Thank you — stored locally on this device');
   };
 
-  const handleOpenAssistantForBook = (bookId: string) => {
-    setAssistantFocusBookId(bookId);
-    setAssistantSubTab('chat');
-    setActiveTab('assistant');
-  };
+  const handleOpenAssistantForBook = (bookId: string) =>
+    talkToMempa({ surface: 'library', focusBook: state.books.find((b) => b.id === bookId) || null });
 
-  const handleOpenReviewMore = () => {
-    setAssistantFocusBookId(null);
-    setAssistantSubTab('ideas');
-    setActiveTab('assistant');
-  };
+  const handleOpenReviewMore = () => setActiveTab('memory');
 
   const handleUpdatePhysicalProgress = (
     bookId: string,
@@ -2200,7 +2222,7 @@ export default function App() {
     }));
     setActiveBookId(stamped[0].id);
     setAutoListen(false);
-    setActiveTab(stamped.length === 1 ? 'reader' : 'library');
+    setActiveTab(stamped.length === 1 ? 'today' : 'library');
 
     // Kick off non-blocking background PDF indexing for large PDFs (using PDF.js Web Worker + idle batches)
     for (const added of stamped) {
@@ -2235,14 +2257,7 @@ export default function App() {
       }
     }
 
-    // Greet gently via Mempa Voice Companion instead of interrupting with a multi-field form modal
-    if (!stamped[0].finished) {
-      setJustAddedBookId(stamped[0].id);
-      setVoiceDockOpen(true);
-      void voiceCompanion.speakPrompt(
-        `Added ${stamped[0].title}. Want to jump in now, set a light daily plan, or park it in Saved?`,
-      );
-    }
+    if (!stamped[0].finished) setReadyBookId(stamped[0].id);
   };
 
   const handleAppendChapter = (
@@ -2644,45 +2659,9 @@ export default function App() {
     });
   };
 
-  const handleSelectVoiceSession = (sessionId: string) => {
-    setState((prev) => {
-      const target = (prev.voiceChatSessions || []).find((s) => s.id === sessionId);
-      if (!target) return prev;
-      return {
-        ...prev,
-        activeVoiceSessionId: target.id,
-        voiceCompanionTurns: target.turns,
-      };
-    });
-  };
-
-  const handleDeleteVoiceSession = (sessionId: string) => {
-    setState((prev) => {
-      const remaining = (prev.voiceChatSessions || []).filter((s) => s.id !== sessionId);
-      if (remaining.length === 0) {
-        const fresh = createVoiceChatSession();
-        return {
-          ...prev,
-          voiceChatSessions: [fresh],
-          activeVoiceSessionId: fresh.id,
-          voiceCompanionTurns: [],
-        };
-      }
-      const nextActive =
-        prev.activeVoiceSessionId === sessionId
-          ? remaining[0]
-          : remaining.find((s) => s.id === prev.activeVoiceSessionId) || remaining[0];
-      return {
-        ...prev,
-        voiceChatSessions: remaining,
-        activeVoiceSessionId: nextActive.id,
-        voiceCompanionTurns: nextActive.turns,
-      };
-    });
-  };
-
-  const handleClearVoiceTurns = () => {
-    handleStartNewVoiceSession();
+  const handleDeleteConversations = () => {
+    const fresh = createVoiceChatSession();
+    setState((prev) => ({ ...prev, voiceChatSessions: [fresh], activeVoiceSessionId: fresh.id, voiceCompanionTurns: [] }));
   };
 
   // Structured Persistent Memory CRUD (Milestone 4: create, edit/correct, confirm, delete)
@@ -3651,6 +3630,7 @@ export default function App() {
     const book = state.books.find((b) => b.id === bookId);
     if (!book) return 0;
     endActiveSession();
+    startNewCameraSitting();
     // Choosing it again means the reader changed their mind.
     if (state.bookSkips?.some((s) => s.bookId === bookId)) handleDeleteStructuredMemory(skipMemoryId(bookId));
     const minutes = planned ?? getPlan(book).minutes;
@@ -3745,7 +3725,7 @@ export default function App() {
   };
   const [callCheck, setCallCheck] = useState(0);
 
-  const canRing = Boolean(sessionUserId && callBook && !activeSession && !ringingBookId && !welcomeOpen && (!call || call.phase === 'done'));
+  const canRing = Boolean(sessionUserId && callBook && !activeSession && !ringingBookId && !welcomeOpen && !readyBookId && !namedBook && (!call || call.phase === 'done' || call.phase === 'chat'));
   const callBookId = callBook?.id;
   const callBookTitle = callBook?.title;
   useEffect(() => {
@@ -3789,11 +3769,11 @@ export default function App() {
   // The time agreed on the homepage call. A promise made there should hold here.
   const wishedTime = landingWish?.time;
   useEffect(() => {
-    if (!wishedTime || !sessionUserId) return;
+    if (!wishedTime || !sessionUserId || !isLibraryReady) return;
     setState((prev) => ({ ...prev, goal: { ...prev.goal, ritualTime: wishedTime } }));
     handleSaveCoachPreferences({ notificationsEnabled: true, reminderFrequency: 'daily' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wishedTime, sessionUserId]);
+  }, [wishedTime, sessionUserId, isLibraryReady]);
 
   // Still unanswered after five minutes: one gentle nudge, then it leaves them alone.
   useEffect(() => {
@@ -3825,14 +3805,14 @@ export default function App() {
       .join('; ');
     const target = activeSession ? activeSession.plannedMinutes + activeSession.extraMinutes : 0;
     const read = Math.floor(sessionSecondsRef.current / 60);
-    const now = call
+    const now = call && call.phase !== 'chat'
       ? `ON A CALL (${call.rang ? 'you rang them' : 'they started it'}). Part: ${call.phase}. Book: "${title(call.bookId)}".` +
         (activeSession ? ` Read ${read} of ${target} minutes${read >= target ? ', time is up' : ''}.` : '') +
         (call.phase === 'recall' && call.question
           ? ` You are waiting for their answer to: "${call.question.slice(0, 180)}". They asked for something else first: do it, or explain it in one short sentence, without giving away the answer. End by asking that same question again.`
           : '')
       : 'NOT ON A CALL.';
-    return `${now} Daily call: ${dailyCall.enabled ? `on at ${callTime}` : 'off'}. Last sittings: ${sittings || 'none yet'}.`;
+    return `${now} Daily call: ${dailyCall.enabled ? `on at ${callTime}` : 'off'}. Phone: ${phoneCall.status?.saved?.daily ? 'rings daily' : phoneCall.status?.canSave && !hasDeclinedCalls() ? 'number needed' : 'not used'}. Last sittings: ${sittings || 'none yet'}.`;
   };
 
   const hiddenAgentSignals = computeHiddenAgentSignals({
@@ -3883,7 +3863,7 @@ export default function App() {
     turns: activeVoiceTurns,
     pastSessions: pastVoiceSessionsContext,
     onAppendTurns: handleAppendVoiceTurns,
-    onVoiceMinimize: () => setVoiceDockOpen(false),
+    onVoiceMinimize: () => undefined,
     onReplySpoken: () => {
       const after = afterReplyRef.current;
       afterReplyRef.current = null;
@@ -3918,6 +3898,14 @@ export default function App() {
           // Mid-call, the next book opens right away, so "yes" means that one.
           if (call?.bookId === bookId && activeSession && next) mempaCall.switchBook(next.id);
         },
+        onAddBook: (title) => {
+          // Once Mempa has said so, or the window would cover its words.
+          afterReplyRef.current = () => {
+            mempaCall.hangUp();
+            if (title) setNamedBook(title);
+            else setWelcomeOpen(true);
+          };
+        },
         onStartReadingSession: (bookId, minutes) => mempaCall.startOrExtend(bookId, minutes, modality === 'voice'),
         onScheduleCall: (inMinutes) => {
           // Hang up only after Mempa has said so.
@@ -3930,7 +3918,6 @@ export default function App() {
           afterReplyRef.current = () => mempaCall.hangUp();
         },
         onStartRecall: (bookId) => {
-          setVoiceDockOpen(false);
           // After this turn's state has settled, so the question is the next thing said.
           window.setTimeout(() => {
             if (activeSession?.bookId === bookId) mempaCall.finishReading({ always: true });
@@ -3947,24 +3934,18 @@ export default function App() {
         onSelectChapter: (bookId, chapterId) => handleSelectChapter(bookId, chapterId),
         onNavigateTab: (tab) => {
           if (tab === 'talk') {
-            setVoiceDockOpen(true);
+            openMempa();
             return;
           }
-          // Auto-collapse expanded drawer on workspace navigation so Library/Memory/Today are never covered;
-          // the sleek live bottom MempaAgentBar remains visibly active!
-          setVoiceDockOpen(false);
           setActiveTab(tab);
         },
         onControlVoiceAgent: (action) => {
           if (action === 'new_session') {
             handleStartNewVoiceSession();
-            setVoiceDockOpen(true);
+            openMempa();
             enqueueNotice('Started a fresh chat session', 'Mempa still remembers your past sessions');
-          } else if (action === 'minimize') {
-            setVoiceDockOpen(false);
           } else {
-            setVoiceDockOpen(false);
-            enqueueNotice('The mic is off', 'Tap it whenever you want to talk.');
+            afterReplyRef.current = () => mempaCall.hangUp();
           }
         },
         onCreateBookCheckpoints: (bookId, numCheckpoints, minutesPerCheckpoint) =>
@@ -4188,6 +4169,15 @@ export default function App() {
               enabled: patch.remindersEnabled ?? true,
               time: patch.reminderTime || dailyCall.time,
             });
+            const phone = phoneCall.status;
+            if (patch.remindersEnabled !== false && phone?.canSave && !phone.saved?.daily && !hasDeclinedCalls() && callBook) {
+              // A number is safer typed than spoken.
+              const bookId = callBook.id;
+              afterReplyRef.current = () => {
+                if (!activeSession) mempaCall.hangUp();
+                setReadyBookId(bookId);
+              };
+            }
           }
         },
       });
@@ -4229,28 +4219,35 @@ export default function App() {
     onSaveQuestions: handleSaveIntelligentQuestions,
     voice: voiceCompanion,
   });
+  /** Mempa has one panel. These open it, or join the call already in it. */
+  const openMempa = (bookId = '', voice = false) => mempaCall.chat(bookId, voice);
+  const talkToMempa = (context: { surface: VoiceCompanionSurface; focusBook: Book | null }) => {
+    openMempa(context.focusBook?.id, true);
+    void voiceCompanion.startListening(context);
+  };
+  const { setAudioOutputEnabled } = voiceCompanion;
+  const isTypedChat = call?.phase === 'chat' && !call.voice;
+  // Someone typing in silence should not be answered out loud.
+  useEffect(() => setAudioOutputEnabled(!isTypedChat), [isTypedChat, setAudioOutputEnabled]);
+  // A chat left open does not keep the mic on.
+  useEffect(() => {
+    if (call?.phase !== 'chat' || !voiceCompanion.alwaysOnActive || voiceCompanion.voiceState === 'speaking' || voiceCompanion.voiceState === 'thinking') return;
+    const timer = window.setTimeout(() => void voiceCompanion.stopAlwaysOn(), 45_000);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [call?.phase, voiceCompanion.alwaysOnActive, voiceCompanion.voiceState, voiceCompanion.vadSpeechActive]);
   const callPanelBook = call ? state.books.find((b) => b.id === call.bookId) || null : null;
   const callVoiceContext = {
-    surface: activeTab === 'reader' ? ('reader' as const) : ('today' as const),
-    focusBook: callPanelBook,
+    surface: currentVoiceSurface,
+    focusBook: callPanelBook || (activeTab === 'reader' ? activeBook || null : null),
     selectedPassage: voiceSelectedPassage || undefined,
   };
 
-  // Auto-open the right-bottom Mempa chat box by default whenever Mempa speaks on the Reader page
-  // (while respecting explicit manual close/minimize for the current turn).
-  const lastMempaTurnId = activeVoiceTurns
-    .slice()
-    .reverse()
-    .find((t) => t.role === 'mempa')?.id;
-  const dismissedReaderTurnRef = useRef<string | null>(null);
+  // Mempa sometimes speaks first in the reader. Its words need somewhere to appear.
   useEffect(() => {
-    if (activeTab !== 'reader' || call) return;
-    if (voiceCompanion.voiceState === 'speaking' || voiceCompanion.voiceState === 'thinking') {
-      if (dismissedReaderTurnRef.current !== (lastMempaTurnId || '__speaking__')) {
-        setVoiceDockOpen(true);
-      }
-    }
-  }, [activeTab, call, voiceCompanion.voiceState, lastMempaTurnId]);
+    if (activeTab === 'reader' && !call && voiceCompanion.voiceState === 'speaking') openMempa(activeBook?.id, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, call, voiceCompanion.voiceState]);
 
   const handleSignOut = async () => {
     await voiceCompanion.stopAlwaysOn();
@@ -4258,7 +4255,7 @@ export default function App() {
     setAuthSession((prev) => ({ ...prev, authenticated: false, user: null }));
   };
 
-  if (authLoading) {
+  if (authLoading || (authSession.authenticated && !isLibraryReady)) {
     return (
       <div className="mempa-view-loading" role="status" aria-live="polite" style={{ marginBlockStart: '4rem' }}>
         <span className="mempa-coral-dot" aria-hidden="true" />
@@ -4276,12 +4273,10 @@ export default function App() {
           setAuthSession((prev) => ({ ...prev, authenticated: true, user }));
           const wish = takeWish();
           setLandingWish(wish);
-          setWelcomeOpen(!joinRequested && readNow === null && (Boolean(wish?.book) || !hasSeenWelcome()));
         }}
         onEnterLocalPreview={() => {
           const previewUser = enterLocalPreviewSession();
           setAuthSession((prev) => ({ ...prev, authenticated: true, user: previewUser }));
-          setWelcomeOpen(!hasSeenWelcome());
         }}
       />
     );
@@ -4302,10 +4297,9 @@ export default function App() {
           onSignOut={() => void handleSignOut()}
           onSelectTab={(tab) => {
             if (tab === 'talk') {
-              setVoiceDockOpen(true);
+              openMempa();
               return;
             }
-            if (tab === 'memory') setAssistantSubTab('ideas');
             setActiveTab(tab);
           }}
           onChangePreferredLanguage={(code) =>
@@ -4404,7 +4398,7 @@ export default function App() {
                 handleSaveCoachPreferences({ ...coachPreferences, reminderFrequency: freq })
               }
               onTalkThroughCheckIn={(prompt) => {
-                setVoiceDockOpen(true);
+                openMempa();
                 void voiceCompanion.sendTextTurn(
                   `Let's talk through my commitment on "${prompt.book.title}". ${prompt.headline}. Help me adjust calmly.`,
                   'text',
@@ -4412,7 +4406,7 @@ export default function App() {
                 );
               }}
               onOpenLibrary={() => setActiveTab('library')}
-              onOpenTalk={() => setVoiceDockOpen(true)}
+              onOpenTalk={() => openMempa()}
               voiceState={voiceCompanion.voiceState}
               alwaysOnActive={voiceCompanion.alwaysOnActive}
               micMuted={voiceCompanion.micMuted}
@@ -4482,10 +4476,7 @@ export default function App() {
               onRenameCollection={handleRenameCollection}
               onMoveCollection={handleMoveCollection}
               onDeleteCollection={handleDeleteCollection}
-              onOpenTalk={() => {
-                setAssistantSubTab('chat');
-                setActiveTab('talk');
-              }}
+              onOpenTalk={() => talkToMempa({ surface: 'library', focusBook: null })}
               onMoveBookToCollection={handleMoveBookToCollection}
               onToggleBookCollection={handleToggleBookCollection}
               onUpdateBookMeta={handleUpdateBookMeta}
@@ -4569,7 +4560,6 @@ export default function App() {
               voiceState={voiceCompanion.voiceState}
               onSleepVoice={() => {
                 void voiceCompanion.stopAlwaysOn();
-                setVoiceDockOpen(false);
               }}
               onOpenVoiceCompanion={(passage) => {
                 if (passage) setVoiceSelectedPassage(passage);
@@ -4577,74 +4567,26 @@ export default function App() {
                   void voiceCompanion.startListening({ ...callVoiceContext, selectedPassage: passage || undefined });
                   return;
                 }
-                setVoiceDockOpen(true);
                 // The button shows a mic, so one tap is enough to start talking.
-                if (!passage && !voiceCompanion.alwaysOnActive) {
-                  void voiceCompanion.startListening({ surface: 'reader', focusBook: activeBook });
-                }
+                if (passage) openMempa(activeBook.id);
+                else talkToMempa({ surface: 'reader', focusBook: activeBook });
               }}
               onToggleBookmark={handleToggleBookmark}
               onDeleteBookmark={handleDeleteBookmark}
               onMarkBookAsRead={handleMarkBookAsRead}
               onSetActualProgress={handleSetActualProgress}
               onSpeakEndOfBookPrompt={(reachedBook) => {
-                setVoiceDockOpen(true);
+                openMempa(reachedBook.id, true);
                 void voiceCompanion.askProactivelyAndListen(
                   `You've reached the last page of ${reachedBook.title}. Should I mark it as read and clear it from Continue Reading, or how much have you actually read so far?`,
                   { surface: 'reader', focusBook: reachedBook },
                 );
               }}
               onStartVoiceAnswer={() => {
-                setVoiceDockOpen(true);
-                void voiceCompanion.startListening({ surface: 'reader', focusBook: activeBook });
+                talkToMempa({ surface: 'reader', focusBook: activeBook });
               }}
               onToggleCheckpoint={handleToggleCheckpoint}
               onClearCheckpoints={handleClearCheckpoints}
-            />
-          )}
-
-          {activeTab === 'talk' && (
-            <TalkToMempaView
-              books={state.books}
-              commitments={state.readingCommitments || []}
-              turns={activeVoiceTurns}
-              sessions={voiceChatSessions}
-              activeSessionId={activeVoiceSession?.id || null}
-              onNewSession={handleStartNewVoiceSession}
-              onSelectSession={handleSelectVoiceSession}
-              onDeleteSession={handleDeleteVoiceSession}
-              structuredMemories={state.structuredMemories || []}
-              onAddMemory={handleAddStructuredMemory}
-              onUpdateMemory={handleUpdateStructuredMemory}
-              onDeleteMemory={handleDeleteStructuredMemory}
-              voiceState={voiceCompanion.voiceState}
-              alwaysOnActive={voiceCompanion.alwaysOnActive}
-              micMuted={voiceCompanion.micMuted}
-              micLevel={voiceCompanion.micLevel}
-              vadSpeechActive={voiceCompanion.vadSpeechActive}
-              livePartialTranscript={voiceCompanion.livePartialTranscript}
-              sttTransport={voiceCompanion.sttTransport}
-              errorMsg={voiceCompanion.errorMsg}
-              canRetry={voiceCompanion.canRetry}
-              audioOutputEnabled={voiceCompanion.audioOutputEnabled}
-              languageCode={state.languagePreferences?.preferredExplanationLanguage || 'en-IN'}
-              onToggleAudioOutput={() => voiceCompanion.setAudioOutputEnabled((v) => !v)}
-              onStartAlwaysOn={(focusBook) =>
-                void voiceCompanion.startListening({ surface: 'talk', focusBook })
-              }
-              onToggleMute={(focusBook) =>
-                void voiceCompanion.toggleMute({ surface: 'talk', focusBook })
-              }
-              onStopAlwaysOn={() => void voiceCompanion.stopAlwaysOn()}
-              onSendText={(text, focusBook) =>
-                void voiceCompanion.sendTextTurn(text, 'text', { surface: 'talk', focusBook })
-              }
-              onInterrupt={() => void voiceCompanion.interrupt()}
-              onRetry={() => void voiceCompanion.retryLastTurn()}
-              onClearError={voiceCompanion.clearError}
-              onClearHistory={handleClearVoiceTurns}
-              onOpenBook={(id) => handleOpenBook(id, false)}
-              onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
             />
           )}
 
@@ -4667,7 +4609,7 @@ export default function App() {
               refreshingPersonalization={refreshingPersonalization}
               onRefreshPersonalization={() => void handleRefreshPersonalization()}
               onAskMempaPrioritize={(prompt) => {
-                setVoiceDockOpen(true);
+                openMempa();
                 void voiceCompanion.sendTextTurn(prompt, 'text', {
                   surface: 'memory',
                   focusBook: null,
@@ -4683,53 +4625,6 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'assistant' && (
-            <AssistantView
-              books={state.books}
-              recalls={state.recalls}
-              reviewEvents={state.reviewEvents || []}
-              reviewSchedules={state.reviewSchedules || []}
-              dailyLog={state.dailyLog || {}}
-              readingSessions={state.readingSessions || []}
-              daysReadThisWeek={daysReadThisWeek}
-              languagePreferences={
-                state.languagePreferences || {
-                  preferredExplanationLanguage: 'hi-IN',
-                  preferredExplanationStyle: 'code-mixed',
-                  preferredAudioLanguage: 'en-IN',
-                  preferredTtsSpeaker: 'simran_en_customer',
-                }
-              }
-              userMemories={state.userMemories || []}
-              personalizationEnabled={personalizationEnabled}
-              knowledgeBriefs={state.knowledgeBriefs || []}
-              assistantThreads={state.assistantThreads || []}
-              knowledgeGraph={state.knowledgeGraph || { customNodes: [], edges: [], nodePositions: {} }}
-              bestBlitzCombo={state.gamification.bestBlitzCombo}
-              initialSubTab={assistantSubTab}
-              initialFocusBookId={assistantFocusBookId}
-              onClearInitialFocus={() => setAssistantFocusBookId(null)}
-              onStartRecall={(b) => mempaCall.beginRecall(b.id, { voice: true })}
-              onOpenBook={(id, jump) => handleOpenBook(id, false, jump)}
-              onSaveThread={handleSaveThread}
-              onDeleteThread={handleDeleteThread}
-              onSaveBrief={handleSaveBrief}
-              onUpdateBrief={handleUpdateBrief}
-              onDeleteBrief={handleDeleteBrief}
-              onSaveAssistantNote={(bookId, text) => {
-                handleAddNote(bookId, 'assistant-note', text);
-                enqueueNotice('Saved as book note');
-              }}
-              onSaveAssistantTakeaway={handleSaveAssistantTakeaway}
-              onDeleteRecall={handleDeleteRecall}
-              onUpdateRecallExample={handleUpdateRecallExample}
-              onToggleRecallApplied={handleToggleRecallApplied}
-              onUpdateRecallTags={handleUpdateRecallTags}
-              onDeleteNote={handleDeleteNote}
-              onUpdateKnowledgeGraph={handleUpdateKnowledgeGraph}
-              onCompleteBlitzTurn={handleCompleteBlitzTurn}
-            />
-          )}
           </Suspense>
         </main>
       </div>
@@ -4776,7 +4671,7 @@ export default function App() {
         onClose={() => setBacklogResetOpen(false)}
         onApplyDecisions={handleApplyBacklogDecisions}
         onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
-        onOpenTalk={() => setVoiceDockOpen(true)}
+        onOpenTalk={() => openMempa()}
       />
 
       <CommitmentPlannerModal
@@ -4873,6 +4768,7 @@ export default function App() {
           if (next.books[0]) setActiveBookId(next.books[0].id);
         }}
         onResetStarter={handleResetStarter}
+        onDeleteConversations={handleDeleteConversations}
         onLaunchConnector={(mode) => setAddBookState({ open: true, mode, targetBookId: 'new' })}
         onOpenPersonalize={() => setOnboardingModal({ open: true, mode: 'personalize' })}
       />
@@ -4920,6 +4816,30 @@ export default function App() {
         onClose={phoneCall.dismissRing}
       />
 
+      <HowToReadDialog
+        title={namedBook}
+        onClose={() => setNamedBook(null)}
+        onChoose={(copy) => {
+          const title = namedBook;
+          setNamedBook(null);
+          if (!title) return;
+          if (copy === 'paper') handleAddNewBooks([createPaperBook(title)], 'Paper book');
+          else setAddBookState({ open: true, mode: copy, targetBookId: 'new', title });
+        }}
+      />
+
+      <ReadyDialog
+        book={state.books.find((b) => b.id === readyBookId) || null}
+        minutes={state.books.some((b) => b.id === readyBookId) ? getPlan(state.books.find((b) => b.id === readyBookId)!).minutes : 8}
+        dailyCall={{ ...dailyCall, phone: phoneCall }}
+        onStart={() => {
+          const id = readyBookId;
+          setReadyBookId(null);
+          if (id) mempaCall.start(id);
+        }}
+        onClose={() => setReadyBookId(null)}
+      />
+
       <NotThisOneDialog
         book={state.books.find((b) => b.id === skipBookId) || null}
         onChoose={(reason) => {
@@ -4937,17 +4857,25 @@ export default function App() {
         onAddWished={(title) => {
           const known = state.books.find((b) => isSameTitle(b.title, title));
           if (known) mempaCall.start(known.id);
-          else setAddBookState({ open: true, mode: 'physical', targetBookId: 'new', title });
+          else setNamedBook(title);
         }}
         onClose={() => {
           setWelcomeOpen(false);
           setLandingWish(null);
         }}
         onOpenBook={(id) => mempaCall.start(id)}
-        onAddBook={() => setAddBookState({ open: true, mode: 'pdf', targetBookId: 'new' })}
+        onAddBook={(title) => (title ? setNamedBook(title) : setAddBookState({ open: true, mode: 'pdf', targetBookId: 'new' }))}
+        oldBooks={oldBooks}
+        onKeepOldBooks={() => {
+          if (accountId && claimOldLibrary()) showLibrary(loadMempaState(), accountId);
+          setOldBooks(0);
+        }}
         onTalk={() => {
-          setVoiceDockOpen(true);
-          void voiceCompanion.startListening({ surface: 'today', focusBook: null });
+          openMempa('', true);
+          void voiceCompanion.askProactivelyAndListen(
+            t('What have you been meaning to read? Tell me its name.', 'आप कब से क्या पढ़ना चाह रहे हैं? बस नाम बता दीजिए।'),
+            { surface: 'today', focusBook: null },
+          );
         }}
       />
 
@@ -4958,7 +4886,8 @@ export default function App() {
           book={callPanelBook}
           session={activeSession}
           secondsRef={sessionSecondsRef}
-          isBookOpen={activeTab === 'reader' && activeBookId === call.bookId}
+          isBookOpen={activeTab === 'reader' && activeBookId === call.bookId && call.phase !== 'chat'}
+          isShelfEmpty={state.books.length === 0}
           extraStep={getExtraStep(activeSession?.plannedMinutes || 0)}
           turns={activeVoiceTurns}
           voiceState={voiceCompanion.voiceState}
@@ -4983,6 +4912,9 @@ export default function App() {
           }}
           onTimeUp={mempaCall.timeUp}
           onNudge={mempaCall.nudge}
+          onCameraIntro={mempaCall.introduceCamera}
+          onCameraOff={mempaCall.askAboutCamera}
+          onCameraChoice={mempaCall.chooseCamera}
           onMic={() => {
             if (voiceCompanion.voiceState === 'speaking' || voiceCompanion.voiceState === 'thinking') void voiceCompanion.interrupt();
             else if (voiceCompanion.alwaysOnActive) {
@@ -5015,106 +4947,11 @@ export default function App() {
           onHangUp={mempaCall.hangUp}
         />
       ) : (
-      <FloatingVoiceDock
-        mode={activeTab === 'reader' ? 'reader' : 'workspace'}
-        open={voiceDockOpen}
-        onToggleOpen={(nextOpen) => {
-          if (!nextOpen && activeTab === 'reader') {
-            dismissedReaderTurnRef.current = lastMempaTurnId || '__speaking__';
-          } else if (nextOpen) {
-            dismissedReaderTurnRef.current = null;
-          }
-          setVoiceDockOpen(nextOpen);
-        }}
-        surface={
-          activeTab === 'reader'
-            ? 'reader'
-            : activeTab === 'library'
-              ? 'library'
-              : activeTab === 'memory'
-                ? 'memory'
-                : 'today'
-        }
-        focusBook={activeTab === 'reader' ? activeBook || null : null}
-        justAddedBook={
-          justAddedBookId ? state.books.find((b) => b.id === justAddedBookId) || null : null
-        }
-        onClearJustAdded={() => setJustAddedBookId(null)}
-        selectedPassage={voiceSelectedPassage}
-        onClearSelectedPassage={() => setVoiceSelectedPassage('')}
-        turns={activeVoiceTurns}
-        sessions={voiceChatSessions}
-        activeSessionId={activeVoiceSession?.id || null}
-        onNewSession={handleStartNewVoiceSession}
-        onSelectSession={handleSelectVoiceSession}
-        onDeleteSession={handleDeleteVoiceSession}
-        voiceState={voiceCompanion.voiceState}
-        alwaysOnActive={voiceCompanion.alwaysOnActive}
-        micMuted={voiceCompanion.micMuted}
-        micLevel={voiceCompanion.micLevel}
-        vadSpeechActive={voiceCompanion.vadSpeechActive}
-        livePartialTranscript={voiceCompanion.livePartialTranscript}
-        errorMsg={voiceCompanion.errorMsg}
-        audioOutputEnabled={voiceCompanion.audioOutputEnabled}
-        onToggleAudioOutput={() => voiceCompanion.setAudioOutputEnabled((v) => !v)}
-        handsFree={voiceCompanion.handsFree}
-        onToggleHandsFree={() => voiceCompanion.setHandsFree((v) => !v)}
-        onSleep={() => {
-          void voiceCompanion.stopAlwaysOn();
-          setVoiceDockOpen(false);
-        }}
-        onToggleMute={() => {
-          const focus =
-            justAddedBookId
-              ? state.books.find((b) => b.id === justAddedBookId) || null
-              : activeTab === 'reader'
-                ? activeBook || null
-                : null;
-          void voiceCompanion.toggleMute({
-            surface:
-              activeTab === 'reader'
-                ? 'reader'
-                : activeTab === 'library'
-                  ? 'library'
-                  : activeTab === 'memory'
-                    ? 'memory'
-                    : 'today',
-            focusBook: focus,
-          });
-        }}
-        onInterrupt={() => void voiceCompanion.interrupt()}
-        onSendText={(text, passage) => {
-          const focus =
-            justAddedBookId
-              ? state.books.find((b) => b.id === justAddedBookId) || null
-              : activeTab === 'reader'
-                ? activeBook || null
-                : null;
-          void voiceCompanion.sendTextTurn(text, 'text', {
-            surface:
-              activeTab === 'reader'
-                ? 'reader'
-                : activeTab === 'library'
-                  ? 'library'
-                  : activeTab === 'memory'
-                    ? 'memory'
-                    : 'today',
-            focusBook: focus,
-            selectedPassage: passage || undefined,
-          });
-        }}
-        onOpenBook={(id) => {
-          setVoiceDockOpen(false);
-          handleOpenBook(id, false);
-        }}
-        onNavigateTab={(tab) => {
-          if (tab === 'talk') {
-            setVoiceDockOpen(true);
-            return;
-          }
-          setActiveTab(tab);
-        }}
-      />
+        activeTab !== 'reader' && (
+          <button type="button" className="ask-mempa" onClick={() => talkToMempa({ surface: currentVoiceSurface, focusBook: null })} aria-label={t('Ask Mempa', 'Mempa se poochho')}>
+            <Mic size={20} aria-hidden="true" /> <span>{t('Ask Mempa', 'Mempa se poochho')}</span>
+          </button>
+        )
       )}
 
       <OrganizeLibraryDialog

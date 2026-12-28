@@ -6,9 +6,11 @@ import { shortTitle } from '../lib/mempaCall';
 import { detectIndicScriptClass } from '../lib/indicTypography';
 import type { SessionPlan } from '../lib/sessionPlan';
 import { playChime } from '../lib/ringtone';
+import { hasMetCamera, markCameraMet, type CameraAnswer } from '../lib/cameraChoice';
 import { useT } from '../lib/uiText';
 import { useFocusCamera } from '../hooks/useFocusCamera';
 import { MempaBookmarkLogo, type CompanionVoiceState } from './MempaCompanionVisuals';
+import { CameraTile } from './CameraTile';
 import { DailyCall, type DailyCallProps } from './DailyCall';
 
 export type ActiveSession = {
@@ -26,7 +28,10 @@ export type ActiveSession = {
 export const ACTIVE_SESSION_KEY = 'mempa_active_session_v1';
 /** A dense page can take a while, so only a long silence counts as having stopped. */
 const IDLE_MS = 3 * 60_000;
-const CAMERA_OK_KEY = 'mempa_camera_ok_v1';
+/** Long enough for the gap between Mempa starting to think of a line and saying it */
+const INTRO_PAUSE_MS = 4000;
+/** Unanswered, "off" means this session only */
+const CAMERA_ASK_MS = 30_000;
 
 /** Counts real reading time, and only while the book is in front of the reader. */
 function useReadingClock(
@@ -104,6 +109,7 @@ type MempaCallPanelProps = {
   session: ActiveSession | null;
   secondsRef: MutableRefObject<number>;
   isBookOpen: boolean;
+  isShelfEmpty: boolean;
   extraStep: number;
   turns: VoiceCompanionTurn[];
   voiceState: CompanionVoiceState;
@@ -123,6 +129,10 @@ type MempaCallPanelProps = {
   onTimeUp: (readMinutes: number) => void;
   /** The camera noticed they drifted off */
   onNudge: () => void;
+  /** First time only: say what the camera is for before it starts */
+  onCameraIntro: () => void;
+  onCameraOff: () => void;
+  onCameraChoice: (answer: CameraAnswer) => void;
   onMic: () => void;
   onSend: (text: string) => void;
   onMore: () => void;
@@ -149,9 +159,11 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
     return () => document.removeEventListener('visibilitychange', check);
   }, []);
 
-  const [cameraWanted, setCameraWanted] = useState(false);
-  const [isAskingCamera, setIsAskingCamera] = useState(false);
-  const camera = useFocusCamera(cameraWanted && isReading && props.isBookOpen && !isHidden, ({ nudge, lostSeconds }) => {
+  const [intro, setIntro] = useState<'due' | 'said' | 'done'>(() => (hasMetCamera() ? 'done' : 'due'));
+  const [cameraNote, setCameraNote] = useState<'blocked' | 'failed' | null>(null);
+  const isAskingCamera = call.camera === 'asking';
+  const cameraWanted = call.camera === 'on';
+  const camera = useFocusCamera(cameraWanted && intro === 'done' && isReading && props.isBookOpen && !isHidden, ({ nudge, lostSeconds }) => {
     // Those seconds were counted before the camera was sure.
     props.secondsRef.current = Math.max(0, props.secondsRef.current - lostSeconds);
     if (!nudge) return;
@@ -166,24 +178,33 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
     const timer = window.setTimeout(() => setIsLongGone(true), IDLE_MS);
     return () => window.clearTimeout(timer);
   }, [isDistracted]);
-  const turnOnCamera = () => {
-    try {
-      window.localStorage.setItem(CAMERA_OK_KEY, '1');
-    } catch {
-      // Private mode: it explains itself again next time.
-    }
-    setIsAskingCamera(false);
-    setCameraWanted(true);
-  };
+  const { onCameraChoice } = props;
+  useEffect(() => {
+    if (camera.status !== 'blocked' && camera.status !== 'failed') return;
+    setCameraNote(camera.status);
+    // Saying no to the browser is a no. Asking again every session would be nagging.
+    onCameraChoice(camera.status === 'blocked' ? 'always' : 'session');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [camera.status]);
+  useEffect(() => {
+    if (!isAskingCamera) return;
+    const timer = window.setTimeout(() => onCameraChoice('session'), CAMERA_ASK_MS + (voiceState === 'speaking' ? CAMERA_ASK_MS : 0));
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAskingCamera, voiceState]);
   const toggleCamera = () => {
-    if (cameraWanted) setCameraWanted(false);
-    else if (window.localStorage.getItem(CAMERA_OK_KEY) === '1') turnOnCamera();
-    else setIsAskingCamera(true);
+    setCameraNote(null);
+    if (cameraWanted) props.onCameraOff();
+    else {
+      markCameraMet();
+      setIntro('done');
+      onCameraChoice('keep');
+    }
   };
   const cameraProblem =
-    camera.status === 'blocked'
-      ? t('The camera is blocked. Allow it in the address bar to use this.', 'Camera band hai. Address bar mein allow karo.')
-      : camera.status === 'failed'
+    cameraNote === 'blocked'
+      ? t('The camera is blocked, so Mempa will read along without it. To use it, allow it in the address bar.', 'Camera blocked hai, toh Mempa uske bina saath rahegi. Chahiye toh address bar mein allow karo.')
+      : cameraNote === 'failed'
         ? t('Camera mode could not start here. Reading works the same without it.', 'Camera mode yahan shuru nahi hua. Padhna waise hi chalega.')
         : '';
 
@@ -199,6 +220,25 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
     const timer = window.setTimeout(() => setIsLingering(false), 8000);
     return () => window.clearTimeout(timer);
   }, [isMempaBusy]);
+  const canIntroduce = isReading && props.isBookOpen && cameraWanted && !isMempaBusy;
+  const { onCameraIntro } = props;
+  useEffect(() => {
+    if (!canIntroduce || intro === 'done') return;
+    const timer = window.setTimeout(
+      () => {
+        if (intro === 'due') {
+          onCameraIntro();
+          setIntro('said');
+        } else {
+          markCameraMet();
+          setIntro('done');
+        }
+      },
+      intro === 'due' ? 1200 : INTRO_PAUSE_MS,
+    );
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canIntroduce, intro]);
   // Talking is not reading, so the clock waits until the answer is over.
   const isConversing = isMempaBusy || isLingering;
   const heardAtRef = useRef(0);
@@ -221,7 +261,7 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
   const clock = useReadingClock(
     session,
     props.secondsRef,
-    isReading && props.isBookOpen && !isDistracted && !isConversing,
+    isReading && props.isBookOpen && !isDistracted && !isConversing && !isAskingCamera && intro !== 'said',
     camera.status === 'on',
     props.onTimeUp,
   );
@@ -236,7 +276,7 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
     wasAwayRef.current = isAway;
     props.onAway(isAway);
   }, [isAway, props]);
-  const isOpen = !isReading || isTalking || clock.isUp || Boolean(passage) || isAskingCamera || Boolean(cameraProblem && cameraWanted);
+  const isOpen = !isReading || isTalking || clock.isUp || Boolean(passage) || isAskingCamera || (intro === 'said' && cameraWanted) || Boolean(cameraProblem);
   const callTurns = turns.filter((turn) => turn.createdAt >= call.openedAt).slice(call.phase === 'done' ? -2 : -4);
   const lastId = callTurns[callTurns.length - 1]?.id;
 
@@ -264,12 +304,16 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
           : t('One moment…', 'Ek second…')
         : isMicOn && !isDistracted && (!isReading || isTalking)
           ? t('Listening', 'Sun rahi hoon')
+          : call.phase === 'chat'
+            ? t('Ask me anything', 'Kuch bhi poochho')
           : call.phase === 'recall'
             ? t('Your turn', 'Ab aap bataiye')
             : call.phase === 'done'
               ? t('Finished', 'Ho gaya')
               : !props.isBookOpen
                 ? t('Paused', 'Ruka hua hai')
+                : isAskingCamera
+                  ? t('Camera is off', 'Camera band hai')
                 : isDistracted
                   ? t('Paused. Come back when you like', 'Ruka hua hai. Jab mann ho, aa jaana')
                 : clock.isUp
@@ -279,7 +323,17 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
                     : t(`${clockText} left`, `${clockText} baaki`);
 
   const { outcome } = call;
+  const suggestions = props.isShelfEmpty
+    ? [t('I want to add a book', 'Mujhe ek book add karni hai'), t('How does this work?', 'Yeh kaise kaam karta hai?')]
+    : [
+        t('What should I read now?', 'Abhi kya padhun?'),
+        t('Call me every day to read', 'Mujhe roz padhne ke liye call karo'),
+        t('Ask me what I remember', 'Mujhse poochho kya yaad hai'),
+      ];
   return (
+    <>
+    {/* Showing the picture is the honest way to say the camera is on. */}
+    <CameraTile videoRef={camera.videoRef} isOn={camera.status === 'on'} />
     <section
       className="call-panel"
       data-open={isOpen}
@@ -288,9 +342,7 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
     >
       <header>
         <span className="call-panel-logo" data-live={isTalking} aria-hidden="true">
-          {/* Showing the picture is the honest way to say the camera is on. */}
-          <video ref={camera.videoRef} muted playsInline hidden={camera.status !== 'on'} />
-          {camera.status === 'loading' ? <Loader2 size={18} className="spin" /> : camera.status !== 'on' && <MempaBookmarkLogo size={22} />}
+          {camera.status === 'loading' ? <Loader2 size={18} className="spin" /> : <MempaBookmarkLogo size={22} />}
         </span>
         <span className="call-panel-status" role="status">
           {status}
@@ -336,40 +388,30 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
           </button>
         )}
         {!isReading && (
-          <button type="button" className="call-panel-end" onClick={props.onHangUp} aria-label={t('End the call', 'Call band karo')}>
-            {call.phase === 'done' ? <X size={18} /> : <PhoneOff size={17} />}
+          <button type="button" className="call-panel-end" onClick={props.onHangUp} aria-label={call.phase === 'chat' ? t('Close', 'Band karo') : t('End the call', 'Call band karo')}>
+            {call.phase === 'done' || call.phase === 'chat' ? <X size={18} /> : <PhoneOff size={17} />}
           </button>
         )}
       </header>
 
       {isOpen && (
         <>
-          {isAskingCamera && (
-            <div className="call-panel-summary">
-              <p>
-                <b>{t('Read with the camera on?', 'Camera on karke padhein?')}</b>{' '}
-                {t(
-                  'If you leave or turn away for 15 seconds, the timer waits for you. It can often spot a phone in your hand too. The video stays on this device. It is never saved or sent.',
-                  '15 second ke liye uth jao ya mud jao, toh timer ruk jaata hai. Haath mein phone ho toh woh bhi aksar dikh jaata hai. Video isi device par rehta hai. Na save hota hai, na kahin jaata hai.',
-                )}
-              </p>
-              <div className="call-panel-choices">
-                <button type="button" className="btn" onClick={() => setIsAskingCamera(false)}>
-                  {t('Not now', 'Abhi nahi')}
-                </button>
-                <button type="button" className="btn btn-primary" onClick={turnOnCamera}>
-                  {t('Turn it on', 'On karo')}
-                </button>
-              </div>
-            </div>
-          )}
           {cameraProblem && (
             <p className="recall-error" role="alert">
               {cameraProblem}{' '}
-              <button type="button" className="recall-link" onClick={() => setCameraWanted(false)}>
+              <button type="button" className="recall-link" onClick={() => setCameraNote(null)}>
                 {t('Okay', 'Theek hai')}
               </button>
             </p>
+          )}
+          {call.phase === 'chat' && callTurns.length === 0 && !isBusy && (
+            <div className="call-panel-links">
+              {suggestions.map((line) => (
+                <button key={line} type="button" className="btn btn-sm" onClick={() => props.onSend(line)}>
+                  {line}
+                </button>
+              ))}
+            </div>
           )}
           <div ref={logRef} className="call-panel-log" aria-live="polite">
             {callTurns.map((turn) => (
@@ -414,6 +456,20 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
                 </p>
               )}
               <DailyCall {...props.dailyCall} />
+            </div>
+          )}
+
+          {isAskingCamera && (
+            <div className="call-panel-choices">
+              <button type="button" className="btn" onClick={() => onCameraChoice('session')}>
+                {t('Off for this session', 'Sirf is session mein band')}
+              </button>
+              <button type="button" className="btn" onClick={() => onCameraChoice('always')}>
+                {t('Off until I turn it on', 'Jab tak main on na karun')}
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => onCameraChoice('keep')}>
+                {t('Keep it on', 'On rehne do')}
+              </button>
             </div>
           )}
 
@@ -468,7 +524,7 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
             </div>
           )}
 
-          {isReading && clock.isUp && !isTalking && (
+          {isReading && clock.isUp && !isTalking && !isAskingCamera && (
             <div className="call-panel-choices">
               <button type="button" className="btn" onClick={props.onMore}>
                 <Plus size={15} aria-hidden="true" /> {t(`${props.extraStep} more minutes`, `${props.extraStep} minute aur`)}
@@ -513,5 +569,6 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
         </>
       )}
     </section>
+    </>
   );
 }

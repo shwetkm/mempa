@@ -80,6 +80,9 @@ function backfillReviewSchedules(books: Book[], events: ReviewEvent[]): ReviewSc
 }
 
 const STORAGE_KEY = 'mempa_read_sarvam_v3';
+/** Each account keeps its own library. Before this, everyone on a browser shared STORAGE_KEY. */
+let account: string | null = null;
+const libraryKey = () => `${STORAGE_KEY}:${account}`;
 const SARVAM_DEMO_STORAGE_KEY = 'mempa_demo_sarvam_v2';
 const LEGACY_KEYS = ['mempa_read_sarvam_v2', 'mempa_read_sarvam_v1'] as const;
 
@@ -96,23 +99,52 @@ function clearLegacyStorageKeys() {
   }
 }
 
-export function loadMempaState(): MempaReadState {
+const ACCOUNT_KEY = 'mempa_last_account_v1';
+/** Things remembered about a person rather than the browser. They must not follow the next person who signs in. */
+const PERSONAL_KEYS = ['mempa_daily_call_v1', 'mempa_call_once_v1', 'mempa_no_phone_calls_v1', 'mempa_phone_answer_v1', 'mempa_calendar_time_v1', 'mempa_active_session_v1', 'mempa_voice_level_v1', 'mempa_camera_v1', 'mempa_camera_intro_v1', 'mempa_camera_size_v1'];
+
+export function openLibraryOf(accountId: string) {
+  account = accountId;
   try {
-    const raw =
-      window.localStorage.getItem(STORAGE_KEY) ||
-      window.localStorage.getItem('mempa_read_sarvam_v2') ||
-      window.localStorage.getItem('mempa_read_sarvam_v1');
+    const last = window.localStorage.getItem(ACCOUNT_KEY);
+    if (last && last !== accountId) PERSONAL_KEYS.forEach((k) => window.localStorage.removeItem(k));
+    window.localStorage.setItem(ACCOUNT_KEY, accountId);
+  } catch {
+    // Private mode: nothing was kept anyway.
+  }
+}
+export const hasSavedLibrary = () => Boolean(window.localStorage.getItem(libraryKey()));
+
+const readOldLibrary = () => window.localStorage.getItem(STORAGE_KEY) || window.localStorage.getItem('mempa_read_sarvam_v2') || window.localStorage.getItem('mempa_read_sarvam_v1');
+/** Books saved in this browser before libraries belonged to accounts. Sample shelves do not count. */
+export function countOldBooks(): number {
+  try {
+    const old = JSON.parse(readOldLibrary() || 'null') as Partial<MempaReadState> | null;
+    return old && !old.isSampleShelf && Array.isArray(old.books) ? old.books.length : 0;
+  } catch {
+    return 0;
+  }
+}
+export function claimOldLibrary(): boolean {
+  const old = readOldLibrary();
+  if (!old || !countOldBooks()) return false;
+  window.localStorage.setItem(libraryKey(), old);
+  window.localStorage.removeItem(STORAGE_KEY);
+  clearLegacyStorageKeys();
+  return true;
+}
+/** A cloud copy goes through the same clean-up as a saved one. */
+export function adoptSnapshot(snapshot: MempaReadState): MempaReadState {
+  window.localStorage.setItem(libraryKey(), JSON.stringify(snapshot));
+  return loadMempaState();
+}
+
+export function loadMempaState(): MempaReadState {
+  if (!account) return createBlankState();
+  try {
+    const raw = window.localStorage.getItem(libraryKey());
     if (!raw) {
-      return {
-        ...createDemoState(),
-        readerProfile: {
-          readerTypes: ['deep-learner'],
-          topics: [],
-          formats: ['Books & PDFs', 'Web Articles & Newsletters'],
-          onboardingCompleted: false,
-          updatedAt: new Date().toISOString(),
-        },
-      };
+      return createBlankState();
     }
     const parsed = JSON.parse(raw) as Partial<MempaReadState>;
     if (!parsed || !Array.isArray(parsed.books)) {
@@ -422,11 +454,10 @@ export function resetSarvamDemoState(): MempaReadState {
 }
 
 export function saveMempaState(state: MempaReadState): SaveStateResult {
-  // Always remove legacy v1/v2 keys first so they never consume quota or resurrect deleted books on reload
-  clearLegacyStorageKeys();
+  if (!account) return { ok: true };
   try {
     const serialized = JSON.stringify(state);
-    window.localStorage.setItem(STORAGE_KEY, serialized);
+    window.localStorage.setItem(libraryKey(), serialized);
     if (serialized.length > 3_800_000) {
       return {
         ok: true,
@@ -437,7 +468,7 @@ export function saveMempaState(state: MempaReadState): SaveStateResult {
   } catch {
     try {
       const compact = createCompactStateForStorage(state);
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(compact));
+      window.localStorage.setItem(libraryKey(), JSON.stringify(compact));
       return {
         ok: true,
         warning:

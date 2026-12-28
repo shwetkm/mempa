@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Mic, Plus } from 'lucide-react';
 import type { Book } from '../types/mempa';
 import { useT } from '../lib/uiText';
@@ -18,6 +18,8 @@ export function WelcomeDialog({
   open,
   books,
   wishedBook,
+  oldBooks,
+  onKeepOldBooks,
   onAddWished,
   onClose,
   onOpenBook,
@@ -28,14 +30,19 @@ export function WelcomeDialog({
   books: Book[];
   /** Named on the homepage call */
   wishedBook?: string | null;
+  /** Books found in this browser from before accounts had their own shelf */
+  oldBooks: number;
+  onKeepOldBooks: () => void;
   onAddWished: (title: string) => void;
   onClose: () => void;
   onOpenBook: (bookId: string) => void;
-  onAddBook: () => void;
+  onAddBook: (title?: string) => void;
   onTalk: () => void;
 }) {
   const t = useT();
   const ref = useRef<HTMLDialogElement>(null);
+  const [name, setName] = useState('');
+  const isEmpty = books.length === 0;
   const choices = books.filter((b) => !b.archived && !b.finished).slice(0, wishedBook ? 2 : 3);
 
   useEffect(() => {
@@ -66,11 +73,35 @@ export function WelcomeDialog({
           : t('What have you been meaning to read?', 'Kaunsi cheez kab se padhni hai?')}
       </h1>
       <p>
-        {t(
-          'Pick one. Read a little, then tell Mempa what you remember. That is the whole idea.',
-          'Ek chuno. Thoda padho, phir Mempa ko batao kya yaad raha. Bas itna hi.',
-        )}
+        {isEmpty
+          ? t('Start with one book. Mempa calls you when it is time to read, and keeps you company while you do.', 'Ek book se shuru karo. Padhne ke time Mempa call karegi, aur padhte waqt saath rahegi.')
+          : t(
+              'Pick one. Read a little, then tell Mempa what you remember. That is the whole idea.',
+              'Ek chuno. Thoda padho, phir Mempa ko batao kya yaad raha. Bas itna hi.',
+            )}
       </p>
+      {oldBooks > 0 && isEmpty && (
+        <p className="welcome-old">
+          {t(`This browser already has ${oldBooks} saved books. Are they yours?`, `Is browser mein pehle se ${oldBooks} books hain. Kya yeh aapki hain?`)}{' '}
+          <button type="button" className="recall-link" onClick={() => choose(onKeepOldBooks)}>
+            {t('Yes, use them', 'Haan, meri hain')}
+          </button>
+        </p>
+      )}
+      {isEmpty && !wishedBook && (
+        <form
+          className="welcome-name"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim()) choose(() => onAddBook(name.trim()));
+          }}
+        >
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('Name of the book', 'Book ka naam')} aria-label={t('Name of the book', 'Book ka naam')} />
+          <button type="submit" className="btn btn-primary" disabled={!name.trim()}>
+            {t('Next', 'Aage')}
+          </button>
+        </form>
+      )}
       <div className="welcome-choices">
         {wishedBook && (
           <button type="button" onClick={() => choose(() => onAddWished(wishedBook))}>
@@ -89,8 +120,8 @@ export function WelcomeDialog({
         ))}
       </div>
       <div className="welcome-more">
-        <button type="button" className="btn" onClick={() => choose(onAddBook)}>
-          <Plus size={16} /> {t('Add my own', 'Apni book daalo')}
+        <button type="button" className="btn" onClick={() => choose(() => onAddBook())}>
+          <Plus size={16} /> {isEmpty ? t('Add a PDF or link', 'PDF ya link daalo') : t('Add my own', 'Apni book daalo')}
         </button>
         <button type="button" className="btn" onClick={() => choose(onTalk)}>
           <Mic size={16} /> {t('Just tell Mempa', 'Mempa ko bol do')}

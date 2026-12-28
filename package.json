@@ -18,6 +18,7 @@
     "@neondatabase/serverless": "^1.2.2",
     "@ricky0123/vad-web": "^0.0.31",
     "@types/katex": "^0.16.8",
+    "@vercel/queue": "^0.12.1",
     "@vercel/schedules": "^0.1.0",
     "fflate": "^0.8.4",
     "katex": "^0.19.1",

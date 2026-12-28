@@ -1,3 +1,4 @@
+import type { CameraState } from './cameraChoice';
 import type { Lang } from './languages';
 import { translate } from './translate';
 import type { Book, GuidedSession, RecallSession } from '../types/mempa';
@@ -6,7 +7,8 @@ import type { Book, GuidedSession, RecallSession } from '../types/mempa';
  * One conversation with Mempa, from the ring to the goodbye. There is never a second one:
  * the timer, the question at the end and the summary are all parts of it.
  */
-export type CallPhase = 'opening' | 'reading' | 'recall' | 'done';
+/** 'chat' is Mempa opened with the button: no book, no timer, and it becomes a sitting when one starts. */
+export type CallPhase = 'chat' | 'opening' | 'reading' | 'recall' | 'done';
 
 export type RecallOutcome = {
   verdict: 'correct' | 'partly' | 'incorrect';
@@ -32,6 +34,8 @@ export type MempaCall = {
   record?: GuidedSession | null;
   /** Mempa has just asked whether to call at the same time tomorrow */
   offeredTime?: string;
+  /** 'asking': it is already off, and Mempa is asking for how long */
+  camera: CameraState;
 };
 
 /** Hindi is written by hand, English is the source, and the rest come from src/data/i18n. */

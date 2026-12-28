@@ -16,6 +16,15 @@
           "type": "schedule/v1beta"
         }
       ]
+    },
+    "api/calls/ring.js": {
+      "maxDuration": 60,
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "mempa-calls"
+        }
+      ]
     }
   },
   "schedules": {

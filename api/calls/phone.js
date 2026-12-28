@@ -1,7 +1,7 @@
 import { getVerifiedSession } from '../_lib/authSession.js';
 import { cleanDevice, publicPushKey } from '../_lib/push.js';
 import { readJsonBody } from '../_lib/sarvamClient.js';
-import { callMode, callStore, cleanDetails, cleanNumber, isAllowedNumber, isCallableTime, localNow, placeCall, ringPerson, settleCall } from '../_lib/phoneCalls.js';
+import { callMode, callStore, cleanDetails, cleanNumber, isAllowedNumber, isCallableTime, localNow, placeCall, ringPerson, settleCall, wakeFor } from '../_lib/phoneCalls.js';
 
 /** A time that has already passed today starts tomorrow, instead of ringing the moment it is saved. */
 function calledOnFor(time, zone) {
@@ -49,6 +49,7 @@ export default async function handler(req, res) {
       if (row) {
         const time = details.time || row.time;
         await store.save(userId, { ...details, time, ...(time !== row.time ? { calledOn: calledOnFor(time, details.zone) } : {}) });
+        if (time !== row.time) await wakeFor(await store.get(userId));
       }
       return await status();
     }
@@ -69,12 +70,15 @@ export default async function handler(req, res) {
       if (!store) return await status({ call: await placeCall({ userId, number, details }) });
       if (row?.lastStatus === 'ringing' && (await settleCall(store, row))?.lastStatus === 'ringing') return await status();
       await store.save(userId, { ...details, time: details.time || row?.time || '21:00', number, daily: row ? row.daily !== false : false, nextCallAt: null, tries: 0 });
-      return await status({ call: await ringPerson(store, await store.get(userId)) });
+      const call = await ringPerson(store, await store.get(userId));
+      await wakeFor(await store.get(userId));
+      return await status({ call });
     }
     if (body.action === 'save') {
       if (!store) return res.status(403).json({ error: 'account' });
       if (!details.time || !isCallableTime(details.time)) return res.status(400).json({ error: 'time' });
       await store.save(userId, { ...details, number, daily: true, calledOn: calledOnFor(details.time, details.zone) });
+      await wakeFor(await store.get(userId));
       return await status();
     }
     return res.status(400).json({ error: 'Unknown action.' });

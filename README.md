@@ -25,7 +25,7 @@ browser, keeps you company while you read, and asks what you remember. It works 
 - **Suggests what to read.** It looks at your goals, plans, progress and the books you keep stopping. It always gives a reason, and you can say "not this one".
 - **Works by voice.** Ask it to open a chapter, save a highlight, explain a line or change a plan.
 - **Ignores background noise.** Speech is detected in your browser, so silence and a distant TV should not be sent anywhere.
-- **Keeps you company on camera, if you want.** It pauses the timer when you leave or pick up your phone. The video stays on your device and is never saved.
+- **Keeps you company on camera.** On by default once the browser allows it, and easy to turn off for one session or for good. It pauses the timer when you leave or pick up your phone. The video stays on your device and is never saved.
 - **Remembers in your words.** See what you have said about each book, try to recall it, and edit or delete anything Mempa knows about you.
 
 ## Try it
@@ -106,8 +106,8 @@ check the result.
 npm run build
 ```
 
-Set the settings above in Vercel, run the migrations, then deploy a preview before production. `vercel.json` includes a
-schedule that looks for due calls every 15 minutes. On Vercel's Hobby plan each run can also start up to 15 minutes late.
+Set the settings above in Vercel, run the migrations, then deploy a preview before production. Each call is timed
+by a delayed Vercel Queues message (`api/calls/ring.js`). A schedule also looks for missed ones every 15 minutes.
 
 `www.mempa.online` is **not** deployed by pushing to this repository. It is built with `VITE_BASE_PATH=/readloop/` and
 published from a separate folder with the Vercel CLI.

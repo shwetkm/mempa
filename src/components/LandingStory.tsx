@@ -109,8 +109,8 @@ export function LandingStory() {
           body={
             <>
               {t(
-                'Turn on the camera if you like company. When you get up or look away for a while, Mempa pauses the timer and gently asks you back.',
-                'Saath chahiye toh camera on kar lo. Uth jao ya kaafi der idhar-udhar dekho, toh Mempa timer rok kar pyaar se wapas bulati hai.',
+                'The camera keeps you company while you read. When you get up or look away for a while, Mempa pauses the timer and gently asks you back. You can turn it off any time.',
+                'Padhte waqt camera se Mempa saath rehti hai. Jab chaho band kar do. Uth jao ya kaafi der idhar-udhar dekho, toh Mempa timer rok kar pyaar se wapas bulati hai.',
               )}{' '}
               <strong>
                 {t(

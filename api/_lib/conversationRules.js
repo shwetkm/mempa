@@ -2,6 +2,7 @@
  * Two things a reader must be able to rely on, whatever the model does on a given turn:
  * "open it" opens the book Mempa just suggested, and a stated goal is saved in the reader's own words.
  */
+import { spokenClockTime } from './clockTime.js';
 
 const words = (s) =>
   String(s || '')
@@ -99,9 +100,30 @@ function getGoalReply(goalMatch, books, lang) {
     : 'I will remember that. Nothing on your shelf is really about it yet. You can add a link or PDF with the Add button.';
 }
 
+/** Mempa speaks as a woman. The model slips now and then, so its own verbs are corrected here. */
+export function speakAsMempa(text) {
+  return String(text || '')
+    .replace(/(?<=[\u0900-\u097F]\s)रहा हूँ|(?<=[\u0900-\u097F]\s)रहा हूं/gu, 'रही हूँ')
+    .replace(/(सक|चाह|कर|समझ|दे|बता|जान|रख)ता (हूँ|हूं)/gu, '$1ती हूँ')
+    .replace(/([\u0900-\u097F])(ूँगा|ूंगा|ऊँगा|ऊंगा)(?![\u0900-\u0963])/gu, (_, before, end) => `${before}${end.slice(0, -1)}ी`)
+    .replace(/\b(raha) (hoon|hun|hu)\b/giu, 'rahi $2')
+    .replace(/\b(kar|de|bata|rakh|khol|le|pooch|puch)(u|oo)nga\b/giu, '$1$2ngi');
+}
+
+/** "I want to read this daily" is a request for the daily call, not for a plan with a finish date. */
+const DAILY = /\b(daily|every ?day|each day|roz|rozana|har din)\b|रोज़|रोज|हर दिन|डेली|प्रतिदिन/iu;
+const READ_OR_CALL = /\b(read|reading|call|remind|padh\w*|yaad dila\w*)\b|पढ़|पढ|कॉल|फ़ोन|फोन|रिमाइंड|याद दिला/iu;
+const FINISH_BY = /\b(finish|complete|by (monday|tuesday|wednesday|thursday|friday|saturday|sunday|next)|khatam)\b|खत्म|ख़त्म|पूरी|पूरा|तक/iu;
+const REFUSES = /\b(don'?t|do not|stop|cancel|mat|nahi|nahin)\b|मत|नहीं|बंद/iu;
+export const wantsDailyCall = (message) => {
+  const said = String(message || '').normalize('NFC');
+  const has = (re) => re.test(said) || re.test(said.normalize('NFD'));
+  return has(DAILY) && has(READ_OR_CALL) && !has(FINISH_BY) && !REFUSES.test(said) && !/[?？]\s*$/.test(said.trim());
+};
+
 const OPENERS = new Set(['open_book', 'start_reading_session']);
 
-export function applyConversationRules({ message, surface, activeBook, books, priorTurns, toolCalls, reply, goalMatch = null, sessionInProgress = false, isReading = false }) {
+export function applyConversationRules({ message, surface, activeBook, books, priorTurns, toolCalls, reply, goalMatch = null, sessionInProgress = false, isReading = false, callContext = '' }) {
   let tools = [...toolCalls];
   let text = reply;
   const lang = getConversationLanguage(message, priorTurns);
@@ -114,6 +136,17 @@ export function applyConversationRules({ message, surface, activeBook, books, pr
       args: { category: 'personal', facet: 'priority', content: goal.replace(/[।.!]+$/, ''), evidenceQuote: goal },
     });
     text = getGoalReply(goalMatch, books, lang) || text;
+  }
+
+  if (wantsDailyCall(message)) {
+    const time = spokenClockTime(message) || tools.find((t) => t.tool === 'update_preferences')?.args?.reminderTime;
+    const isNow = /\b(now|abhi)\b|अभी/iu.test(message);
+    tools = tools.filter((t) => !['set_reading_commitment', 'update_preferences', 'schedule_call'].includes(t.tool) && (isNow || !OPENERS.has(t.tool)));
+    tools.push({ tool: 'update_preferences', args: { remindersEnabled: true, ...(time ? { reminderTime: time } : {}) } });
+    if (/Phone: number needed/.test(callContext)) {
+      if (lang === 'hi') text = 'बढ़िया! Screen पर time और अपना number डाल दीजिए, मैं रोज़ call करूँगी।';
+      if (lang === 'en') text = 'Lovely. Put your time and number on the screen, and I will call you every day.';
+    }
   }
 
   // A plain "okay" must not start a quiz nobody offered.
@@ -162,5 +195,5 @@ export function applyConversationRules({ message, surface, activeBook, books, pr
       if (!mentions(text, suggestion.book)) text = lang === 'hi' ? `ठीक है, ${title} खोल रही हूँ।` : lang === 'en' ? `Okay, opening ${title}.` : `${title}.`;
     }
   }
-  return { toolCalls: tools, reply: text };
+  return { toolCalls: tools, reply: speakAsMempa(text) };
 }

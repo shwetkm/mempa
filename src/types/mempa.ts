@@ -116,7 +116,8 @@ export type VoiceAgentToolCall = {
     | 'start_reading_session'
     | 'skip_book'
     | 'schedule_call'
-    | 'end_call';
+    | 'end_call'
+    | 'add_book';
   args: Record<string, unknown>;
 };
 

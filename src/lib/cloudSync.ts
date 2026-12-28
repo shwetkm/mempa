@@ -1,7 +1,10 @@
 import type { MempaReadState } from '../types/mempa';
 
 const SYNC_USER_ID_KEY = 'mempa_sync_user_id_v1';
-const LAST_SYNCED_AT_KEY = 'mempa_last_synced_at_v1';
+let lastSyncedKey = 'mempa_last_synced_at_v1';
+export const setSyncAccount = (accountId: string) => {
+  lastSyncedKey = `mempa_last_synced_at_v1:${accountId}`;
+};
 
 export type CloudSyncStatus = {
   configured: boolean;
@@ -53,7 +56,7 @@ export function setSyncUserId(nextId: string): string {
 export function getLastSyncedAt(): string | null {
   if (typeof window === 'undefined') return null;
   try {
-    return window.localStorage.getItem(LAST_SYNCED_AT_KEY);
+    return window.localStorage.getItem(lastSyncedKey);
   } catch {
     return null;
   }
@@ -62,7 +65,7 @@ export function getLastSyncedAt(): string | null {
 function saveLastSyncedAt(iso: string) {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(LAST_SYNCED_AT_KEY, iso);
+    window.localStorage.setItem(lastSyncedKey, iso);
   } catch {
     // ignore
   }
