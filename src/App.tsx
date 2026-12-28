@@ -162,6 +162,8 @@ import type { AccountabilityCheckInPrompt } from './lib/accountability';
 import { AddBookDialog, type ImportSourceTab } from './components/AddBookDialog';
 import { DEMO_BOOK_ID } from './data/sarvamDemoLibrary';
 import { TRY_MINUTES, TryGuide } from './components/TryGuide';
+import { GuestWorkDialog } from './components/GuestWorkDialog';
+import { bringGuestWork, guestTitles, markGuestTab, refuseGuestWork, wasGuestInThisTab } from './lib/guestWork';
 import { WelcomeDialog, hasSeenWelcome, markWelcomeSeen } from './components/WelcomeDialog';
 import { isSameTitle, takeWish, type LandingWish } from './lib/landingWish';
 import { GoalSettingsDialog } from './components/GoalSettingsDialog';
@@ -249,6 +251,8 @@ export default function App() {
   const [namedBook, setNamedBook] = useState<string | null>(null);
   const [readyBookId, setReadyBookId] = useState<string | null>(null);
   const [oldBooks, setOldBooks] = useState(0);
+  /** Things a guest added in this browser, waiting for "yes, mine" */
+  const [guestWork, setGuestWork] = useState<string[]>([]);
   const [backlogResetOpen, setBacklogResetOpen] = useState(false);
   const [synthesizingInsights, setSynthesizingInsights] = useState(false);
   const [synthesizingTheme, setSynthesizingTheme] = useState<string | null>(null);
@@ -341,6 +345,7 @@ export default function App() {
   /** The cloud has been asked, so an empty shelf really is empty */
   const [isLibrarySettled, setIsLibrarySettled] = useState(false);
   const canUploadRef = useRef(false);
+  const isShelfTrustedRef = useRef(false);
   const showLibrary = (next: MempaReadState, id: string) => {
     setState(next);
     setSelectedCollectionId('all');
@@ -368,7 +373,9 @@ export default function App() {
       return;
     }
     openLibraryOf(accountId);
+    setGuestWork([]);
     if (accountId === 'demo') {
+      markGuestTab();
       showLibraryRef.current(loadSarvamDemoState(), accountId);
       if (hasSeenWelcome() || opensByLinkRef.current) return;
       // Someone who already named their own book on the homepage goes straight to it.
@@ -395,6 +402,8 @@ export default function App() {
       setIsLibrarySettled(true);
       // If the cloud could not be read, uploading might replace a library that is there.
       canUploadRef.current = cloud.configured && !cloud.error;
+      // Without the cloud's copy, a later one could replace what is added now. It waits for the next visit.
+      isShelfTrustedRef.current = !cloud.error;
     });
     return () => {
       isCurrent = false;
@@ -406,6 +415,30 @@ export default function App() {
   useEffect(() => {
     if (isShelfEmpty && !opensByLinkRef.current) setWelcomeOpen(true);
   }, [isShelfEmpty]);
+
+  // What someone added as a guest should be waiting for them once they sign in.
+  const takeGuestWork = () => {
+    setGuestWork([]);
+    if (!accountId) return;
+    const next = bringGuestWork(state, accountId);
+    if (!next) {
+      enqueueNotice(t('Could not bring them over', 'Yeh nahi aa paya'), t('They are still safe in the guest library on this browser.', 'Guest library mein abhi bhi safe hain.'));
+      return;
+    }
+    setState(next);
+    setWelcomeOpen(false);
+    setActiveTab('today');
+    enqueueNotice(t('What you added is here', 'Aapka daala hua yahan hai'), t('It is saved to your account now.', 'Ab aapke account mein save hai.'));
+  };
+  useEffect(() => {
+    if (!isLibrarySettled || !accountId || accountId === 'demo' || !isShelfTrustedRef.current) return;
+    const titles = guestTitles(accountId);
+    if (!titles.length) return;
+    // Same tab and an empty shelf: it can only be them. Otherwise this may be a shared computer, so ask.
+    if (isShelfEmpty && wasGuestInThisTab()) takeGuestWork();
+    else setGuestWork(titles);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLibrarySettled, accountId]);
 
   const handleResetSarvamDemo = () => {
     const fresh = resetSarvamDemoState();
@@ -3740,7 +3773,7 @@ export default function App() {
   };
   const [callCheck, setCallCheck] = useState(0);
 
-  const canRing = Boolean(sessionUserId && callBook && !activeSession && !ringingBookId && !welcomeOpen && !readyBookId && !namedBook && (!call || call.phase === 'done' || call.phase === 'chat'));
+  const canRing = Boolean(sessionUserId && callBook && !activeSession && !ringingBookId && !welcomeOpen && !guestWork.length && !readyBookId && !namedBook && (!call || call.phase === 'done' || call.phase === 'chat'));
   const callBookId = callBook?.id;
   const callBookTitle = callBook?.title;
   useEffect(() => {
@@ -4899,8 +4932,18 @@ export default function App() {
         onClose={() => setSkipBookId(null)}
       />
 
+      <GuestWorkDialog
+        titles={guestWork}
+        onYes={takeGuestWork}
+        onNo={() => {
+          if (accountId) refuseGuestWork(accountId);
+          setGuestWork([]);
+        }}
+        onClose={() => setGuestWork([])}
+      />
+
       <WelcomeDialog
-        open={welcomeOpen}
+        open={welcomeOpen && !guestWork.length}
         books={state.books}
         wishedBook={landingWish?.book}
         onAddWished={(title) => {

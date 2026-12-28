@@ -371,6 +371,7 @@
  "That is Mempa. What will you read with it?": "அதுதான் Mempa. இதை வைத்து நீங்கள் எதைப் படிக்கப் போகிறீர்கள்?",
  "It does this with your own books, PDFs and web articles. Sign in to save them and set a daily reading time.": "உங்கள் சொந்த புத்தகங்கள், PDFs மற்றும் இணையக் கட்டுரைகளுடன் இது இப்படித்தான் வேலை செய்யும். அவற்றைச் சேமிக்கவும், தினசரி படிக்கும் நேரத்தை அமைக்கவும் sign in செய்யுங்கள்.",
  "Add something of mine": "என்னுடையதில் ஏதாவது சேருங்கள்",
+ "Explore the sample": "சாம்பிளை எக்ஸ்ப்ளோர் பண்ணுங்க",
  "Trying Mempa": "Mempa-வை முயற்சி செய்கிறேன்",
  "Mempa asks if you are ready. Say yes, or tap the button.": "Mempa நீங்க தயாரா இருக்கீங்களான்னு கேட்குது. ஆமான்னு சொல்லுங்க, அல்லது button-அ tap பண்ணுங்க.",
  "Read this short story. The timer runs only while you read.": "இந்தச் சின்னக் கதையைப் படிங்க. நீங்க படிக்கும்போது மட்டும்தான் timer ஓடும்.",
@@ -456,5 +457,13 @@
  "Shorter, because you said you get tired at this hour.": "சீக்கிரம் முடிச்சிடுறீங்க, ஏன்னா இந்த நேரத்துல சீக்கிரம் டயர்ட் ஆகிடுவீங்கன்னு சொன்னீங்க.",
  "Kept to {0}, as you told Mempa.": "நீங்க Mempa-கிட்ட சொன்ன மாதிரி, {0}-க்குள்ள முடிச்சிட்டோம்.",
  "This is enough to finish it.": "இதை முடிக்க இதுவே போதும்.",
- "Explore the sample": "சாம்பிளை எக்ஸ்ப்ளோர் பண்ணுங்க"
+ "Could not bring them over": "இதை இங்க கொண்டு வர முடியல",
+ "They are still safe in the guest library on this browser.": "அவை இன்னும் இந்த browser-ல guest library-ல பாதுகாப்பா இருக்கு.",
+ "What you added is here": "நீங்க சேர்த்தது இங்க இருக்கு",
+ "It is saved to your account now.": "இப்போ இது உங்க account-ல save ஆயிடுச்சு.",
+ "Did you add these?": "இதை நீங்க சேர்த்தீங்களா?",
+ "Someone tried Mempa on this browser without signing in, and added:": "யாரோ இந்த browser-ல sign in பண்ணாம Mempa-வை try பண்ணி, இத சேர்த்திருக்காங்க:",
+ "and {0} more": "மேலும் {0}",
+ "Yes, add them to my account": "ஆமா, என் account-ல சேர்த்துடுங்க",
+ "No, not mine": "இல்ல, இது என்னுடையது இல்ல"
 }

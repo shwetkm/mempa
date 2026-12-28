@@ -476,3 +476,4 @@ html:is([lang='hi'], [lang='bn'], [lang='gu'], [lang='kn'], [lang='ml'], [lang='
 .try-step > span { display: inline-flex; gap: 0.25rem; }
 .try-step i { inline-size: 18px; block-size: 4px; border-radius: 2px; background: currentColor; opacity: 0.25; }
 .try-step i[data-on='true'] { background: var(--brand-coral); opacity: 1; }
+.guest-work-list { margin: 0; padding-inline-start: 1.2rem; display: grid; gap: 0.35rem; font-weight: 600; }

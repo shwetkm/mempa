@@ -371,6 +371,7 @@
  "That is Mempa. What will you read with it?": "এটাই Mempa। এটা দিয়ে আপনি কী পড়বেন?",
  "It does this with your own books, PDFs and web articles. Sign in to save them and set a daily reading time.": "আপনার নিজের বই, PDF আর ওয়েব আর্টিকেল দিয়েও এটা এমনটাই করে। এগুলো সেভ করতে আর প্রতিদিন পড়ার সময় সেট করতে সাইন ইন করুন।",
  "Add something of mine": "আমার কিছু যোগ করুন",
+ "Explore the sample": "স্যাম্পল এক্সপ্লোর করুন",
  "Trying Mempa": "Mempa ট্রাই করছি",
  "Mempa asks if you are ready. Say yes, or tap the button.": "Mempa জিজ্ঞেস করছে আপনি রেডি কিনা। হ্যাঁ বলুন, অথবা বোতামে ট্যাপ করুন।",
  "Read this short story. The timer runs only while you read.": "এই ছোট গল্পটা পড়ুন। আপনি যখন পড়বেন শুধু তখনই টাইমার চলবে।",
@@ -456,5 +457,13 @@
  "Shorter, because you said you get tired at this hour.": "ছোট, কারণ আপনি বলেছিলেন এই সময়ে ক্লান্ত লাগে।",
  "Kept to {0}, as you told Mempa.": "Mempa-কে আপনার কথা অনুযায়ী, {0} হিসেবে রাখা হয়েছে।",
  "This is enough to finish it.": "এটা শেষ করার জন্য এটাই যথেষ্ট।",
- "Explore the sample": "স্যাম্পল এক্সপ্লোর করুন"
+ "Could not bring them over": "এগুলো এখানে আনা গেল না",
+ "They are still safe in the guest library on this browser.": "এগুলো এখনও এই ব্রাউজারের গেস্ট লাইব্রেরিতে সুরক্ষিত আছে।",
+ "What you added is here": "আপনি যা অ্যাড করেছিলেন, তা এখানে আছে",
+ "It is saved to your account now.": "এটা এখন আপনার অ্যাকাউন্টে সেভ করা আছে।",
+ "Did you add these?": "আপনি কি এগুলো অ্যাড করেছিলেন?",
+ "Someone tried Mempa on this browser without signing in, and added:": "কেউ একজন এই ব্রাউজারে সাইন ইন না করেই Mempa ট্রাই করেছে, আর অ্যাড করেছে:",
+ "and {0} more": "এবং আরও {0}",
+ "Yes, add them to my account": "হ্যাঁ, আমার অ্যাকাউন্টে অ্যাড করুন",
+ "No, not mine": "না, এগুলো আমার নয়"
 }

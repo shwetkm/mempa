@@ -371,6 +371,7 @@
  "That is Mempa. What will you read with it?": "यही है Mempa। आप इसके साथ क्या पढ़ेंगे?",
  "It does this with your own books, PDFs and web articles. Sign in to save them and set a daily reading time.": "Mempa आपकी अपनी books, PDFs और web articles के साथ भी ऐसा ही करती है। इन्हें save करने और रोज़ का समय set करने के लिए sign in करें।",
  "Add something of mine": "अपना कुछ add करें",
+ "Explore the sample": "Sample एक्सप्लोर करें",
  "Trying Mempa": "Mempa ट्राई कर रहे हैं",
  "Mempa asks if you are ready. Say yes, or tap the button.": "Mempa पूछ रही है, क्या आप तैयार हैं? हाँ बोलिए, या button दबाइए।",
  "Read this short story. The timer runs only while you read.": "यह छोटी कहानी पढ़ें। Timer सिर्फ पढ़ते समय चलता है।",
@@ -456,5 +457,13 @@
  "Shorter, because you said you get tired at this hour.": "छोटा, क्योंकि आपने कहा था कि इस समय थकान होती है।",
  "Kept to {0}, as you told Mempa.": "{0} ही रखा है, जैसा आपने Mempa को बताया था।",
  "This is enough to finish it.": "इतना काफी है इसे खत्म करने के लिए।",
- "Explore the sample": "Sample एक्सप्लोर करें"
+ "Could not bring them over": "ये यहाँ नहीं आ पाए",
+ "They are still safe in the guest library on this browser.": "ये इस ब्राउज़र की गेस्ट लाइब्रेरी में अभी भी सुरक्षित हैं।",
+ "What you added is here": "आपने जो ऐड किया था, वह यहाँ है",
+ "It is saved to your account now.": "अब यह आपके अकाउंट में सेव है।",
+ "Did you add these?": "क्या आपने इन्हें ऐड किया था?",
+ "Someone tried Mempa on this browser without signing in, and added:": "किसी ने इस ब्राउज़र पर बिना साइन इन किए Mempa ट्राई किया, और ऐड किया:",
+ "and {0} more": "और {0} अन्य",
+ "Yes, add them to my account": "हाँ, मेरे अकाउंट में ऐड करें",
+ "No, not mine": "नहीं, ये मेरे नहीं हैं"
 }

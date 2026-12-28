@@ -371,6 +371,7 @@
  "That is Mempa. What will you read with it?": "అదే Mempa. దీనితో మీరు ఏమి చదువుతారు?",
  "It does this with your own books, PDFs and web articles. Sign in to save them and set a daily reading time.": "మీ సొంత books, PDFs మరియు web articles తో కూడా ఇది ఇలాగే పనిచేస్తుంది. వాటిని సేవ్ చేయడానికి మరియు రోజువారీ రీడింగ్ టైమ్ సెట్ చేయడానికి సైన్ ఇన్ చేయండి.",
  "Add something of mine": "నాది ఏదైనా యాడ్ చేయండి",
+ "Explore the sample": "శాంపిల్‌ను ఎక్స్‌ప్లోర్ చేయండి",
  "Trying Mempa": "Mempa ని ట్రై చేస్తోంది",
  "Mempa asks if you are ready. Say yes, or tap the button.": "Mempa మీరు రెడీగా ఉన్నారా అని అడుగుతుంది. అవును అని చెప్పండి, లేదా బటన్ నొక్కండి.",
  "Read this short story. The timer runs only while you read.": "ఈ చిన్న కథ చదవండి. మీరు చదివేటప్పుడు మాత్రమే timer రన్ అవుతుంది.",
@@ -456,5 +457,13 @@
  "Shorter, because you said you get tired at this hour.": "చిన్నది, ఎందుకంటే ఈ సమయానికి మీకు అలసటగా ఉంటుందని చెప్పారు.",
  "Kept to {0}, as you told Mempa.": "మీరు Mempa కి చెప్పినట్లుగా {0} కి పరిమితం చేశాం.",
  "This is enough to finish it.": "దీన్ని పూర్తి చేయడానికి ఇంత సరిపోతుంది.",
- "Explore the sample": "శాంపిల్‌ను ఎక్స్‌ప్లోర్ చేయండి"
+ "Could not bring them over": "వీటిని ఇక్కడికి తీసుకురాలేకపోయాం",
+ "They are still safe in the guest library on this browser.": "అవి ఇంకా ఈ బ్రౌజర్‌లోని గెస్ట్ లైబ్రరీలో సేఫ్‌గా ఉన్నాయి.",
+ "What you added is here": "మీరు యాడ్ చేసినది ఇక్కడ ఉంది",
+ "It is saved to your account now.": "ఇది ఇప్పుడు మీ అకౌంట్‌లో సేవ్ అయింది.",
+ "Did you add these?": "వీటిని మీరు యాడ్ చేశారా?",
+ "Someone tried Mempa on this browser without signing in, and added:": "ఎవరైనా ఈ బ్రౌజర్‌లో సైన్ ఇన్ చేయకుండానే Mempa ని ట్రై చేసి, వీటిని యాడ్ చేశారు:",
+ "and {0} more": "మరో {0}",
+ "Yes, add them to my account": "అవును, నా అకౌంట్‌లో యాడ్ చేయండి",
+ "No, not mine": "లేదు, అవి నావి కావు"
 }

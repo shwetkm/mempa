@@ -371,6 +371,7 @@
  "That is Mempa. What will you read with it?": "આ જ Mempa છે. તમે તેની સાથે શું વાંચશો?",
  "It does this with your own books, PDFs and web articles. Sign in to save them and set a daily reading time.": "તમારાં પોતાનાં પુસ્તકો, PDFs અને વેબ આર્ટિકલ્સ સાથે પણ Mempa આવું જ કરે છે. તેમને સેવ કરવા અને રોજનો વાંચવાનો સમય સેટ કરવા માટે સાઇન ઇન કરો.",
  "Add something of mine": "મારું કંઈક ઉમેરો",
+ "Explore the sample": "સેમ્પલ એક્સપ્લોર કરો",
  "Trying Mempa": "Mempa ટ્રાય કરી રહ્યા છીએ",
  "Mempa asks if you are ready. Say yes, or tap the button.": "Mempa પૂછે છે કે શું તમે તૈયાર છો. હા કહો, અથવા બટન પર ટેપ કરો.",
  "Read this short story. The timer runs only while you read.": "આ ટૂંકી વાર્તા વાંચો. ટાઈમર માત્ર ત્યારે જ ચાલે છે જ્યારે તમે વાંચો છો.",
@@ -456,5 +457,13 @@
  "Shorter, because you said you get tired at this hour.": "ટૂંકું, કારણ કે તમે કહ્યું હતું કે આ સમયે તમને થાક લાગે છે.",
  "Kept to {0}, as you told Mempa.": "Mempa ને કહ્યું હતું તેમ, {0} જેટલું જ રાખ્યું છે.",
  "This is enough to finish it.": "આટલું પૂરતું છે તેને પૂરું કરવા માટે.",
- "Explore the sample": "સેમ્પલ એક્સપ્લોર કરો"
+ "Could not bring them over": "તેમને અહીં લાવી શકાયા નથી",
+ "They are still safe in the guest library on this browser.": "તેઓ હજુ પણ આ બ્રાઉઝરમાં ગેસ્ટ લાઇબ્રેરીમાં સુરક્ષિત છે.",
+ "What you added is here": "તમે જે ઉમેર્યું છે તે અહીં છે",
+ "It is saved to your account now.": "તે હવે તમારા એકાઉન્ટમાં સેવ થઈ ગયું છે.",
+ "Did you add these?": "શું તમે આ ઉમેર્યું હતું?",
+ "Someone tried Mempa on this browser without signing in, and added:": "કોઈએ આ બ્રાઉઝર પર સાઇન ઇન કર્યા વગર Mempa ટ્રાય કર્યું, અને ઉમેર્યું:",
+ "and {0} more": "અને {0} વધુ",
+ "Yes, add them to my account": "હા, તેમને મારા એકાઉન્ટમાં ઉમેરો",
+ "No, not mine": "ના, મારા નથી"
 }

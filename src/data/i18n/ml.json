@@ -371,6 +371,7 @@
  "That is Mempa. What will you read with it?": "അതാണ് Mempa. ഇതിൽ നിങ്ങൾ എന്താണ് വായിക്കാൻ പോകുന്നത്?",
  "It does this with your own books, PDFs and web articles. Sign in to save them and set a daily reading time.": "നിങ്ങളുടെ സ്വന്തം books, PDFs, web articles എന്നിവയ്ക്കൊപ്പവും Mempa ഇതുതന്നെ ചെയ്യും. അവ സേവ് ചെയ്യാനും ദിവസവും വായിക്കാനുള്ള സമയം സെറ്റ് ചെയ്യാനും sign in ചെയ്യുക.",
  "Add something of mine": "എന്റേതായി എന്തെങ്കിലും ചേർക്കുക",
+ "Explore the sample": "സാമ്പിൾ എക്സ്പ്ലോർ ചെയ്യുക",
  "Trying Mempa": "Mempa പരീക്ഷിക്കുന്നു",
  "Mempa asks if you are ready. Say yes, or tap the button.": "Mempa ചോദിക്കുന്നത് നിങ്ങൾ റെഡിയാണോ എന്നാണ്. അതെ എന്ന് പറയുക, അല്ലെങ്കിൽ ബട്ടൺ ടാപ്പ് ചെയ്യുക.",
  "Read this short story. The timer runs only while you read.": "ഈ ചെറിയ കഥ വായിക്കുക. നിങ്ങൾ വായിക്കുമ്പോൾ മാത്രമേ ടൈമർ റൺ ആകൂ.",
@@ -456,5 +457,13 @@
  "Shorter, because you said you get tired at this hour.": "കുറഞ്ഞ സമയം, കാരണം ഈ സമയത്ത് നിങ്ങൾക്ക് ക്ഷീണം ഉണ്ടാകാറുണ്ടെന്ന് പറഞ്ഞിരുന്നല്ലോ.",
  "Kept to {0}, as you told Mempa.": "നിങ്ങൾ പറഞ്ഞതുപോലെ Mempa, {0} ആയി നിലനിർത്തി.",
  "This is enough to finish it.": "ഇത് തീർക്കാൻ ഇത് മതി.",
- "Explore the sample": "സാമ്പിൾ എക്സ്പ്ലോർ ചെയ്യുക"
+ "Could not bring them over": "ഇവ ഇങ്ങോട്ട് കൊണ്ടുവരാൻ കഴിഞ്ഞില്ല",
+ "They are still safe in the guest library on this browser.": "ഇവ ഇപ്പോഴും ഈ ബ്രൗസറിലെ ഗസ്റ്റ് ലൈബ്രറിയിൽ സുരക്ഷിതമാണ്.",
+ "What you added is here": "നിങ്ങൾ ചേർത്തത് ഇവിടെയുണ്ട്",
+ "It is saved to your account now.": "ഇത് ഇപ്പോൾ നിങ്ങളുടെ അക്കൗണ്ടിൽ സേവ് ചെയ്തിട്ടുണ്ട്.",
+ "Did you add these?": "നിങ്ങൾ ഇവ ചേർത്തതാണോ?",
+ "Someone tried Mempa on this browser without signing in, and added:": "ആരെങ്കിലും ഈ ബ്രൗസറിൽ സൈൻ ഇൻ ചെയ്യാതെ Mempa പരീക്ഷിച്ചു, എന്നിട്ട് ഇത് ചേർത്തു:",
+ "and {0} more": "കൂടാതെ {0} എണ്ണം കൂടി",
+ "Yes, add them to my account": "അതെ, അവ എന്റെ അക്കൗണ്ടിലേക്ക് ചേർക്കുക",
+ "No, not mine": "അല്ല, എന്റേതല്ല"
 }

@@ -394,6 +394,10 @@ export function loadSarvamDemoState(): MempaReadState {
   return fresh;
 }
 
+/** The guest library in this browser, if there ever was one. Looking does not create it. */
+export const loadGuestLibrary = (): MempaReadState | null =>
+  window.localStorage.getItem(SARVAM_DEMO_STORAGE_KEY) ? loadSarvamDemoState() : null;
+
 export function saveSarvamDemoState(state: MempaReadState): SaveStateResult {
   try {
     window.localStorage.setItem(SARVAM_DEMO_STORAGE_KEY, JSON.stringify(state));

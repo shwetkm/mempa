@@ -31,7 +31,8 @@ browser, keeps you company while you read, and asks what you remember. It works 
 ## Try it
 
 Open [www.mempa.online](https://www.mempa.online) and tap **Try it in 3 minutes, no sign-up**. A first visit is walked through one real call in four steps: answer, read a short story, ask a question, and say what you remember. It can be skipped, and **How it works** in the account menu replays it. Guests get Swami Vivekananda's 1893 Chicago speech, and everything they do stays
-in their browser. Sign in with Google to back up your library and set up daily calls.
+in their browser. Sign in with Google to back up your library and set up daily calls. Anything you
+added as a guest comes with you.
 
 ## Run it on your computer
 

@@ -371,6 +371,7 @@
  "That is Mempa. What will you read with it?": "ସେଇଟା Mempa। ଆପଣ ଏହା ସହିତ କ'ଣ ପଢ଼ିବେ?",
  "It does this with your own books, PDFs and web articles. Sign in to save them and set a daily reading time.": "ଏହା ଆପଣଙ୍କ ନିଜ ବହି, PDF ଏବଂ ୱେବ୍ ଆର୍ଟିକିଲ୍ ସହିତ ଏମିତି କରେ। ସେଗୁଡ଼ିକୁ ସେଭ୍ କରିବାକୁ ଏବଂ ଦୈନିକ ପଢ଼ିବା ସମୟ ସେଟ୍ କରିବାକୁ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ।",
  "Add something of mine": "ମୋର କିଛି ଯୋଡ଼ନ୍ତୁ",
+ "Explore the sample": "ସାମ୍ପଲ୍ ଏକ୍ସପ୍ଲୋର୍ କରନ୍ତୁ",
  "Trying Mempa": "Mempa ଚେଷ୍ଟା କରୁଛି",
  "Mempa asks if you are ready. Say yes, or tap the button.": "Mempa ପଚାରୁଛି ଆପଣ ପ୍ରସ୍ତୁତ ଅଛନ୍ତି କି। ହଁ କୁହନ୍ତୁ, କିମ୍ବା ବଟନ୍ ଟ୍ୟାପ୍ କରନ୍ତୁ।",
  "Read this short story. The timer runs only while you read.": "ଏହି ଛୋଟ ଗପଟି ପଢ଼ନ୍ତୁ। ଆପଣ ପଢ଼ିବା ସମୟରେ ହିଁ ଟାଇମର୍ ଚାଲିବ।",
@@ -456,5 +457,13 @@
  "Shorter, because you said you get tired at this hour.": "ଛୋଟ, କାରଣ ଆପଣ କହିଥିଲେ ଯେ ଏହି ସମୟରେ ଆପଣଙ୍କୁ ଥକା ଲାଗେ।",
  "Kept to {0}, as you told Mempa.": "{0} ରେ ରଖାଯାଇଛି, ଯେପରି ଆପଣ Mempa ଙ୍କୁ କହିଥିଲେ।",
  "This is enough to finish it.": "ଏହାକୁ ଶେଷ କରିବା ପାଇଁ ଏତିକି ଯଥେଷ୍ଟ।",
- "Explore the sample": "ସାମ୍ପଲ୍ ଏକ୍ସପ୍ଲୋର୍ କରନ୍ତୁ"
+ "Could not bring them over": "ଏଗୁଡ଼ିକୁ ଏଠାକୁ ଆଣିହେଲା ନାହିଁ",
+ "They are still safe in the guest library on this browser.": "ଏଗୁଡ଼ିକ ଏବେ ବି ଏହି ବ୍ରାଉଜରର ଗେଷ୍ଟ ଲାଇବ୍ରେରୀରେ ସୁରକ୍ଷିତ ଅଛି।",
+ "What you added is here": "ଆପଣ ଯାହା ଯୋଡିଛନ୍ତି ତାହା ଏଠାରେ ଅଛି",
+ "It is saved to your account now.": "ଏହା ଏବେ ଆପଣଙ୍କ ଆକାଉଣ୍ଟରେ ସେଭ୍ ହୋଇଯାଇଛି।",
+ "Did you add these?": "ଆପଣ ଏଗୁଡ଼ିକୁ ଯୋଡିଛନ୍ତି କି?",
+ "Someone tried Mempa on this browser without signing in, and added:": "କେହି ଜଣେ ଏହି ବ୍ରାଉଜରରେ ସାଇନ୍ ଇନ୍ ନକରି Mempa ଚେଷ୍ଟା କଲେ, ଏବଂ ଯୋଡିଲେ:",
+ "and {0} more": "ଏବଂ ଆଉ {0}",
+ "Yes, add them to my account": "ହଁ, ମୋ ଆକାଉଣ୍ଟରେ ଯୋଡନ୍ତୁ",
+ "No, not mine": "ନା, ମୋର ନୁହେଁ"
 }

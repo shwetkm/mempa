@@ -371,6 +371,7 @@
  "That is Mempa. What will you read with it?": "ಅದೇ Mempa. ಇದರ ಜೊತೆ ನೀವು ಏನು ಓದುತ್ತೀರಾ?",
  "It does this with your own books, PDFs and web articles. Sign in to save them and set a daily reading time.": "ನಿಮ್ಮ ಸ್ವಂತ books, PDFs ಮತ್ತು web articles ಜೊತೆಗೂ Mempa ಹೀಗೇ ಮಾಡುತ್ತೆ. ಅವುಗಳನ್ನು save ಮಾಡಲು ಮತ್ತು ಪ್ರತಿದಿನ ಓದುವ ಸಮಯ ಸೆಟ್ ಮಾಡಲು sign in ಮಾಡಿ.",
  "Add something of mine": "ನನ್ನದನ್ನೇನಾದರೂ ಸೇರಿಸಿ",
+ "Explore the sample": "ಸ್ಯಾಂಪಲ್ ನೋಡಿ",
  "Trying Mempa": "Mempa ಟ್ರೈ ಮಾಡ್ತಿದ್ದೀನಿ",
  "Mempa asks if you are ready. Say yes, or tap the button.": "ನೀವು ರೆಡಿ ಇದ್ದೀರಾ ಅಂತ Mempa ಕೇಳ್ತಿದ್ದಾಳೆ. ಹೌದು ಅಂತ ಹೇಳಿ, ಅಥವಾ ಬಟನ್ ಟ್ಯಾಪ್ ಮಾಡಿ.",
  "Read this short story. The timer runs only while you read.": "ಈ ಸಣ್ಣ ಕಥೆಯನ್ನು ಓದಿ. ನೀವು ಓದುವಾಗ ಮಾತ್ರ ಟೈಮರ್ ಓಡುತ್ತೆ.",
@@ -456,5 +457,13 @@
  "Shorter, because you said you get tired at this hour.": "ಸ್ವಲ್ಪ ಕಡಿಮೆ, ಏಕೆಂದರೆ ಈ ಸಮಯದಲ್ಲಿ ನಿಮಗೆ ಸುಸ್ತಾಗುತ್ತದೆ ಅಂತ ಹೇಳಿದ್ದೀರಾ.",
  "Kept to {0}, as you told Mempa.": "ನೀವು Mempa ಗೆ ಹೇಳಿದಂತೆ {0} ಗೆ ಸೀಮಿತವಾಗಿದೆ.",
  "This is enough to finish it.": "ಇದನ್ನು ಮುಗಿಸಲು ಇದು ಸಾಕಾಗುತ್ತದೆ.",
- "Explore the sample": "ಸ್ಯಾಂಪಲ್ ನೋಡಿ"
+ "Could not bring them over": "ಇವುಗಳನ್ನು ಇಲ್ಲಿಗೆ ತರಲು ಆಗಲಿಲ್ಲ",
+ "They are still safe in the guest library on this browser.": "ಇವು ಇನ್ನೂ ಈ browser-ನ guest library-ಯಲ್ಲಿ ಸುರಕ್ಷಿತವಾಗಿವೆ.",
+ "What you added is here": "ನೀವು ಸೇರಿಸಿದ್ದು ಇಲ್ಲಿದೆ",
+ "It is saved to your account now.": "ಇದು ಈಗ ನಿಮ್ಮ account-ಗೆ ಸೇವ್ ಆಗಿದೆ.",
+ "Did you add these?": "ಇವುಗಳನ್ನು ನೀವು ಸೇರಿಸಿದ್ದೀರಾ?",
+ "Someone tried Mempa on this browser without signing in, and added:": "ಯಾರೋ ಈ browser-ನಲ್ಲಿ sign in ಮಾಡದೆ Mempa ಬಳಸಿ, ಇದನ್ನು ಸೇರಿಸಿದ್ದಾರೆ:",
+ "and {0} more": "ಮತ್ತು ಇನ್ನೂ {0}",
+ "Yes, add them to my account": "ಹೌದು, ನನ್ನ account-ಗೆ ಸೇರಿಸಿ",
+ "No, not mine": "ಇಲ್ಲ, ಅವು ನನ್ನದಲ್ಲ"
 }
