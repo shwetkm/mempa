@@ -1117,11 +1117,20 @@ export function useMempaVoiceCompanion({
 
       // On a call the mic opens first, so the reader can talk over the greeting.
       // If the browser would still have to ask for permission, greet first and ask after.
+      // If the reader answers or taps on meanwhile, this line is out of date and stays unsaid.
+      runIdRef.current += 1;
       if (opts.isCall && !monitorRef.current?.isRunning()) {
+        const askedRunId = runIdRef.current;
         const permission = await navigator.permissions
           ?.query({ name: 'microphone' as PermissionName })
           .catch(() => null);
-        if (permission?.state === 'granted') await startAlwaysOn(context);
+        if (runIdRef.current !== askedRunId) return;
+        if (permission?.state === 'granted') {
+          const opening = startAlwaysOn(context);
+          const openingRunId = runIdRef.current;
+          await opening;
+          if (runIdRef.current !== openingRunId) return;
+        }
         monitorRef.current?.setMode('muted');
       }
       runIdRef.current += 1;
