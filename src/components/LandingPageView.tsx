@@ -153,14 +153,14 @@ export function LandingPageView({
       <main>
         <section className="lp-hero">
           <div>
-            <p className="lp-what">{t('An AI that calls you to read', 'Ek AI jo aapko padhne ke liye call karti hai')}</p>
+            <p className="lp-what">{t('A friend that calls you to read', 'Ek dost jo aapko padhne ke liye call karti hai')}</p>
             <h1>
               {t('You wanted to read it. Now read it with Mempa, one call at a time.', 'Padhna tha, par reh gaya? Mempa ke saath padho, ek-ek call karke.')}
             </h1>
             <p className="lp-lead">
               {t(
-                'For your books, PDFs and web articles. Mempa holds you to your reading time, notices when you get distracted, and checks what you remember.',
-                'Aapki books, PDFs aur web articles ke liye. Mempa padhne ka time taalne nahi deti, dhyan bhatke toh pehchaan leti hai, aur poochhti hai ki kya yaad raha.',
+                'For your books, PDFs and web articles. Mempa is an AI companion that holds you to your reading time, notices when you get distracted, and checks what you remember.',
+                'Aapki books, PDFs aur web articles ke liye. Mempa ek AI saathi hai: padhne ka time taalne nahi deti, dhyan bhatke toh pehchaan leti hai, aur poochhti hai ki kya yaad raha.',
               )}
             </p>
             <div className="lp-actions">
