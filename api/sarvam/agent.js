@@ -1,3 +1,4 @@
+import { withCredits } from '../_lib/creditGuard.js';
 import {
   extractJsonObject,
   getSarvamConfig,
@@ -522,7 +523,7 @@ function buildDeterministicFallback(body) {
   };
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (handlePreflight(req, res)) return;
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
@@ -1554,3 +1555,5 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
     });
   }
 }
+
+export default withCredits(handler);

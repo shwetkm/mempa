@@ -45,6 +45,8 @@ export function createSessionToken(user) {
     name: String(user.name || 'Reader'),
     picture: user.picture ? String(user.picture) : undefined,
     provider: user.provider === 'demo' ? 'demo' : 'google',
+    // Guests share one sample account, but each has their own daily allowance.
+    guest: user.guest ? String(user.guest) : undefined,
     iat: nowSec,
     exp: nowSec + SESSION_TTL_SEC,
   };

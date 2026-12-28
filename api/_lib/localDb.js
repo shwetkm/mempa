@@ -34,7 +34,9 @@ export function getLocalSql() {
     }
     const { PGlite } = await import(/* @vite-ignore */ ['@electric-sql', 'pglite'].join('/'));
     const db = await PGlite.create(dir);
-    await db.exec(fs.readFileSync(path.resolve('db/migrations/0009_mempa_phone_calls.sql'), 'utf8'));
+    for (const file of ['0009_mempa_phone_calls', '0010_mempa_credit_use']) {
+      await db.exec(fs.readFileSync(path.resolve(`db/migrations/${file}.sql`), 'utf8'));
+    }
     return async (parts, ...values) => (await db.sql(parts, ...values)).rows;
   })().catch((err) => {
     console.error('[phone call] local database:', err instanceof Error ? err.message : err);

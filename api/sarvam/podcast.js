@@ -1,3 +1,4 @@
+import { withCredits } from '../_lib/creditGuard.js';
 import {
   extractJsonObject,
   getSarvamConfig,
@@ -17,7 +18,7 @@ const HOST_SPEAKERS = {
   },
 };
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (handlePreflight(req, res)) return;
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
@@ -170,3 +171,5 @@ export default async function handler(req, res) {
     turns: synthesizedTurns,
   });
 }
+
+export default withCredits(handler, { membersOnly: true });

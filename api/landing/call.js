@@ -1,22 +1,19 @@
 import crypto from 'node:crypto';
+import { withCredits } from '../_lib/creditGuard.js';
 import { languageOfText, SPOKEN_LANGUAGES as SPOKEN, speakerFor } from '../_lib/voices.js';
 import { spokenClockTime } from '../_lib/clockTime.js';
 import { extractJsonObject, getSarvamConfig, readJsonBody, sarvamFetchJson } from '../_lib/sarvamClient.js';
 
 /**
  * The homepage call: one short conversation for someone who has not signed in.
- * It costs Sarvam credits, so it is limited per visitor, per network and per day.
+ * It costs Sarvam credits, so each visitor gets two calls a day, and it counts towards the daily budget.
  */
 const TURNS_PER_CALL = 4;
 const CALLS_PER_VISITOR = 2;
-const TURNS_PER_NETWORK = 40;
-const TURNS_PER_DAY = Number(process.env.MEMPA_LANDING_TURNS_PER_DAY || 600);
 /** About 15 seconds of 16 kHz speech */
 const MAX_AUDIO_CHARS = 700_000;
 const COOKIE = 'mempa_visitor';
 
-// Kept in memory, so each server instance counts on its own. The signed cookie is the main limit.
-const counts = { day: '', total: 0, networks: new Map() };
 const today = () => new Date().toISOString().slice(0, 10);
 
 const secret = () =>
@@ -36,21 +33,6 @@ function writeUsed(req, res, used) {
     'Set-Cookie',
     `${COOKIE}=${value}.${sign(value)}; Path=/api/landing; Max-Age=86400; HttpOnly; SameSite=Lax${isHttps ? '; Secure' : ''}`,
   );
-}
-
-function takeTurn(req) {
-  if (counts.day !== today()) {
-    counts.day = today();
-    counts.total = 0;
-    counts.networks.clear();
-  }
-  const address = String(req.headers?.['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
-  const network = sign(address);
-  const used = counts.networks.get(network) || 0;
-  if (counts.total >= TURNS_PER_DAY || used >= TURNS_PER_NETWORK) return false;
-  counts.total += 1;
-  counts.networks.set(network, used + 1);
-  return true;
 }
 
 const LANGUAGE_NAMES = { 'en-IN': 'English', 'hi-IN': 'Hindi (Devanagari)', 'bn-IN': 'Bengali', 'gu-IN': 'Gujarati', 'kn-IN': 'Kannada', 'ml-IN': 'Malayalam', 'mr-IN': 'Marathi', 'od-IN': 'Odia', 'pa-IN': 'Punjabi', 'ta-IN': 'Tamil', 'te-IN': 'Telugu' };
@@ -84,7 +66,7 @@ ${turnsLeft <= 0 ? '- This is your LAST reply. Do not ask anything. Confirm what
 
 Return ONLY JSON: {"reply": string, "language": one of ${JSON.stringify(SPOKEN)}, "book": string or null (the book title as they said it, in its usual spelling), "time": the time THEY gave as "HH:MM" 24-hour (9 at night is "21:00"), or null, "done": boolean (true once the book and time are both known, or they want to stop)}`;
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const cfg = getSarvamConfig(req);
   if (!cfg.hasKey || process.env.MEMPA_LANDING_CALL === 'off') return res.status(503).json({ error: 'unavailable' });
@@ -96,7 +78,7 @@ export default async function handler(req, res) {
   if (audio.length > MAX_AUDIO_CHARS) return res.status(413).json({ error: 'too_long' });
 
   const used = readUsed(req);
-  if (used >= TURNS_PER_CALL * CALLS_PER_VISITOR || !takeTurn(req)) return res.status(429).json({ error: 'limit' });
+  if (used >= TURNS_PER_CALL * CALLS_PER_VISITOR) return res.status(429).json({ error: 'limit' });
   writeUsed(req, res, used + 1);
 
   try {
@@ -182,3 +164,5 @@ export default async function handler(req, res) {
     return res.status(502).json({ error: 'failed' });
   }
 }
+
+export default withCredits(handler, { open: true });

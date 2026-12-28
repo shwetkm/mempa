@@ -1,3 +1,4 @@
+import { withCredits } from '../_lib/creditGuard.js';
 import {
   extractJsonObject,
   getSarvamConfig,
@@ -57,7 +58,7 @@ function buildFallbackPersonalization(books, commitments) {
  * Analyzes the user's real reading completion history, stalled items, commitments, and chat history
  * to surface crisp, honest Personalization Memories (Priorities, Completion/Drop-off Patterns, Ways of Working).
  */
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (handlePreflight(req, res)) return;
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
@@ -176,3 +177,5 @@ export default async function handler(req, res) {
     });
   }
 }
+
+export default withCredits(handler);

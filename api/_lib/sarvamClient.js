@@ -1,3 +1,5 @@
+import { reserveCredits } from './creditGuard.js';
+
 const DEFAULT_BASE = 'https://api.sarvam.ai';
 const DEFAULT_TTS_MODEL = 'bulbul:v4-flash';
 
@@ -60,6 +62,11 @@ export function readJsonBody(req) {
 }
 
 export async function sarvamFetchJson(url, options, apiKey, timeoutMs = 28_000) {
+  const credit = await reserveCredits(url, options);
+  if (credit.refused) {
+    const data = { message: 'The daily limit is reached.' };
+    return { ok: false, status: 429, latencyMs: 0, data, rawText: '' };
+  }
   const started = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -79,6 +86,7 @@ export async function sarvamFetchJson(url, options, apiKey, timeoutMs = 28_000) 
     } catch {
       data = { raw: rawText };
     }
+    credit.settle(resp.ok, data);
     return {
       ok: resp.ok,
       status: resp.status,

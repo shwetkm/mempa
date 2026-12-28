@@ -29,6 +29,9 @@ function apiBase(): string {
   return '';
 }
 
+let googleReader = false;
+export const isGoogleReader = () => googleReader;
+
 export async function fetchAuthSession(): Promise<AuthSessionState> {
   const clientEnvId =
     (import.meta.env?.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ||
@@ -41,6 +44,7 @@ export async function fetchAuthSession(): Promise<AuthSessionState> {
     if (res.ok) {
       const data = (await res.json()) as AuthSessionState;
       const googleClientId = data.googleClientId || clientEnvId;
+      googleReader = Boolean(data.authenticated && data.user?.provider === 'google');
       if (data.authenticated && data.user) {
         return {
           authenticated: true,
@@ -92,6 +96,7 @@ export async function verifyGoogleCredential(credential: string): Promise<AuthUs
   if (!res.ok || !data.authenticated || !data.user) {
     throw new Error(data.error || 'Google sign-in verification failed.');
   }
+  googleReader = true;
   return data.user as AuthUser;
 }
 
@@ -154,6 +159,7 @@ function readPreviewUser(): AuthUser | null {
 }
 
 export async function signOutAuth(): Promise<void> {
+  googleReader = false;
   try {
     window.localStorage.removeItem(PREVIEW_USER_KEY);
   } catch {

@@ -1,3 +1,4 @@
+import { useProblemText } from './LimitNote';
 import { useEffect, useRef, useState, type FormEvent, type MutableRefObject } from 'react';
 import { ArrowUp, Loader2, Mic, MicOff, PhoneOff, Plus, Quote, Square, Video, VideoOff, X } from 'lucide-react';
 import type { Book, VoiceCompanionTurn } from '../types/mempa';
@@ -150,6 +151,7 @@ type MempaCallPanelProps = {
 export function MempaCallPanel(props: MempaCallPanelProps) {
   const { call, book, session, voiceState, isMicOn, turns, passage } = props;
   const t = useT();
+  const problemText = useProblemText();
   const [draft, setDraft] = useState('');
   const [showHint, setShowHint] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
@@ -490,7 +492,7 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
 
           {props.errorMsg && (
             <p className="recall-error" role="alert">
-              {props.errorMsg}
+              {problemText(props.errorMsg)}
             </p>
           )}
 

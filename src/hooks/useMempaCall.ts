@@ -19,6 +19,7 @@ import { buildGreeting, callLine, shortTitle, spokenTime, type MempaCall } from 
 import { isAnotherQuestion, isLater, isMore, isNo, isRepeat, isSkipQuestion, isStop, isYes } from '../lib/callWords';
 import {
   buildMemoryContextSummary,
+  limitCodeOf,
   evaluateRecallWithPrismAndCompanion,
   generateIntelligentQuestions,
   readCallIntent,
@@ -288,6 +289,7 @@ export function useMempaCall(deps: Deps) {
       call.lang !== 'en'
         ? toCode(call.lang)
         : book.preferredExplanationLanguage || ref.current.languagePreferences?.preferredExplanationLanguage || 'en-IN';
+    let isLimitReached = false;
     const grade = () => evaluateRecallWithPrismAndCompanion({
       bookTitle: book.title,
       chapterTitle: part.title,
@@ -300,16 +302,21 @@ export function useMempaCall(deps: Deps) {
       memoryContext: buildMemoryContextSummary(ref.current.userMemories),
       speakReply: false,
       speaker: ref.current.languagePreferences?.preferredTtsSpeaker || 'simran_en_customer',
-    }).catch(() => null);
+    }).catch((err) => {
+      isLimitReached = err instanceof Error && Boolean(limitCodeOf(err.message));
+      return null;
+    });
     let res = await grade();
     // The checker is occasionally busy; one more try is cheaper than losing a good answer.
-    if (!res || res.verdict === 'unsure') res = await grade();
+    if (!isLimitReached && (!res || res.verdict === 'unsure')) res = await grade();
     // Hung up, or moved on, while the answer was being checked.
     if (callRef.current?.id !== call.id || callRef.current.phase !== 'recall') return { text: '' };
 
     if (!res || res.verdict === 'unsure') {
       ref.current.onSaveNote(book.id, question, text, part.title);
-      const line = say('I could not check that right now, so I kept your words in the notes.', 'अभी check नहीं हो पाया। आपके शब्द notes में रख लिए हैं।');
+      const line = isLimitReached
+        ? say('I have reached my limit for today, so I kept your words in the notes.', 'आज की मेरी limit पूरी हो गई है। आपके शब्द notes में रख लिए हैं।')
+        : say('I could not check that right now, so I kept your words in the notes.', 'अभी check नहीं हो पाया। आपके शब्द notes में रख लिए हैं।');
       return { text: `${line} ${wrapUp()}` };
     }
 

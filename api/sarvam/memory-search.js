@@ -1,3 +1,4 @@
+import { withCredits } from '../_lib/creditGuard.js';
 import { handlePreflight, readJsonBody } from '../_lib/sarvamClient.js';
 import { rankWorkspaceKnowledge } from '../_lib/embeddings.js';
 import { getMempaSqlClient, semanticSearchMempa } from '../_lib/mempaDb.js';
@@ -9,7 +10,7 @@ import { getVerifiedSession } from '../_lib/authSession.js';
  * with fast 768-dim hybrid vector+lexical ranking across the user's full library, highlights,
  * notes, recalls, structured memories, and derived insights.
  */
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (handlePreflight(req, res)) return;
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
@@ -96,3 +97,5 @@ export default async function handler(req, res) {
     hits,
   });
 }
+
+export default withCredits(handler);

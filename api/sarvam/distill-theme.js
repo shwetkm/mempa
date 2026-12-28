@@ -1,3 +1,4 @@
+import { withCredits } from '../_lib/creditGuard.js';
 import {
   extractJsonObject,
   getSarvamConfig,
@@ -61,7 +62,7 @@ function buildFallbackDistillation({ theme, triggerBook, relatedBooks }) {
  * Evolves the Living Theme's Current Understanding and detects real Tensions / Contradictions / Nuances / Reinforcements
  * across the user's entire library using hybrid semantic retrieval.
  */
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (handlePreflight(req, res)) return;
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
@@ -308,3 +309,5 @@ export default async function handler(req, res) {
     });
   }
 }
+
+export default withCredits(handler);

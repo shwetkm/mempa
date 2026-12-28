@@ -1,3 +1,4 @@
+import { withCredits } from '../_lib/creditGuard.js';
 import { speakerFor } from '../_lib/voices.js';
 import { getSarvamConfig, handlePreflight, readJsonBody, sarvamFetchJson } from '../_lib/sarvamClient.js';
 
@@ -58,7 +59,7 @@ function normalizeTextForSpeech(rawText, languageCode) {
   return out;
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (handlePreflight(req, res)) return;
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
@@ -161,3 +162,5 @@ export default async function handler(req, res) {
     mimeType: 'audio/wav',
   });
 }
+
+export default withCredits(handler);

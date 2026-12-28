@@ -1,3 +1,4 @@
+import { isGoogleReader, signInAsGuest } from './googleAuth';
 import { getChapterPages } from './chapterNav';
 import type {
   GoalFit,
@@ -82,7 +83,11 @@ function emitTelemetry(event: Omit<SarvamTelemetryEvent, 'id' | 'timestamp'>) {
   listeners.forEach((fn) => fn(full));
 }
 
-async function callGateway<T>(path: string, body?: unknown, method: 'GET' | 'POST' = 'POST'): Promise<T> {
+/** The server's own words for each daily limit, so the screen can show them in the reader's language. */
+const limitMessages = new Map<string, string>();
+export const limitCodeOf = (message: string) => limitMessages.get(message) || null;
+
+async function callGateway<T>(path: string, body?: unknown, method: 'GET' | 'POST' = 'POST', isRetry = false): Promise<T> {
   const headers: Record<string, string> = {};
   if (method === 'POST') headers['Content-Type'] = 'application/json';
   if (sessionApiKey) headers['X-Sarvam-Api-Key'] = sessionApiKey;
@@ -95,6 +100,12 @@ async function callGateway<T>(path: string, body?: unknown, method: 'GET' | 'POS
     ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
   });
   const data = await resp.json();
+  // An older visit may not have a guest pass yet. Someone signed in with Google is never turned into a guest.
+  if (resp.status === 401 && data?.code === 'signin' && !isRetry && !isGoogleReader()) {
+    await signInAsGuest();
+    return callGateway<T>(path, body, method, true);
+  }
+  if (resp.status === 429 && data?.code) limitMessages.set(data.error, data.code);
   if (!resp.ok) {
     throw new Error(data?.error || `Sarvam gateway returned HTTP ${resp.status}`);
   }
@@ -158,7 +169,11 @@ export async function synthesizeBulbulSpeech(params: {
     audioBase64: string | null;
     mimeType?: string;
     fallbackBrowserSpeech?: boolean;
-  }>('tts', { ...params, model: sessionTtsModel });
+  }>('tts', { ...params, model: sessionTtsModel }).catch((err) => {
+    // Out of voice for today: the device's own voice reads it instead, for free.
+    if (!(err instanceof Error) || !limitCodeOf(err.message)) throw err;
+    return { mode: 'preview' as const, model: 'device', endpoint: '/text-to-speech', latencyMs: 0, speaker: 'device', audioBase64: null, fallbackBrowserSpeech: true };
+  });
 
   emitTelemetry({
     apiName: 'Bulbul TTS',

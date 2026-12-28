@@ -1,3 +1,4 @@
+import { withCredits } from '../_lib/creditGuard.js';
 import { getSarvamConfig, handlePreflight, readJsonBody, sarvamFetchJson } from '../_lib/sarvamClient.js';
 
 const PREVIEW_TRANSLATIONS = {
@@ -21,7 +22,7 @@ const PREVIEW_TRANSLATIONS = {
     'सोप्या भाषेत: आपले मन दोन गतींनी काम करते — झटपट अंतःप्रेरणा (System 1) आणि शांत, सखोल विचार (System 2).',
 };
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (handlePreflight(req, res)) return;
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
@@ -97,3 +98,5 @@ export default async function handler(req, res) {
     style,
   });
 }
+
+export default withCredits(handler);

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { handlePreflight, readJsonBody } from '../_lib/sarvamClient.js';
-import { createSessionToken, setSessionCookie } from '../_lib/authSession.js';
+import { createSessionToken, getVerifiedSession, setSessionCookie } from '../_lib/authSession.js';
 
 function safeEqual(a, b) {
   const bufA = Buffer.from(String(a || ''), 'utf8');
@@ -42,6 +42,8 @@ export default async function handler(req, res) {
     email: 'sarvam@mempa.online',
     name: asGuest ? 'Guest' : 'Sarvam Demo',
     provider: 'demo',
+    // Coming back keeps the same pass, so it does not start the day's allowance again.
+    guest: getVerifiedSession(req)?.guest || crypto.randomUUID(),
   };
 
   const token = createSessionToken(user);

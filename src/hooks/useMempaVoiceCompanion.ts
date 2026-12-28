@@ -34,6 +34,7 @@ import {
 import {
   runVoiceAgentTurn,
   synthesizeBulbulSpeech,
+  limitCodeOf,
   transcribeRecallWithSaaras,
 } from '../lib/sarvamApi';
 import { localDateIso } from '../lib/commitments';
@@ -701,7 +702,10 @@ export function useMempaVoiceCompanion({
             : 'Could not reach Mempa right now. Check your connection or try again.';
         setErrorMsg(msg);
         setLastFailedAttempt({ text: cleaned, modality, context });
-        if (alwaysOnRef.current && monitorRef.current) {
+        if (limitCodeOf(msg)) {
+          await stopAlwaysOnRef.current?.();
+          setVoiceState('idle');
+        } else if (alwaysOnRef.current && monitorRef.current) {
           await resumeAlwaysOnListening(myRunId);
         } else {
           setVoiceState('idle');
@@ -866,6 +870,11 @@ export function useMempaVoiceCompanion({
             ? err.message
             : 'Voice transcription failed. Try again or type below.';
         setErrorMsg(msg);
+        if (limitCodeOf(msg)) {
+          await stopAlwaysOnRef.current?.();
+          setVoiceState('idle');
+          return;
+        }
         if (carryOnSpeaking()) return;
         if (alwaysOnRef.current && monitorRef.current) {
           await resumeAlwaysOnListening(runIdRef.current);

@@ -54,6 +54,7 @@ Only `SARVAM_API_KEY` is needed to start.
 | Name | What it is for |
 |---|---|
 | `SARVAM_API_KEY` | Voice, answers and translation |
+| `MEMPA_DAILY_RUPEES` | The most to spend on Sarvam in a day, in rupees. 100 if empty. Phone calls are billed separately |
 | `DATABASE_URL` | Postgres (Neon), for cloud backup and daily calls on a live site |
 | `AUTH_SESSION_SECRET` | A long random value that protects sign-in. **Always set this on a live site** |
 | `GOOGLE_CLIENT_ID` | Google sign-in with your own Google project |
