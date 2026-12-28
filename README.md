@@ -25,7 +25,7 @@ browser, keeps you company while you read, and asks what you remember. It works 
 - **Suggests what to read.** It looks at your goals, plans, progress and the books you keep stopping. It always gives a reason, and you can say "not this one".
 - **Works by voice.** Ask it to open a chapter, save a highlight, explain a line or change a plan.
 - **Ignores background noise.** Speech is detected in your browser, so silence and a distant TV should not be sent anywhere.
-- **Keeps you company on camera.** On by default once the browser allows it, and easy to turn off for one session or for good. It pauses the timer when you leave or pick up your phone. The video stays on your device and is never saved.
+- **Keeps you company on camera.** On by default once the browser allows it, and easy to turn off for one session or for good. It pauses the timer after about 5 seconds if you leave, pick up your phone, look away from the page or close your eyes. The video stays on your device and is never saved.
 - **Remembers in your words.** See what you have said about each book, try to recall it, and edit or delete anything Mempa knows about you.
 
 ## Try it

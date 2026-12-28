@@ -478,6 +478,12 @@ export function ReaderView({
   const [speaker, setSpeaker] = useState(resolveDefaultSpeaker);
   const [pace, setPace] = useState(1.0);
   const [playingBlockId, setPlayingBlockId] = useState<string | null>(null);
+  // Someone listening may look anywhere, so the camera rests meanwhile.
+  const isListening = playingBlockId !== null;
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-mempa-listening', isListening);
+    return () => document.documentElement.removeAttribute('data-mempa-listening');
+  }, [isListening]);
   const [audioLoading, setAudioLoading] = useState(false);
   const [audioNotice, setAudioNotice] = useState('');
   const [buildingDict, setBuildingDict] = useState(false);

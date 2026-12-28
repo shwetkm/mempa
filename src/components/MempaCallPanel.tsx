@@ -10,6 +10,7 @@ import { hasMetCamera, markCameraMet, type CameraAnswer } from '../lib/cameraCho
 import { useT } from '../lib/uiText';
 import { useFocusCamera } from '../hooks/useFocusCamera';
 import { MempaBookmarkLogo, type CompanionVoiceState } from './MempaCompanionVisuals';
+import type { FocusState } from '../lib/focusWatch';
 import { CameraTile } from './CameraTile';
 import { HIGHLIGHT_EVENT } from '../lib/voiceAgentTools';
 import { DailyCall, type DailyCallProps } from './DailyCall';
@@ -129,7 +130,7 @@ type MempaCallPanelProps = {
   dailyCall: DailyCallProps;
   onTimeUp: (readMinutes: number) => void;
   /** The camera noticed they drifted off */
-  onNudge: () => void;
+  onNudge: (focus: FocusState) => void;
   /** First time only: say what the camera is for before it starts */
   onCameraIntro: () => void;
   onCameraOff: () => void;
@@ -164,12 +165,10 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
   const [cameraNote, setCameraNote] = useState<'blocked' | 'failed' | null>(null);
   const isAskingCamera = call.camera === 'asking';
   const cameraWanted = call.camera === 'on';
-  const camera = useFocusCamera(cameraWanted && intro === 'done' && isReading && props.isBookOpen && !isHidden, ({ nudge, lostSeconds }) => {
+  const camera = useFocusCamera(cameraWanted && intro === 'done' && isReading && props.isBookOpen && !isHidden, props.book?.format === 'physical_book', ({ nudge, lostSeconds, focus }) => {
     // Those seconds were counted before the camera was sure.
     props.secondsRef.current = Math.max(0, props.secondsRef.current - lostSeconds);
-    if (!nudge) return;
-    if (call.voice) props.onNudge();
-    else playChime();
+    if (nudge) props.onNudge(focus);
   });
   const isDistracted = camera.status === 'on' && camera.focus !== 'here';
   const [isLongGone, setIsLongGone] = useState(false);
@@ -325,7 +324,13 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
                 : isAskingCamera
                   ? t('Camera is off', 'Camera band hai')
                 : isDistracted
-                  ? t('Paused. Come back when you like', 'Ruka hua hai. Jab mann ho, aa jaana')
+                  ? camera.focus === 'phone'
+                    ? t('Paused. Phone in hand?', 'Ruka hua hai. Phone haath mein hai?')
+                    : camera.focus === 'away'
+                      ? t('Paused. Come back when you like', 'Ruka hua hai. Jab mann ho, aa jaana')
+                      : camera.focus === 'asleep'
+                        ? t('Paused. Eyes closed?', 'Ruka hua hai. Aankhein band hain?')
+                        : t('Paused. Eyes off the page?', 'Ruka hua hai. Nazar page se hati?')
                 : clock.isUp
                   ? t(`${readMinutes} minutes done`, `${readMinutes} minute ho gaye`)
                   : clock.idle

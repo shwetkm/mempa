@@ -3,17 +3,24 @@ import { createLooker, FocusWatch, type FocusState, type Looker } from '../lib/f
 
 export type CameraStatus = 'off' | 'loading' | 'on' | 'blocked' | 'failed';
 const LOOK_EVERY_MS = 1000;
+/** Closer looks while something seems off, so the answer comes on time */
+const LOOK_AGAIN_MS = 500;
+const TOUCH_MEMORY_MS = 3000;
+const TOUCHES = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchmove'] as const;
 
 /** The camera runs only while `isWanted`, and its light goes off the moment that ends. */
 export function useFocusCamera(
   isWanted: boolean,
-  onLost: (params: { nudge: boolean; lostSeconds: number }) => void,
+  isPaper: boolean,
+  onLost: (params: { nudge: boolean; lostSeconds: number; focus: FocusState }) => void,
 ) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [status, setStatus] = useState<CameraStatus>('off');
   const [focus, setFocus] = useState<FocusState>('here');
   const onLostRef = useRef(onLost);
   onLostRef.current = onLost;
+  const isPaperRef = useRef(isPaper);
+  isPaperRef.current = isPaper;
   // One watch per call, so leaving and returning does not reset how often it may nudge.
   const watchRef = useRef<FocusWatch | null>(null);
 
@@ -23,6 +30,11 @@ export function useFocusCamera(
     let stream: MediaStream | null = null;
     let looker: Looker | null = null;
     let timer = 0;
+    let touchedAt = 0;
+    const onTouch = () => {
+      touchedAt = Date.now();
+    };
+    TOUCHES.forEach((e) => window.addEventListener(e, onTouch, { passive: true }));
     setStatus('loading');
     void (async () => {
       try {
@@ -45,13 +57,23 @@ export function useFocusCamera(
         const look = () => {
           if (!isLive || !looker) return;
           if (video.readyState >= 2) {
-            const { changed, nudge, lostMs } = watch.update(looker.look(video, performance.now()), Date.now());
-            if (changed) {
-              setFocus(watch.state);
-              if (watch.state !== 'here') onLostRef.current({ nudge, lostSeconds: lostMs / 1000 });
+            const now = Date.now();
+            const { dataset } = document.documentElement;
+            const needsNoEyes = dataset.mempaTalking !== undefined || dataset.mempaListening !== undefined;
+            // Once drifted, keep looking: Mempa's own words asking them back are talk too.
+            if (needsNoEyes && watch.state === 'here') watch.rest();
+            else {
+              const { changed, nudge, lostMs } = watch.update(looker.look(video, performance.now()), now, {
+                isPaper: isPaperRef.current,
+                isTouching: now - touchedAt < TOUCH_MEMORY_MS,
+              });
+              if (changed) {
+                setFocus(watch.state);
+                if (watch.state !== 'here') onLostRef.current({ nudge, lostSeconds: lostMs / 1000, focus: watch.state });
+              }
             }
           }
-          timer = window.setTimeout(look, LOOK_EVERY_MS);
+          timer = window.setTimeout(look, watch.isUnsure ? LOOK_AGAIN_MS : LOOK_EVERY_MS);
         };
         look();
       } catch {
@@ -64,6 +86,7 @@ export function useFocusCamera(
     return () => {
       isLive = false;
       window.clearTimeout(timer);
+      TOUCHES.forEach((e) => window.removeEventListener(e, onTouch));
       stream?.getTracks().forEach((track) => track.stop());
       looker?.close();
       setStatus('off');
