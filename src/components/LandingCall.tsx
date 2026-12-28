@@ -195,7 +195,7 @@ export function LandingCall({ startButton }: { startButton: ReactNode }) {
           <MempaBookmarkLogo size={52} />
         </span>
         <h2 id="lp-call-title">{t('Mempa is calling', 'Mempa ka call')}</h2>
-        <p>{t('It wants to know which book you keep putting off.', 'Poochhna hai, kaunsi book baar baar reh jaati hai.')}</p>
+        <p>{t('Tell Mempa which book you want to finish.', 'Mempa ko batao, kaunsi book poori karni hai.')}</p>
         <button type="button" className="call-answer" onClick={() => void answer()}>
           <Phone size={20} aria-hidden="true" /> {t('Answer', 'Uthao')}
         </button>

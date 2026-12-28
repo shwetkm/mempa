@@ -189,10 +189,9 @@ export function LandingPageView({
             </div>
             <p className="lp-note">
               {t(
-                'Vivekananda’s famous Chicago speech is ready for you. You can speak or type.',
-                'Vivekananda ki mashhoor Chicago speech ready hai. Bol sakte ho ya type kar sakte ho.',
-              )}{' '}
-              {t('Phone calls reach invited numbers for now. More soon.', 'Phone call abhi chune hue numbers par hi aate hain. Jaldi sabke liye.')}
+                'A sample book is ready, so you can try Mempa right away. You can speak or type.',
+                'Ek sample book ready hai, Mempa abhi try karo. Bol sakte ho ya type kar sakte ho.',
+              )}
             </p>
             {error && (
               <div role="alert" className="lp-error">
