@@ -51,7 +51,7 @@ export function LandingStory() {
   );
   return (
     <section className="lp-story" aria-labelledby="lp-how">
-      <h2 id="lp-how">{t('What happens at your reading time', 'Padhne ke time kya hota hai')}</h2>
+      <h2 id="lp-how">{t('One evening with Mempa', 'Mempa ke saath ek shaam')}</h2>
       <ol>
         <Scene
           name="call"

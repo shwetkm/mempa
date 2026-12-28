@@ -195,11 +195,11 @@ export function LandingCall({ startButton }: { startButton: ReactNode }) {
           <MempaBookmarkLogo size={52} />
         </span>
         <h2 id="lp-call-title">{t('Mempa is calling', 'Mempa ka call')}</h2>
-        <p>{t('Tell Mempa which book you want to finish.', 'Mempa ko batao, kaunsi book poori karni hai.')}</p>
+        <p>{t('Tell Mempa what you have been meaning to read.', 'Mempa ko batao, kya padhna reh gaya hai.')}</p>
         <button type="button" className="call-answer" onClick={() => void answer()}>
           <Phone size={20} aria-hidden="true" /> {t('Answer', 'Uthao')}
         </button>
-        <small>{t('Takes under a minute. Uses your mic, or you can type.', 'Ek minute se kam. Mic se bolo, ya type karo.')}</small>
+        <small>{t('A one-minute demo on this page, not a phone call. Speak or type.', 'Isi page par ek minute ka demo, phone call nahi. Bolo ya type karo.')}</small>
       </section>
     );
   }

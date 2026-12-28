@@ -112,7 +112,33 @@ export function LandingPageView({
     </button>
   );
 
+  const steps = [
+    [
+      t('Add something to read and pick a time', 'Jo padhna hai woh daalo, time chuno'),
+      t('A web article, a PDF, a digital book, or a paper book you own. Then say when you like to read.', 'Web article, PDF, digital book, ya kaagaz wali book. Phir batao kab padhna pasand hai.'),
+    ],
+    [
+      t('Read for a few minutes', 'Bas kuch minute padho'),
+      t('At that time, Mempa calls or your calendar reminds you. If you get distracted, it notices through your camera and asks you back. The camera is optional.', 'Us time par Mempa call karti hai ya calendar yaad dilata hai. Dhyan bhatke toh camera se pehchaan kar wapas bulati hai. Camera zaroori nahi hai.'),
+    ],
+    [
+      t('Say what you remember', 'Jo yaad raha, bolo'),
+      t('Mempa asks one question, and asks again another day, so what you read stays with you.', 'Mempa ek sawaal poochhti hai, aur kisi aur din phir se, taaki padha hua yaad rahe.'),
+    ],
+  ];
+
   const answers = [
+    [
+      t('What is Mempa?', 'Mempa kya hai?'),
+      t(
+        'A website with an AI voice you can talk to. It helps you read a little every day and remember it. It is not a person.',
+        'Ek website, jismein ek AI voice hai jisse aap baat kar sakte ho. Roz thoda padhne aur yaad rakhne mein madad karti hai. Yeh koi insaan nahi hai.',
+      ),
+    ],
+    [
+      t('Who is it for?', 'Yeh kiske liye hai?'),
+      t('Anyone who buys or saves things to read, and never gets to the end.', 'Un sabke liye jo books khareedte ya save karte hain, par poori nahi kar paate.'),
+    ],
     [
       t('Does Mempa call my phone?', 'Kya Mempa mere phone par call karti hai?'),
       t(
@@ -132,10 +158,10 @@ export function LandingPageView({
       ),
     ],
     [
-      t('Which books can I use?', 'Kaunsi books chalengi?'),
+      t('What can I read with it?', 'Ismein kya kya padh sakte hain?'),
       t(
-        'Your own. A PDF, a link, or a paper book from your shelf.',
-        'Aapki apni. PDF, link, ya shelf par rakhi kaagaz wali book.',
+        'Anything of yours: a web article, a PDF, a digital book, or a paper book from your shelf.',
+        'Jo bhi aapka hai: web article, PDF, digital book, ya shelf par rakhi kaagaz wali book.',
       ),
     ],
     [
@@ -174,13 +200,14 @@ export function LandingPageView({
       <main>
         <section className="lp-hero">
           <div>
+            <p className="lp-what">{t('An AI that calls you to read', 'Ek AI jo aapko padhne ke liye call karti hai')}</p>
             <h1>
-              {t('Mempa calls. You read. The book gets finished.', 'Mempa call karegi. Aap padhoge. Book poori hogi.')}
+              {t('You wanted to read it. Now read it with Mempa, one call at a time.', 'Padhna tha, par reh gaya? Mempa ke saath padho, ek-ek call karke.')}
             </h1>
             <p className="lp-lead">
               {t(
-                'Mempa rings your phone at your reading time. Then open Mempa in your browser: your page is ready, and it keeps you company while you read.',
-                'Padhne ke time Mempa aapko phone karegi. Phir browser mein Mempa kholo: page ready milega, aur padhte waqt woh saath rahegi.',
+                'For your books, PDFs and web articles. Mempa holds you to your reading time, notices when you get distracted, and checks what you remember.',
+                'Aapki books, PDFs aur web articles ke liye. Mempa padhne ka time taalne nahi deti, dhyan bhatke toh pehchaan leti hai, aur poochhti hai ki kya yaad raha.',
               )}
             </p>
             <div className="lp-actions">
@@ -208,11 +235,30 @@ export function LandingPageView({
           <LandingCall startButton={tryButton} />
         </section>
 
+        <section className="lp-steps" aria-labelledby="lp-steps">
+          <h2 id="lp-steps">{t('How it works', 'Kaise kaam karta hai')}</h2>
+          <ol>
+            {steps.map(([title, body], i) => (
+              <li key={title}>
+                <span aria-hidden="true">{i + 1}</span>
+                <h3>{title}</h3>
+                <p>{body}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
         <LandingStory />
 
         <LandingReader />
 
-        <LandingFeatures />
+        <details className="lp-more">
+          <summary>
+            {t('See everything Mempa can do', 'Mempa aur kya kya karti hai')}
+            <ChevronDown size={22} aria-hidden="true" />
+          </summary>
+          <LandingFeatures />
+        </details>
 
         <section className="lp-answers" aria-labelledby="lp-answers">
           <h2 id="lp-answers">{t('Common questions', 'Aksar pooche jaane wale sawaal')}</h2>
@@ -230,7 +276,7 @@ export function LandingPageView({
         </section>
 
         <section className="lp-close">
-          <h2>{t('Which book will it be?', 'Kaunsi book poori karni hai?')}</h2>
+          <h2>{t('What will you read first?', 'Sabse pehle kya padhoge?')}</h2>
           <p>{t('Answer in the language you speak at home.', 'Jo bhasha ghar par bolte ho, usi mein jawab do.')}</p>
           <p className="lp-tongues" lang="mul">{LANGUAGES.map((l) => l.native).join(' · ')}</p>
           {tryButton}

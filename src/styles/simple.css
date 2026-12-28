@@ -450,3 +450,16 @@ html:is([lang='hi'], [lang='bn'], [lang='gu'], [lang='kn'], [lang='ml'], [lang='
 .lp-page-foot button { display: inline-flex; align-items: center; gap: 0.5rem; justify-self: start; min-block-size: 44px; padding: 0.4rem 1.1rem; border: 0; border-radius: 999px; background: var(--soft); color: inherit; font: 600 0.95rem var(--font-sans); text-align: start; }
 @media (max-width: 820px) { .lp-reader-body { grid-template-columns: minmax(0, 1fr); gap: 2rem; } .lp-page { min-block-size: 24rem; } }
 @media (prefers-reduced-motion: reduce) { .lp-page, .lp-page-text { transition: none; } }
+
+/* Three steps a stranger can repeat back, then the detail for whoever wants it. */
+.lp-steps { padding-block: 3rem 3.5rem; }
+.lp-steps li > span { display: grid; place-items: center; inline-size: 2.5rem; block-size: 2.5rem; border-radius: 50%; background: var(--bg-butter-soft); color: var(--brand-forest); font: 600 1.15rem var(--font-serif); }
+.lp-more { border-block-start: 1px solid var(--border-hairline); }
+.lp-more > summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-block-size: 4.5rem; font: 600 1.35rem var(--font-serif); color: var(--brand-forest); cursor: pointer; list-style: none; }
+.lp-more > summary::-webkit-details-marker { display: none; }
+.lp-more > summary svg { flex: none; }
+.lp-more[open] > summary svg { rotate: 180deg; }
+@media (max-width: 760px) { .lp-steps ol { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; } .lp-steps { padding-block: 1.5rem 2.5rem; } }
+
+/* Says what Mempa is before the headline says why it matters. */
+.lp-what { margin: 0 0 0.9rem; font-weight: 600; font-size: 1.15rem; line-height: 1.4; color: var(--brand-coral); }
