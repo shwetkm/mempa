@@ -181,6 +181,9 @@ type CalmNotice = {
 const CALL_STATE_KEY = 'mempa_daily_call_v1';
 const CALL_ONCE_KEY = 'mempa_call_once_v1';
 
+/** A guest has been through the four steps once */
+const TRIED_KEY = 'mempa_tried_v1';
+
 export default function App() {
   const [state, setState] = useState<MempaReadState>(() => loadMempaState());
   const [authLoading, setAuthLoading] = useState(true);
@@ -356,6 +359,15 @@ export default function App() {
     else setActiveTab((tab) => (tab === 'reader' ? 'today' : tab));
     setLoadedFor(id);
   };
+  /** They tapped "Try it in 3 minutes" just now, so it starts, first visit or not */
+  const askedToTryRef = useRef(false);
+  const [hasTried, setHasTried] = useState(() => {
+    try {
+      return window.localStorage.getItem(TRIED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const startTry = () => {
     setTryOut('ring');
     setRingingBookId(DEMO_BOOK_ID);
@@ -377,10 +389,12 @@ export default function App() {
     if (accountId === 'demo') {
       markGuestTab();
       showLibraryRef.current(loadSarvamDemoState(), accountId);
-      if (hasSeenWelcome() || opensByLinkRef.current) return;
+      const wantsTry = askedToTryRef.current || !hasSeenWelcome();
+      askedToTryRef.current = false;
+      if (!wantsTry || opensByLinkRef.current) return;
       // Someone who already named their own book on the homepage goes straight to it.
       if (landingWishRef.current?.book) setWelcomeOpen(true);
-      else startTryRef.current();
+      else if (loadSarvamDemoState().books.some((b) => b.id === DEMO_BOOK_ID)) startTryRef.current();
       return;
     }
     setSyncAccount(accountId);
@@ -441,6 +455,8 @@ export default function App() {
   }, [isLibrarySettled, accountId]);
 
   const handleResetSarvamDemo = () => {
+    window.localStorage.removeItem(TRIED_KEY);
+    setHasTried(false);
     const fresh = resetSarvamDemoState();
     setState(fresh);
     setActiveTab('today');
@@ -3552,7 +3568,8 @@ export default function App() {
   const goalFitKey = getGoalFitKey(statedGoals, unfinishedBooks);
   const getPick = (excludeId?: string) =>
     pickBook({
-      books: state.books,
+      // Once there is something of their own, the sample stops being suggested.
+      books: state.books.some((b) => b.id !== DEMO_BOOK_ID && !b.archived && !b.finished) ? state.books.filter((b) => b.id !== DEMO_BOOK_ID) : state.books,
       commitments: state.readingCommitments || [],
       sessions: guidedSessions,
       skips: state.bookSkips || [],
@@ -3836,6 +3853,22 @@ export default function App() {
     }, 5 * 60_000);
     return () => window.clearTimeout(timer);
   }, [ringingBookId, uiLang]);
+
+  const isTryDone = Boolean(call?.isTry && call.phase === 'done');
+  useEffect(() => {
+    if (!isTryDone) return;
+    setHasTried(true);
+    try {
+      window.localStorage.setItem(TRIED_KEY, '1');
+    } catch {
+      // Private mode: Today offers the call once more.
+    }
+  }, [isTryDone]);
+  const canTry = isSarvamDemoUser && state.books.some((b) => b.id === DEMO_BOOK_ID);
+  const hasOwnBooks = state.books.some((b) => !b.archived && b.id !== DEMO_BOOK_ID);
+  const hasHadSitting = guidedSessions.length > 0 || (isSarvamDemoUser && hasTried);
+  // Someone new sees one next step. The full page comes once they have been through them.
+  const todayStep = !hasHadSitting ? 'call' : !hasOwnBooks ? 'own' : !dailyCall.enabled ? 'time' : null;
 
   const ringingBook = state.books.find((b) => b.id === ringingBookId) || null;
   // Signing in swaps the library, so ring again with a book that is really there.
@@ -4318,6 +4351,7 @@ export default function App() {
         googleClientId={authSession.googleClientId}
         configured={authSession.configured}
         onSignedIn={(user) => {
+          askedToTryRef.current = user.provider !== 'google';
           setAuthSession((prev) => ({ ...prev, authenticated: true, user }));
           const wish = takeWish();
           setLandingWish(wish);
@@ -4460,11 +4494,16 @@ export default function App() {
               weeklyReflections={state.weeklyReflections || []}
               onSaveWeeklyReflection={handleSaveWeeklyReflection}
               pick={todayPick}
+              step={todayStep}
+              onRingMe={() => {
+                if (canTry && todayStep === 'call') startTry();
+                else setRingingBookId(callBook?.id || null);
+              }}
               onSkipBook={setSkipBookId}
               getPlan={getPlan}
               guidedSessions={guidedSessions}
               onStartSession={(bookId, minutes) => mempaCall.start(bookId, minutes)}
-              dailyCall={{ ...dailyCall, phone: phoneCall, onTry: () => setRingingBookId(callBook?.id || null) }}
+              dailyCall={{ ...dailyCall, phone: phoneCall }}
               onOpenBook={handleOpenBook}
               onSplitBookIntoParts={handleSplitBookIntoParts}
               onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
@@ -5039,7 +5078,7 @@ export default function App() {
           onHangUp={mempaCall.hangUp}
         />
       ) : (
-        activeTab !== 'reader' && (
+        activeTab !== 'reader' && !(activeTab === 'today' && todayStep === 'call') && (
           <button type="button" className="ask-mempa" onClick={() => talkToMempa({ surface: currentVoiceSurface, focusBook: null })} aria-label={t('Ask Mempa', 'Mempa se poochho')}>
             <Mic size={20} aria-hidden="true" /> <span>{t('Ask Mempa', 'Mempa se poochho')}</span>
           </button>

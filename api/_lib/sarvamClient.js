@@ -107,10 +107,16 @@ export function extractJsonObject(text) {
   const firstBrace = candidate.indexOf('{');
   const lastBrace = candidate.lastIndexOf('}');
   if (firstBrace === -1 || lastBrace === -1 || lastBrace <= firstBrace) return null;
+  const json = candidate.slice(firstBrace, lastBrace + 1);
   try {
-    return JSON.parse(candidate.slice(firstBrace, lastBrace + 1));
+    return JSON.parse(json);
   } catch {
-    return null;
+    // The model sometimes forgets the comma between two lines. The rest of its answer is fine.
+    try {
+      return JSON.parse(json.replace(/(["\d\]}]|true|false|null)([ \t]*\r?\n\s*)(?="[^"\n]+"\s*:)/g, '$1,$2'));
+    } catch {
+      return null;
+    }
   }
 }
 

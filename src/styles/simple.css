@@ -477,3 +477,18 @@ html:is([lang='hi'], [lang='bn'], [lang='gu'], [lang='kn'], [lang='ml'], [lang='
 .try-step i { inline-size: 18px; block-size: 4px; border-radius: 2px; background: currentColor; opacity: 0.25; }
 .try-step i[data-on='true'] { background: var(--brand-coral); opacity: 1; }
 .guest-work-list { margin: 0; padding-inline-start: 1.2rem; display: grid; gap: 0.35rem; font-weight: 600; }
+
+/* Today, for someone new: one next step */
+.today-next { justify-items: start; gap: 1.25rem; padding: clamp(1.6rem, 5vw, 3rem); }
+.today-next h1 { color: #fcf9f4; }
+.today-next p { max-inline-size: 34rem; font-size: 1.08rem; }
+.today-next .call-answer { display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem; min-block-size: 60px; padding: 0 2.25rem; border-radius: 999px; font: 600 1.18rem var(--font-sans); }
+.today-next .today-next-book { font-size: 0.98rem; }
+.today-next-book strong { color: #fcf9f4; font-weight: 600; }
+.today-own { padding: clamp(1.5rem, 4vw, 2.25rem); border: 1px solid var(--border-strong); border-radius: 28px; background: var(--bg-card); }
+.today-own > p { margin: 0.6rem 0 0; line-height: 1.55; color: var(--ink-secondary); }
+.today-time { padding: 1.5rem 2rem; border: 1px solid var(--border-strong); border-radius: 28px; background: var(--bg-card); }
+@media (max-width: 640px) {
+  .today-next .call-answer { inline-size: 100%; }
+  .today-time { padding: 1.4rem; border-radius: 22px; }
+}

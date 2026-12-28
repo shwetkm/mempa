@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { BookMarked, BookOpen, FileText, Globe, Headphones, Mic, Minus, Plus } from 'lucide-react';
+import { BookMarked, BookOpen, FileText, Globe, Headphones, Mic, Minus, Phone, Plus } from 'lucide-react';
 import type {
   AccountabilityCheckInRecord,
   AccountabilityResolution,
@@ -57,6 +57,10 @@ type TodayViewProps = {
   onSaveWeeklyReflection?: (entry: Omit<WeeklyReflectionEntry, 'id' | 'weekKey' | 'createdAt'>) => void;
   pick: BookPick;
   onSkipBook: (bookId: string) => void;
+  /** One thing at a time for someone new. 'call': no call yet. 'own': tried the sample only. 'time': no daily time yet. */
+  step: 'call' | 'own' | 'time' | null;
+  /** Mempa rings on this screen, now */
+  onRingMe: () => void;
   /** How long the next sitting of this book should be, and why */
   getPlan: (book: Book) => SessionPlan;
   guidedSessions: GuidedSession[];
@@ -115,6 +119,8 @@ export function TodayView({
   personalizationProfile,
   pick,
   onSkipBook,
+  step,
+  onRingMe,
   getPlan,
   guidedSessions,
   onStartSession,
@@ -192,6 +198,69 @@ export function TodayView({
       : undefined;
   const otherPlans = allActiveCommitments.filter((c) => c.book.id !== book?.id);
 
+  const addButtons = (
+    <div className="today-actions">
+      <button type="button" className="btn btn-primary" onClick={() => onOpenAddBook('url')}>
+        <Globe size={16} /> {t('Paste a link', 'Link daalo')}
+      </button>
+      <button type="button" className="btn" onClick={() => onOpenAddBook('pdf')}>
+        <FileText size={16} /> {t('Upload a PDF', 'PDF daalo')}
+      </button>
+      <button type="button" className="btn" onClick={() => onOpenAddBook('physical')}>
+        <BookMarked size={16} /> {t('A paper book', 'Kaagaz wali book')}
+      </button>
+    </div>
+  );
+
+  if (book && step === 'call') {
+    return (
+      <div className="page-container today-simple">
+        <section className="today-date today-next">
+          <h1>{t('Let Mempa call you', 'Mempa ko call karne do')}</h1>
+          <p>
+            {t(
+              'It rings on this screen. You read for a few minutes, then say what you remember. Mempa helps with both.',
+              'Isi screen par ring hoga. Kuch minute padho, phir bolo kya yaad raha. Dono mein Mempa saath hai.',
+            )}
+          </p>
+          <button type="button" className="call-answer" onClick={onRingMe}>
+            <Phone size={20} aria-hidden="true" /> {t('Call me now', 'Abhi call karo')}
+          </button>
+          <p className="today-next-book">
+            {t('You will read', 'Aap padhoge')}: <strong className={detectIndicScriptClass(book.title)}>{shortTitle(book.title)}</strong>
+          </p>
+          <div className="today-else">
+            <button type="button" onClick={() => onOpenBook(book.id)}>
+              <BookOpen size={16} aria-hidden="true" /> {t('Read without a call', 'Bina call ke padho')}
+            </button>
+          </div>
+        </section>
+        {dailyCall.enabled && <DailyCall key={dailyCall.time} {...dailyCall} />}
+      </div>
+    );
+  }
+
+  if (book && step === 'own') {
+    return (
+      <div className="page-container today-simple">
+        <section className="today-own">
+          <h1>{t('Now read something of your own', 'Ab apna kuch padho')}</h1>
+          <p>{t('Add one thing you have been meaning to read. Mempa does the same with it.', 'Ek cheez daalo jo kab se padhni hai. Mempa uske saath bhi yahi karegi.')}</p>
+          {addButtons}
+        </section>
+        <section className="today-recall">
+          <div>
+            <h2>{t('Or carry on with the sample', 'Ya sample hi aage padho')}</h2>
+            <p className={detectIndicScriptClass(book.title)}>{shortTitle(book.title)}</p>
+          </div>
+          <button type="button" className="btn" onClick={onRingMe}>
+            <Phone size={16} aria-hidden="true" /> {t('Call me now', 'Abhi call karo')}
+          </button>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="page-container today-simple">
       {isSampleShelf && (
@@ -249,6 +318,9 @@ export function TodayView({
             </div>
           </div>
           <div className="today-else">
+            <button type="button" onClick={onRingMe}>
+              <Phone size={16} aria-hidden="true" /> {t('Call me now', 'Abhi call karo')}
+            </button>
             {book.format !== 'physical_book' && (
               <button type="button" onClick={() => onOpenBook(book.id, true)}>
                 <Headphones size={16} aria-hidden="true" /> {t('Listen instead', 'Sunna hai')}
@@ -272,17 +344,13 @@ export function TodayView({
       ) : (
         <section className="today-empty">
           <h2>{t('Add one thing you want to finish', 'Ek cheez daalo jo poori karni hai')}</h2>
-          <div className="today-actions">
-            <button type="button" className="btn btn-primary" onClick={() => onOpenAddBook('url')}>
-              <Globe size={16} /> {t('Paste a link', 'Link daalo')}
-            </button>
-            <button type="button" className="btn" onClick={() => onOpenAddBook('pdf')}>
-              <FileText size={16} /> {t('Upload a PDF', 'PDF daalo')}
-            </button>
-            <button type="button" className="btn" onClick={() => onOpenAddBook('physical')}>
-              <BookMarked size={16} /> {t('A paper book', 'Kaagaz wali book')}
-            </button>
-          </div>
+          {addButtons}
+        </section>
+      )}
+
+      {book && step === 'time' && (
+        <section className="today-time">
+          <DailyCall key={dailyCall.time} {...dailyCall} />
         </section>
       )}
 
@@ -315,7 +383,7 @@ export function TodayView({
           </ol>
           {weekly.lastWeek > 0 && <p>{t(`The week before: ${weekly.lastWeek}`, `Pichhle hafte: ${weekly.lastWeek}`)}</p>}
         </section>
-        {book && <DailyCall key={dailyCall.time} {...dailyCall} />}
+        {book && step !== 'time' && <DailyCall key={dailyCall.time} {...dailyCall} />}
       </div>
 
       {(otherPlans.length > 0 || dueCheckIns.length > 0) && (

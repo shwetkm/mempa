@@ -15,12 +15,11 @@ export type DailyCallProps = {
   /** Length of the next sitting, for the calendar slot */
   minutes?: number;
   onChange: (next: { enabled: boolean; time: string }) => void;
-  onTry?: () => void;
   phone?: PhoneCallControl;
 };
 
 /** The daily reading time. Mempa rings their phone unless they say no, then this stays out of the way. */
-export function DailyCall({ enabled, time, minutes, onChange, onTry, phone }: DailyCallProps) {
+export function DailyCall({ enabled, time, minutes, onChange, phone }: DailyCallProps) {
   const t = useT();
   const lang = useUiLang();
   const [draft, setDraft] = useState(time);
@@ -37,12 +36,6 @@ export function DailyCall({ enabled, time, minutes, onChange, onTry, phone }: Da
     onChange({ enabled: true, time: draft });
     setIsEditing(false);
   };
-
-  const tryCall = onTry && (
-    <button type="button" className="recall-link" onClick={onTry}>
-      {t('Try a call on this screen', 'Isi screen par call try karo')}
-    </button>
-  );
 
   if (isChoosing) {
     return (
@@ -105,7 +98,6 @@ export function DailyCall({ enabled, time, minutes, onChange, onTry, phone }: Da
             </div>
           </>
         )}
-        {!isEditing && tryCall}
       </form>
     );
   }
@@ -128,7 +120,6 @@ export function DailyCall({ enabled, time, minutes, onChange, onTry, phone }: Da
       </div>
       {phone && <PhoneCall key={String(hasDeclinedCalls())} control={phone} />}
       <CalendarButtons time={time} minutes={minutes} />
-      {tryCall}
     </div>
   );
 }
