@@ -18,7 +18,8 @@ export default async function handler(req, res) {
   const offset = Math.max(0, Number(body.offset) || 0);
 
   const authUser = getVerifiedSession(req);
-  const sql = authUser?.sub ? await getMempaSqlClient() : null;
+  const isGuest = authUser?.provider === 'demo';
+  const sql = authUser?.sub && !isGuest ? await getMempaSqlClient() : null;
 
   if (!sql || !authUser?.sub) {
     return res.status(200).json({
@@ -34,7 +35,7 @@ export default async function handler(req, res) {
 
   try {
     const page = await queryPaginatedMemoryFeed(sql, {
-      userId: authUser.sub,
+      userId: `google:${authUser.sub}`, // must match the key used by readloop-sync
       category,
       theme,
       limit,

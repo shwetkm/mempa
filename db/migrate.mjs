@@ -40,8 +40,18 @@ const targetFiles =
     : allFiles.filter((f) => !f.endsWith('_down.sql'));
 
 function splitStatements(sqlText) {
-  return sqlText
-    .split(/;\s*(?:\r?\n|$)/)
+  // A `;` inside a $$ … $$ block belongs to that block, so only split outside them.
+  const statements = [''];
+  for (const part of sqlText.split(/(\$\$[\s\S]*?\$\$)/)) {
+    if (part.startsWith('$$')) {
+      statements[statements.length - 1] += part;
+      continue;
+    }
+    const [first, ...rest] = part.split(/;\s*(?:\r?\n|$)/);
+    statements[statements.length - 1] += first;
+    statements.push(...rest);
+  }
+  return statements
     .map((s) =>
       s
         .split(/\r?\n/)

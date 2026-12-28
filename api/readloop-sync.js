@@ -11,14 +11,9 @@ import {
 import { getEmbeddingProviderInfo } from './_lib/embeddings.js';
 import { getWebSearchProviderInfo } from './_lib/webSearch.js';
 
-/**
- * Signed-in readers get their own namespaced row. Unsigned callers may only use a plain local id:
- * without this check anyone could read an account's library by sending its "google:<id>" key.
- */
-function resolveSyncUserId(session, requested) {
-  if (session) return `google:${session.sub}`;
-  const id = String(requested || 'local-reader').slice(0, 120);
-  return /^\s*(google|demo):/i.test(id) ? null : id;
+/** Only signed-in readers have a cloud library, and only their own: an id sent by the caller is never trusted. */
+function resolveSyncUserId(session) {
+  return session ? `google:${session.sub}` : null;
 }
 
 const GUEST_RESPONSE = {
@@ -52,7 +47,7 @@ export default async function handler(req, res) {
       }
       const session = getVerifiedSession(req);
       if (session?.provider === 'demo') return res.status(200).json(GUEST_RESPONSE);
-      const userId = resolveSyncUserId(session, req.query?.userId);
+      const userId = resolveSyncUserId(session);
       if (!userId) return res.status(403).json({ error: 'Please sign in to open this library.' });
       const pulled = await fetchMempaSnapshot(sql, userId);
       return res.status(200).json({
@@ -94,7 +89,7 @@ export default async function handler(req, res) {
   try {
     const session = getVerifiedSession(req);
     if (session?.provider === 'demo') return res.status(200).json(GUEST_RESPONSE);
-    const userId = resolveSyncUserId(session, body.userId);
+    const userId = resolveSyncUserId(session);
     if (!userId) return res.status(403).json({ configured: true, synced: false, error: 'Please sign in to open this library.' });
 
     if (action === 'semantic-search') {
