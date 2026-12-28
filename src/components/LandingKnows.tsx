@@ -28,7 +28,7 @@ export function LandingKnows() {
     <section className="lp-knows" aria-labelledby="lp-knows">
       <h2 id="lp-knows">{t('Mempa gets to know you', 'Mempa aapko jaanne lagti hai')}</h2>
       <p className="lp-lead">
-        {t('It remembers what you tell it and notices how you read. Then it changes your reading to suit you.', 'Jo aap batao, yaad rakhti hai. Aap kaise padhte ho, dekhti hai. Phir padhai aapke hisaab se badalti hai.')}
+        {t('It remembers what you tell it, notices how you read, and changes your reading to suit you.', 'Jo batao yaad rakhti hai, kaise padhte ho dekhti hai, aur padhai aapke hisaab se badalti hai.')}
       </p>
       <ol>
         <li aria-hidden="true">
@@ -48,31 +48,11 @@ export function LandingKnows() {
         ))}
       </ol>
       <p className="lp-knows-foot">
-        {t('This is an example. You can see everything Mempa knows about you, and change or delete any of it.', 'Yeh ek example hai. Mempa aapke baare mein jo bhi jaanti hai, sab dekh sakte ho, badal ya hata sakte ho.')}
+        {t('This is an example. You can see, change or delete anything Mempa knows about you.', 'Yeh ek example hai. Mempa jo bhi jaanti hai, aap dekh, badal ya hata sakte ho.')}
       </p>
-      <div className="lp-plan">
-        <div>
-          <h3>{t('50 things saved? Mempa plans your week', '50 cheezein save hain? Mempa hafta plan karti hai')}</h3>
-          <p>
-            {t(
-              'It spreads your books and articles over the days ahead, using what it knows about you. Missed a day? The plan moves with you. Or just say, “Move this to Saturday.”',
-              'Jo aapke baare mein jaanti hai, usse aapki books aur articles ko aane wale dinon mein baant deti hai. Ek din chhoot gaya? Plan khud badal jaata hai. Ya bas bolo, “Isse Saturday ko kar do.”',
-            )}
-          </p>
-        </div>
-        <ol>
-          {[
-            [t('Today', 'Aaj'), t('Your book on saving', 'Saving wali book'), t('8 minutes', '8 minute')],
-            [t('Tomorrow', 'Kal'), t('The article you saved in June', 'June mein save kiya article'), t('Finish it', 'Poora')],
-            [t('Saturday', 'Saturday'), t('Your novel', 'Aapka novel'), t('15 minutes', '15 minute')],
-          ].map(([day, what, much]) => (
-            <li key={day}>
-              <b>{day}</b>
-              <span>{what}</span>
-              <em>{much}</em>
-            </li>
-          ))}
-        </ol>
+      <div className="lp-plan-line">
+        <h3>{t('50 things saved? Mempa plans your week', '50 cheezein save hain? Mempa hafta plan karti hai')}</h3>
+        <p>{t('Missed a day? The plan moves with you. Or just say, “Move this to Saturday.”', 'Ek din chhoot gaya? Plan khud badal jaata hai. Ya bas bolo, “Isse Saturday ko kar do.”')}</p>
       </div>
     </section>
   );

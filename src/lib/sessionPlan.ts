@@ -286,3 +286,6 @@ export function isOneOffDue(at: number | null, now = Date.now()): boolean {
 
 /** Said when the minutes come from the reader's own plan. */
 export const PLANNED_MINUTES_REASON: [string, string] = ['The time you set in your plan.', 'Jo time aapne plan mein rakha hai.'];
+
+/** Said when the reader told Mempa a book feels too long. */
+export const SHORT_PART_REASON: [string, string] = ['A short part, as you asked.', 'Chhota hissa, jaisa aapne kaha.'];

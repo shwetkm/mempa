@@ -618,3 +618,27 @@ dialog.add-dialog { inline-size: min(560px, calc(100dvw - 1.5rem)); border-radiu
   .lp-plan li { grid-template-columns: 5.5rem minmax(0, 1fr); }
   .lp-plan em { grid-column: 2; }
 }
+
+.plan-why .recall-link { font-size: inherit; }
+.plan-days > li[data-today='true'] .recall-link { color: #d5fae2; }
+.plan-forget { min-inline-size: 40px; min-block-size: 40px; color: var(--ink-secondary); }
+.memory-about { scroll-margin-block-start: 5rem; }
+.lp-film { position: relative; inline-size: 100%; max-inline-size: 30rem; justify-self: center; border-radius: 28px; overflow: hidden; background: #032517; box-shadow: 0 18px 48px rgba(3, 37, 23, 0.16); }
+.lp-film video { display: block; inline-size: 100%; block-size: auto; aspect-ratio: 9 / 10; }
+.lp-film-bar { display: flex; justify-content: space-between; align-items: center; min-block-size: 64px; padding: 0.5rem 0.8rem; }
+.lp-film-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; min-inline-size: 44px; min-block-size: 44px; padding: 0 0.8rem; border: 0; border-radius: 999px; background: rgba(252, 249, 244, 0.12); color: #fcf9f4; font: 600 0.95rem var(--font-sans); cursor: pointer; }
+.lp-film-btn:focus-visible { outline: 3px solid #f5d97e; outline-offset: 2px; }
+.lp-film-sound { padding-inline: 1.1rem; background: #d5fae2; color: #032517; }
+.lp-film-end { position: absolute; inset-inline: 1rem; inset-block-start: 58%; display: grid; justify-items: center; }
+.lp-film-end .btn-primary { background: #d5fae2; color: #032517; }
+.lp-plan-line { margin-block-start: 2.25rem; }
+.lp-knows .lp-plan-line p { margin-block-start: 0.4rem; color: var(--ink-secondary); }
+.lp-folds .lp-reader { padding-block: 0 2.5rem; }
+.lp-film-volume { display: flex; align-items: center; gap: 0.7rem; }
+.lp-film-volume input { appearance: none; inline-size: 8.5rem; block-size: 44px; margin: 0; background: none; cursor: pointer; }
+.lp-film-volume input::-webkit-slider-runnable-track { block-size: 6px; border-radius: 9px; background: linear-gradient(90deg, #d5fae2 var(--level), rgba(252, 249, 244, 0.28) var(--level)); }
+.lp-film-volume input::-webkit-slider-thumb { appearance: none; inline-size: 20px; block-size: 20px; margin-block-start: -7px; border-radius: 50%; background: #d5fae2; }
+.lp-film-volume input::-moz-range-track { block-size: 6px; border-radius: 9px; background: rgba(252, 249, 244, 0.28); }
+.lp-film-volume input::-moz-range-progress { block-size: 6px; border-radius: 9px; background: #d5fae2; }
+.lp-film-volume input::-moz-range-thumb { inline-size: 20px; block-size: 20px; border: 0; border-radius: 50%; background: #d5fae2; }
+.lp-film-volume input:focus-visible { outline: 3px solid #f5d97e; outline-offset: 2px; border-radius: 9px; }

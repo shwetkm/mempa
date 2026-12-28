@@ -1,5 +1,5 @@
 import { LANGUAGE_CHOICES } from '../lib/languages';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Check,
@@ -31,6 +31,7 @@ import type {
   ReadingCommitment,
   ReadingGoal,
   ReadingSessionRecord,
+  ReadingPlannerSettings,
   RecallSession,
   StructuredMemoryItem,
   UserMemory,
@@ -44,9 +45,16 @@ import { collectUnifiedStructuredMemories } from '../lib/memoryEngine';
 import { buildLivingThemes, exportMemoryAsMarkdown } from '../lib/memoryThemes';
 import { formatTimestamp } from '../lib/srs';
 import { useT } from '../lib/uiText';
+import { PlanMemory } from './PlanMemory';
 import { RememberedIdeas } from './RememberedIdeas';
 
 type MyMemoryViewProps = {
+  planner: ReadingPlannerSettings;
+  onChangePlanner: (change: (prev: ReadingPlannerSettings) => ReadingPlannerSettings) => void;
+  onOpenPlan: () => void;
+  /** Arrived from a link in the plan, so this part is open and in view */
+  startOpen: boolean;
+  onLeave: () => void;
   books: Book[];
   collections: Collection[];
   recalls: RecallSession[];
@@ -91,6 +99,11 @@ const OBS_TONE: Record<ObservedReadingPattern['kind'], string> = {
 };
 
 export function MyMemoryView({
+  planner,
+  onChangePlanner,
+  onOpenPlan,
+  startOpen,
+  onLeave,
   onSayAgain,
   books,
   collections,
@@ -117,6 +130,15 @@ export function MyMemoryView({
   onOpenBook,
 }: MyMemoryViewProps) {
   const t = useT();
+  const aboutRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!startOpen || !aboutRef.current) return;
+    aboutRef.current.open = true;
+    aboutRef.current.scrollIntoView();
+    onLeave();
+    // Once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [priorityDraft, setPriorityDraft] = useState('');
   const [patternDraft, setPatternDraft] = useState('');
   const [styleDraft, setStyleDraft] = useState('');
@@ -306,7 +328,7 @@ export function MyMemoryView({
       </header>
       <RememberedIdeas recalls={recalls} books={books} onSayAgain={onSayAgain} onOpenBook={onOpenBook} />
 
-      <details className="memory-about">
+      <details ref={aboutRef} className="memory-about">
         <summary>{t('What Mempa knows about you', 'Mempa aapke baare mein kya jaanti hai')}</summary>
         <p>
           {t(
@@ -386,6 +408,8 @@ export function MyMemoryView({
           </button>
         </form>
       </section>
+
+      <PlanMemory settings={planner} books={books} onChange={onChangePlanner} onOpenPlan={onOpenPlan} />
 
       {/* 2. When You Finish vs. Drop Off */}
       <section className="memory-pillar-card" aria-label="Reading completion and drop-off patterns">

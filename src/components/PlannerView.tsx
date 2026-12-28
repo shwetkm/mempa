@@ -16,7 +16,9 @@ type PlannerViewProps = {
   /** A weekday they never read on */
   suggestedDayOff: number | null;
   laterBooks: Book[];
-  whyThis: (book: Book) => Line;
+  /** Why Mempa put it here, and which memory that came from */
+  whyThis: (book: Book) => { reason: Line; from: 'goal' | 'date' | null };
+  onChangeWhy: (from: 'goal' | 'date', bookId: string) => void;
   onChange: (patch: Partial<ReadingPlannerSettings>) => void;
   /** A date moves it there. Null keeps it out of the plan. */
   onMove: (bookId: string, date: string | null) => void;
@@ -41,6 +43,7 @@ export function PlannerView({
   suggestedDayOff,
   laterBooks,
   whyThis,
+  onChangeWhy,
   onChange,
   onMove,
   onBringBack,
@@ -162,6 +165,7 @@ export function PlannerView({
                 {day.items.map(({ book, minutes, finishes, chosenByReader }, n) => {
                   const isFirst = !seen.has(book.id);
                   seen.add(book.id);
+                  const why = whyThis(book);
                   return (
                     <article key={book.id}>
                       <Cover book={book} />
@@ -171,7 +175,20 @@ export function PlannerView({
                           {t(`${minutes} minutes`, `${minutes} minute`)}
                           {finishes && <b> · {t('you finish it', 'poori ho jayegi')}</b>}
                         </p>
-                        {isFirst && <p className="plan-why">{chosenByReader ? t('You chose this day.', 'Yeh din aapne chuna.') : t(...whyThis(book))}</p>}
+                        {isFirst && (
+                          <p className="plan-why">
+                            {chosenByReader ? t('You chose this day.', 'Yeh din aapne chuna.') : t(...why.reason)}
+                            {settings.short?.includes(book.id) && ` ${t('In short parts, as you asked.', 'Chhote hisson mein, jaisa aapne kaha.')}`}
+                            {!chosenByReader && why.from && (
+                              <>
+                                {' '}
+                                <button type="button" className="recall-link" onClick={() => onChangeWhy(why.from!, book.id)}>
+                                  {why.from === 'goal' ? t('Change your goals', 'Goals badlo') : t('Change the date', 'Date badlo')}
+                                </button>
+                              </>
+                            )}
+                          </p>
+                        )}
                       </div>
                       <div className="plan-item-actions">
                         {i === 0 && n === 0 && (

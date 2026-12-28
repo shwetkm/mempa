@@ -5,6 +5,10 @@ import { MAX_SESSION, MIN_SESSION } from './sessionPlan';
 export const PLAN_DAYS = 28;
 /** Longer than this is a "long read"; every third day goes to the other kind, so neither pile is forgotten. */
 const LONG_READ = 60;
+/** Minutes at a time for a book the reader finds too long */
+export const SHORT_PART = 5;
+/** Put off this many times, a book is worth asking about */
+export const PUT_OFF_LIMIT = 3;
 const MAX_PER_DAY = 3;
 const DAY_MS = 86_400_000;
 
@@ -122,7 +126,9 @@ export function buildReadingPlan(params: {
         const book = chosen || urgent || other || open[0];
         const remaining = left.get(book.id)!;
         // Never leave a scrap of a minute or two for another day.
-        const minutes = remaining - room < MIN_SESSION ? remaining : room;
+        // A finish date needs the full time, so short parts wait until there is none.
+        const most = settings.short?.includes(book.id) && !targets.has(book.id) ? Math.min(room, SHORT_PART) : room;
+        const minutes = remaining - most < MIN_SESSION ? remaining : most;
         const finishes_ = minutes >= remaining;
         left.set(book.id, remaining - minutes);
         room -= minutes;
@@ -142,4 +148,10 @@ export function buildReadingPlan(params: {
     late.push({ book, targetDate, finishOn, minutesNeeded: Math.ceil(minutesToFinish(book) / readingDaysUntil(now, targetDate)) });
   }
   return { days, finishes, late, waiting: ranked.filter((b) => !planned.has(b.id)) };
+}
+
+/** True when this move puts the book later than the plan had it. Bringing one forward is not putting it off. */
+export function isPuttingOff(plan: ReadingPlan, bookId: string, date: string): boolean {
+  const planned = plan.days.find((d) => d.items.some((x) => x.book.id === bookId))?.date;
+  return Boolean(planned && date > planned);
 }

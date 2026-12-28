@@ -947,7 +947,7 @@ AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested 
 20. schedule_call: {"inMinutes": number} — You ring them to read. 0 means right now. Use for "call me in 20 minutes" or "call me now". For every day, use update_preferences with remindersEnabled and reminderTime.
 21. end_call: {} — Hangs up the current call.
 22. add_book: {"title": "<name they said, or empty>"} — Opens the window for adding a book that is NOT in USER LIBRARY. Use it whenever they want to read or add something they do not have yet. Never say a book is added; say you are opening the window.
-23. plan_reading: {"action": "move"|"later"|"minutes"|"days_off", "bookId": "<exact id>"?, "day": "today"|"tomorrow"|"sun"|"mon"|"tue"|"wed"|"thu"|"fri"|"sat"?, "date": "YYYY-MM-DD"?, "minutes": number|null?, "daysOff": ["sun"|"mon"|"tue"|"wed"|"thu"|"fri"|"sat", ...]?} — Changes the READING PLAN. "move" puts a book on one day: give "day", and "date" only when they name a date ("इसे Saturday को कर दो", "read this tomorrow"). "later" keeps it out of the plan ("not this month"). "minutes" sets reading minutes for every day; null lets you choose again. "days_off" replaces ALL days off ("no reading on Sunday"; [] for none).
+23. plan_reading: {"action": "move"|"later"|"shorter"|"keep"|"minutes"|"days_off", "bookId": "<exact id>"?, "day": "today"|"tomorrow"|"sun"|"mon"|"tue"|"wed"|"thu"|"fri"|"sat"?, "date": "YYYY-MM-DD"?, "minutes": number|null?, "daysOff": ["sun"|"mon"|"tue"|"wed"|"thu"|"fri"|"sat", ...]?} — Changes the READING PLAN. "move" puts a book on one day: give "day", and "date" only when they name a date ("इसे Saturday को कर दो", "read this tomorrow"). "later" keeps it out of the plan ("not this month"). "shorter" reads that one book 5 minutes at a time ("it is too long"). "keep" leaves it as it is. "minutes" sets reading minutes for every day; null lets you choose again. "days_off" replaces ALL days off ("no reading on Sunday"; [] for none).
 
 RULES FOR TOOL CALLS:
 - FINISH DATE: "I want to finish X by Friday" ALWAYS needs set_reading_commitment with targetDate and targetDay in the same reply. Never say a date, plan or change is noted, set or saved unless you call its tool in this reply.
@@ -1515,6 +1515,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
         model: 'sarvam-105b',
         latencyMs: resp.latencyMs,
         ...applyConversationRules({
+          weekPlan: preferences.weekPlan,
           message,
           surface,
           activeBook,
@@ -1544,6 +1545,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
       }));
 
     const outcome = applyConversationRules({
+          weekPlan: preferences.weekPlan,
         message,
         surface,
         activeBook,

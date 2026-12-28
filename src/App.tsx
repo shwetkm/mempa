@@ -91,6 +91,7 @@ import {
   planNextSession,
   PLANNED_MINUTES_REASON,
   RHYTHM_MEMORY_ID,
+  SHORT_PART_REASON,
   shouldRing,
   type SessionPlan,
 } from './lib/sessionPlan';
@@ -165,7 +166,8 @@ import { createPaperBook } from './lib/paperBook';
 import { advancePdfProgress } from './lib/pdfProgress';
 import type { AccountabilityCheckInPrompt } from './lib/accountability';
 import { PlannerView } from './components/PlannerView';
-import { buildReadingPlan, dateKey, fromKey, learnDailyMinutes, NO_PLANNER, suggestDayOff } from './lib/readingPlan';
+import { PutOffDialog, type PutOffAnswer } from './components/PutOffDialog';
+import { buildReadingPlan, dateKey, fromKey, isPuttingOff, learnDailyMinutes, NO_PLANNER, PUT_OFF_LIMIT, SHORT_PART, suggestDayOff } from './lib/readingPlan';
 import { AddBookDialog, type ImportSourceTab } from './components/AddBookDialog';
 import { DEMO_BOOK_ID } from './data/sarvamDemoLibrary';
 import { TRY_MINUTES, TryGuide } from './components/TryGuide';
@@ -259,6 +261,10 @@ export default function App() {
   }>({ bookId: null, justAdded: false });
   const [voiceSelectedPassage, setVoiceSelectedPassage] = useState('');
   const [namedBook, setNamedBook] = useState<string | null>(null);
+  /** Moved to a later day three times: time to ask why */
+  const [putOffBookId, setPutOffBookId] = useState<string | null>(null);
+  /** Opens "What Mempa knows about you" straight away, when a link leads there */
+  const [showKnows, setShowKnows] = useState(false);
   const [readyBookId, setReadyBookId] = useState<string | null>(null);
   const [oldBooks, setOldBooks] = useState(0);
   /** Things a guest added in this browser, waiting for "yes, mine" */
@@ -3574,6 +3580,8 @@ export default function App() {
   const planner = state.readingPlanner || NO_PLANNER;
   const getPlan = (book: Book, now?: Date): SessionPlan => {
     const suggested = planNextSession({ sessions: guidedSessions, book, notes: statedNotes, now });
+    const hasDate = Boolean(getActiveCommitmentForBook(state.readingCommitments, book.id)?.targetDate);
+    if (planner.short?.includes(book.id) && !hasDate && suggested.minutes > SHORT_PART) return { ...suggested, minutes: SHORT_PART, reason: SHORT_PART_REASON };
     if (planner.minutesPerDay === null || suggested.minutes === Math.ceil(book.minutesLeft)) return suggested;
     // A length the reader set in their plan is theirs. Mempa only stops where the book does.
     return { ...suggested, minutes: Math.min(planner.minutesPerDay, Math.max(3, Math.ceil(book.minutesLeft || planner.minutesPerDay))), reason: PLANNED_MINUTES_REASON };
@@ -3606,17 +3614,29 @@ export default function App() {
       minutesReadToday,
     });
   const readingPlan = getReadingPlan();
-  const whyThis = (book: Book) => pickBook({ ...pickParams, books: [book] }).reason;
+  const whyThis = (book: Book) => pickBook({ ...pickParams, books: [book] });
   const savePlanner = (change: (prev: ReadingPlannerSettings) => ReadingPlannerSettings) =>
     setState((prev) => ({ ...prev, readingPlanner: change(prev.readingPlanner || NO_PLANNER) }));
   /** Moves a book to a day. Null keeps it out of the plan until the reader brings it back. */
-  const planBook = (bookId: string, date: string | null) => {
+  const planBook = (bookId: string, date: string | null, canAsk = false) => {
+    const times = (planner.putOff?.find((p) => p.bookId === bookId)?.times || 0) + (date && isPuttingOff(readingPlan, bookId, date) ? 1 : 0);
+    if (canAsk && date && times >= PUT_OFF_LIMIT) setPutOffBookId(bookId);
     // Choosing a day for a book is a clearer wish than having skipped it earlier.
     if (date && state.bookSkips?.some((s) => s.bookId === bookId)) handleDeleteStructuredMemory(skipMemoryId(bookId));
     savePlanner((prev) => ({
       ...prev,
       startOn: [...prev.startOn.filter((s) => s.bookId !== bookId && s.date >= localDateIso(0)), ...(date ? [{ bookId, date }] : [])],
       later: [...prev.later.filter((id) => id !== bookId), ...(date ? [] : [bookId])],
+      // Setting it aside answers the question, so the count starts again.
+      putOff: [...(prev.putOff || []).filter((p) => p.bookId !== bookId), ...(date && times ? [{ bookId, times }] : [])],
+    }));
+  };
+  const answerPutOff = (bookId: string, answer: PutOffAnswer) => {
+    if (answer === 'later') return planBook(bookId, null);
+    savePlanner((prev) => ({
+      ...prev,
+      short: answer === 'shorter' ? [...(prev.short || []).filter((id) => id !== bookId), bookId] : prev.short,
+      putOff: (prev.putOff || []).filter((p) => p.bookId !== bookId),
     }));
   };
   /** Today's book is whatever the plan says. Once today is read, or on a day off, it is simply the best fit. */
@@ -3845,7 +3865,7 @@ export default function App() {
   };
   const [callCheck, setCallCheck] = useState(0);
 
-  const canRing = Boolean(sessionUserId && callBook && !activeSession && !ringingBookId && !welcomeOpen && !guestWork.length && !readyBookId && !addBookState.open && !namedBook && (!call || call.phase === 'done' || call.phase === 'chat'));
+  const canRing = Boolean(sessionUserId && callBook && !activeSession && !ringingBookId && !welcomeOpen && !guestWork.length && !readyBookId && !putOffBookId && !addBookState.open && !namedBook && (!call || call.phase === 'done' || call.phase === 'chat'));
   const callBookId = callBook?.id;
   const callBookTitle = callBook?.title;
   useEffect(() => {
@@ -3998,6 +4018,11 @@ export default function App() {
       weekPlan: readingPlan.days
         .slice(0, 7)
         .map((d) => `${d.date} ${fromKey(d.date).toLocaleDateString('en-IN', { weekday: 'short' })}: ${d.isOff ? 'day off' : d.isDone ? 'done' : d.items.map((x) => `"${x.book.title.slice(0, 50)}" ${x.minutes} min${x.finishes ? ', finishes it' : ''}`).join(' + ') || 'nothing left'}`)
+        .concat(
+          (planner.putOff || [])
+            .filter((p) => p.times >= PUT_OFF_LIMIT)
+            .flatMap((p) => state.books.filter((b) => b.id === p.bookId && !b.finished).map((b) => `PUT OFF ${p.times} TIMES: "${b.title.slice(0, 50)}" (bookId="${b.id}")`)),
+        )
         .join('\n'),
       nextPick: callBook ? describePick(getPick(callBook.id)) : undefined,
     },
@@ -4042,6 +4067,7 @@ export default function App() {
         onPlanReading: (change) => {
           if (change.action === 'minutes') savePlanner((prev) => ({ ...prev, minutesPerDay: change.minutes }));
           else if (change.action === 'days_off') savePlanner((prev) => ({ ...prev, daysOff: change.daysOff }));
+          else if (change.action === 'answer') answerPutOff(change.bookId, change.answer);
           else planBook(change.bookId, change.date);
         },
         onAddBook: (title) => {
@@ -4639,7 +4665,12 @@ export default function App() {
               laterBooks={state.books.filter((b) => planner.later.includes(b.id) && !b.archived && !b.finished)}
               whyThis={whyThis}
               onChange={(patch) => savePlanner((prev) => ({ ...prev, ...patch }))}
-              onMove={planBook}
+              onMove={(bookId, date) => planBook(bookId, date, true)}
+              onChangeWhy={(from, bookId) => {
+                if (from === 'date') return setCommitmentModalState({ bookId, justAdded: false });
+                setShowKnows(true);
+                setActiveTab('memory');
+              }}
               onBringBack={(bookId) => savePlanner((prev) => ({ ...prev, later: prev.later.filter((id) => id !== bookId) }))}
               onMoveTarget={(bookId, targetDate) => {
                 const plan = getActiveCommitmentForBook(state.readingCommitments, bookId);
@@ -4808,6 +4839,11 @@ export default function App() {
 
           {activeTab === 'memory' && (
             <MyMemoryView
+              planner={planner}
+              onChangePlanner={savePlanner}
+              onOpenPlan={() => setActiveTab('plan')}
+              startOpen={showKnows}
+              onLeave={() => setShowKnows(false)}
               books={state.books}
               collections={collections}
               recalls={state.recalls}
@@ -5066,6 +5102,14 @@ export default function App() {
           if (id) mempaCall.start(id);
         }}
         onClose={() => setReadyBookId(null)}
+      />
+
+      <PutOffDialog
+        book={state.books.find((b) => b.id === putOffBookId) || null}
+        onAnswer={(answer) => {
+          if (putOffBookId) answerPutOff(putOffBookId, answer);
+          setPutOffBookId(null);
+        }}
       />
 
       <NotThisOneDialog

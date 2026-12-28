@@ -303,6 +303,10 @@ export type ReadingPlannerSettings = {
   startOn: Array<{ bookId: string; date: string }>;
   /** Kept out of the plan until the reader brings them back */
   later: string[];
+  /** Books that felt too long, read a few minutes at a time */
+  short?: string[];
+  /** How often each book was put off to a later day since Mempa last asked why */
+  putOff?: Array<{ bookId: string; times: number }>;
 };
 
 export type GoalFit = { bookId: string; goal: string; strength: number };

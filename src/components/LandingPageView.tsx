@@ -8,11 +8,10 @@ import {
 } from '../lib/googleAuth';
 import { useT } from '../lib/uiText';
 import { GoogleButton } from './GoogleButton';
-import { LandingCall } from './LandingCall';
+import { LandingFilm } from './LandingFilm';
 import { LandingFeatures } from './LandingFeatures';
 import { LandingKnows } from './LandingKnows';
 import { LandingReader } from './LandingReader';
-import { LandingStory } from './LandingStory';
 import { LangToggle } from './LangToggle';
 import { MempaBookmarkLogo } from './MempaCompanionVisuals';
 
@@ -68,16 +67,16 @@ export function LandingPageView({
 
   const steps = [
     [
-      t('Add something to read and pick a time', 'Jo padhna hai woh daalo, time chuno'),
-      t('A web article, a PDF, a digital book, or a paper book you own. Then say when you like to read.', 'Web article, PDF, digital book, ya kaagaz wali book. Phir batao kab padhna pasand hai.'),
+      t('Add something and pick a time', 'Kuch daalo aur time chuno'),
+      t('A web article, a PDF, a digital book, or a paper book.', 'Web article, PDF, digital book, ya kaagaz wali book.'),
     ],
     [
       t('Read for a few minutes', 'Bas kuch minute padho'),
-      t('At that time, Mempa calls or your calendar reminds you. If you get distracted, it notices through your camera and asks you back. The camera is optional.', 'Us time par Mempa call karti hai ya calendar yaad dilata hai. Dhyan bhatke toh camera se pehchaan kar wapas bulati hai. Camera zaroori nahi hai.'),
+      t('Mempa calls, or your calendar reminds you. Open Mempa, and your page is ready.', 'Mempa call karti hai, ya calendar yaad dilata hai. Mempa kholo, page ready milega.'),
     ],
     [
       t('Say what you remember', 'Jo yaad raha, bolo'),
-      t('Mempa asks one question, and asks again another day, so what you read stays with you.', 'Mempa ek sawaal poochhti hai, aur kisi aur din phir se, taaki padha hua yaad rahe.'),
+      t('Mempa asks one question, and asks again another day.', 'Mempa ek sawaal poochhti hai, aur kisi aur din phir se.'),
     ],
   ];
 
@@ -90,10 +89,6 @@ export function LandingPageView({
       ),
     ],
     [
-      t('Who is it for?', 'Yeh kiske liye hai?'),
-      t('Anyone who buys or saves things to read, and never gets to the end.', 'Un sabke liye jo books khareedte ya save karte hain, par poori nahi kar paate.'),
-    ],
-    [
       t('Does Mempa call my phone?', 'Kya Mempa mere phone par call karti hai?'),
       t(
         'Yes, at the time you choose, between 8 AM and 9:30 PM. Only invited numbers for now. Everyone else can use a daily calendar reminder.',
@@ -101,29 +96,15 @@ export function LandingPageView({
       ),
     ],
     [
+      t('Can I change or stop the calls?', 'Kya call ka time badal ya band kar sakte hain?'),
+      t(
+        'Any time, on the Today page. Stop them, and Mempa forgets your number. It never calls on a day you have already read.',
+        'Jab chaho, Today page par. Band karoge toh Mempa aapka number bhool jaati hai. Jis din aap padh chuke ho, us din call nahi aata.',
+      ),
+    ],
+    [
       t('Do I need to install an app?', 'Kya app install karna padega?'),
       t('No. Mempa runs in your browser. The call brings you back to the page you left.', 'Nahi. Mempa browser mein chalti hai. Call aapko wapas usi page par le aata hai.'),
-    ],
-    [
-      t('Who picks the book?', 'Book kaun chunta hai?'),
-      t(
-        'You add the books. Mempa suggests one for today, based on your goals and what you have started. You can always choose another.',
-        'Books aap daalte ho. Aapke goals aur adhoori books dekh kar Mempa aaj ke liye ek batati hai. Aap doosri bhi chun sakte ho.',
-      ),
-    ],
-    [
-      t('What can I read with it?', 'Ismein kya kya padh sakte hain?'),
-      t(
-        'Anything of yours: a web article, a PDF, a digital book, or a paper book from your shelf.',
-        'Jo bhi aapka hai: web article, PDF, digital book, ya shelf par rakhi kaagaz wali book.',
-      ),
-    ],
-    [
-      t('Can I read for longer?', 'Zyada der padhna ho toh?'),
-      t(
-        'Yes, as long as you like. Mempa just checks in when your time is up.',
-        'Haan, jitna mann ho. Time poora hone par Mempa bas ek baar poochh leti hai.',
-      ),
     ],
     [
       t('Do I need the camera?', 'Kya camera zaroori hai?'),
@@ -133,12 +114,11 @@ export function LandingPageView({
       ),
     ],
     [
-      t('Can I change the time?', 'Kya time badal sakte hain?'),
-      t('Yes. On Today, tap Change next to your reading time. The next call follows the new time.', 'Haan. Today par apne padhne ke time ke paas Badlo dabao. Agla call naye time par aayega.'),
-    ],
-    [
-      t('Can I stop the calls?', 'Kya call band kar sakte hain?'),
-      t('Any time, with one tap. Mempa then forgets your number. It never calls on a day you have already read.', 'Jab chaho, ek tap mein. Phir Mempa aapka number bhool jaati hai. Jis din aap padh chuke ho, us din call nahi aata.'),
+      t('Who picks the book?', 'Book kaun chunta hai?'),
+      t(
+        'You add the books. Mempa suggests one for today, based on your goals and what you have started. You can always choose another.',
+        'Books aap daalte ho. Aapke goals aur adhoori books dekh kar Mempa aaj ke liye ek batati hai. Aap doosri bhi chun sakte ho.',
+      ),
     ],
   ];
 
@@ -190,7 +170,7 @@ export function LandingPageView({
             )}
           </div>
 
-          <LandingCall startButton={tryButton} />
+          <LandingFilm startButton={tryButton} />
         </section>
 
         <section className="lp-steps" aria-labelledby="lp-steps">
@@ -206,19 +186,24 @@ export function LandingPageView({
           </ol>
         </section>
 
-        <LandingStory />
-
         <LandingKnows />
 
-        <LandingReader />
-
-        <details className="lp-more">
-          <summary>
-            {t('What happens on a call', 'Call par kya hota hai')}
-            <ChevronDown size={22} aria-hidden="true" />
-          </summary>
-          <LandingFeatures />
-        </details>
+        <div className="lp-folds">
+          <details className="lp-more">
+            <summary>
+              {t('Try the reader', 'Reader try karo')}
+              <ChevronDown size={22} aria-hidden="true" />
+            </summary>
+            <LandingReader />
+          </details>
+          <details className="lp-more">
+            <summary>
+              {t('What happens on a call', 'Call par kya hota hai')}
+              <ChevronDown size={22} aria-hidden="true" />
+            </summary>
+            <LandingFeatures />
+          </details>
+        </div>
 
         <section className="lp-answers" aria-labelledby="lp-answers">
           <h2 id="lp-answers">{t('Common questions', 'Aksar pooche jaane wale sawaal')}</h2>

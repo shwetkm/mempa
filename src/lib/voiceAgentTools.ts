@@ -43,7 +43,8 @@ export type VoiceAgentToolHandlers = {
     change:
       | { action: 'move'; bookId: string; date: string | null }
       | { action: 'minutes'; minutes: number | null }
-      | { action: 'days_off'; daysOff: number[] },
+      | { action: 'days_off'; daysOff: number[] }
+      | { action: 'answer'; bookId: string; answer: 'shorter' | 'keep' },
   ) => void;
   onSkipBook?: (bookId: string, reason: BookSkipReason) => void;
   /** Starts a sitting, or adds time to the one in progress. Without minutes, Mempa's own plan is used. */
@@ -462,6 +463,11 @@ export function executeVoiceAgentTools(
         }
         const book = resolveBook(h.books, h.focusBook, args.bookId, args.title);
         if (!book) break;
+        if (action === 'shorter' || action === 'keep') {
+          h.onPlanReading({ action: 'answer', bookId: book.id, answer: action });
+          receipts.push({ id: receiptId, tool: 'plan_reading', label: action === 'shorter' ? 'Short parts from now on' : 'Kept in your plan', detail: book.title, bookId: book.id, tab: 'plan' });
+          break;
+        }
         const date = resolvePlanDay(args.day ?? args.date);
         // Without a real day, only a clear "not now" may take it out of the plan.
         if (!date && action !== 'later') break;

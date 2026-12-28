@@ -131,7 +131,49 @@ export const wantsDailyCall = (message) => {
 
 const OPENERS = new Set(['open_book', 'start_reading_session']);
 
-export function applyConversationRules({ message, surface, activeBook, books, priorTurns, toolCalls, reply, goalMatch = null, sessionInProgress = false, isReading = false, callContext = '' }) {
+const PUT_OFF_LINE = /PUT OFF \d+ TIMES: "([^"]*)" \(bookId="([^"]+)"\)/g;
+const ASKED_PUT_OFF = /Does it feel too long, or is it not for now|लंबी लग रही है, या अभी नहीं पढ़नी/u;
+const TOO_LONG = /\b(too )?(long|big|lamb[ai]|bada|badi)\b|लंब|लम्ब|बड़ी|बड़ा/iu;
+const NOT_NOW = /\bnot (for )?(now|right now)\b|don'?t want|\b(abhi nahi|leave it|drop it|skip it)\b|अभी नहीं|नहीं पढ़नी|छोड़/iu;
+const WAS_BUSY = /\b(busy|no time|time nahi|just time|neither)\b|समय|टाइम|बिज़ी|बिजी|व्यस्त/iu;
+const NAMED_DAY = [
+  ['tomorrow', /\b(tomorrow|kal)\b|कल/iu], ['sun', /\bsunday\b|रविवार|संडे/iu], ['mon', /\bmonday\b|सोमवार|मंडे/iu], ['tue', /\btuesday\b|मंगलवार|ट्यूज़डे/iu],
+  ['wed', /\bwednesday\b|बुधवार|वेडनेसडे/iu], ['thu', /\bthursday\b|गुरुवार|थर्सडे/iu], ['fri', /\bfriday\b|शुक्रवार|फ्राइडे/iu], ['sat', /\bsaturday\b|शनिवार|सैटरडे/iu],
+];
+
+/** A book that keeps being moved is asked about once, and the answer is read here, so neither is left to the model. */
+export function applyPutOffRules({ message, tools, text, lang, weekPlan, lastMempaTurn }) {
+  const said = String(message || '').normalize('NFC');
+  const putOff = [...String(weekPlan || '').matchAll(PUT_OFF_LINE)].map(([, title, id]) => ({ title, id }));
+
+  if (ASKED_PUT_OFF.test(lastMempaTurn) && lang !== 'other') {
+    const book = putOff.find((b) => lastMempaTurn.includes(b.title));
+    const action = !book ? null : TOO_LONG.test(said) ? 'shorter' : WAS_BUSY.test(said) ? 'keep' : NOT_NOW.test(said) ? 'later' : null;
+    if (action) {
+      const replies = {
+        shorter: ['Then we will read it 5 minutes at a time.', 'ठीक है, इसे एक बार में बस 5 मिनट पढ़ेंगे।'],
+        later: ['No problem. I have taken it out of your plan. Bring it back any time.', 'कोई बात नहीं। मैंने इसे plan से हटा दिया है। जब चाहें, वापस ले आइए।'],
+        keep: ['That happens. I will keep it where it is.', 'ऐसा होता है। यह plan में वहीं रहेगी।'],
+      }[action];
+      return { tools: [{ tool: 'plan_reading', args: { action, bookId: book.id } }], text: replies[lang === 'hi' ? 1 : 0] };
+    }
+  }
+
+  // "Move it to Saturday" names a day, so it must never take the book out of the plan.
+  const day = NAMED_DAY.find(([, re]) => re.test(said))?.[0];
+  const next = tools.map((t) => (day && t.tool === 'plan_reading' && t.args?.action === 'later' ? { ...t, args: { ...t.args, action: 'move', day, date: undefined } } : t));
+
+  const moved = next.find((t) => t.tool === 'plan_reading' && t.args?.action === 'move');
+  const book = moved && putOff.find((b) => b.id === moved.args.bookId);
+  if (book && lang !== 'other') {
+    const first = lang === 'hi' ? `ठीक है, ${book.title} का दिन बदल दिया।` : `Done, I have moved ${book.title}.`;
+    const question = lang === 'hi' ? 'यह कई बार आगे बढ़ चुकी है। लंबी लग रही है, या अभी नहीं पढ़नी?' : 'It has moved a few times now. Does it feel too long, or is it not for now?';
+    return { tools: next, text: `${first} ${question}` };
+  }
+  return { tools: next, text };
+}
+
+export function applyConversationRules({ weekPlan = '', message, surface, activeBook, books, priorTurns, toolCalls, reply, goalMatch = null, sessionInProgress = false, isReading = false, callContext = '' }) {
   let tools = [...toolCalls];
   let text = reply;
   const lang = getConversationLanguage(message, priorTurns);
@@ -165,6 +207,7 @@ export function applyConversationRules({ message, surface, activeBook, books, pr
 
   // A plain "okay" must not start a quiz nobody offered.
   const lastMempaTurn = [...(priorTurns || [])].reverse().find((t) => t.role === 'assistant')?.content || '';
+  ({ tools, text } = applyPutOffRules({ message, tools, text, lang, weekPlan, lastMempaTurn }));
   const quizOffered = sessionInProgress || /याद|पूछ|remember|recall|quiz|ask you/iu.test(lastMempaTurn.replace(/याद रख/g, ''));
   if (isBareYes(message) && !quizOffered) tools = tools.filter((t) => t.tool !== 'start_recall');
 

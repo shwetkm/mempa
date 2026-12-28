@@ -10,6 +10,8 @@ export type BookPick = {
   book: Book | null;
   /** Specific to this book and this reader, never a generic line */
   reason: Line;
+  /** What the reader can change to change this choice */
+  from: 'goal' | 'date' | null;
   splitOffer: { bookId: string; recommendedParts: number; minutesPerPart: number } | null;
 };
 
@@ -130,7 +132,7 @@ export function pickBook(params: {
 }): BookPick {
   const { ranked, candidates, pool } = scoreBooks(params);
   const top = ranked[0];
-  if (!top) return { book: null, reason: ['', ''], splitOffer: null };
+  if (!top) return { book: null, reason: ['', ''], from: null, splitOffer: null };
 
   const { book, goal, due, daysLeft, assessment } = top;
   const parts: Line[] = [];
@@ -168,6 +170,7 @@ export function pickBook(params: {
   return {
     book,
     reason: [sentence(0, ', and '), sentence(1, ', aur ')],
+    from: goal ? 'goal' : due ? 'date' : null,
     splitOffer:
       assessment?.isLongUnsplit && assessment.hasLongDropOffPattern
         ? { bookId: book.id, recommendedParts: assessment.recommendedParts, minutesPerPart: assessment.minutesPerPart }
