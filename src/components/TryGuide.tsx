@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, Highlighter, MessageCircle, Plus, Video } from 'lucide-react';
 import type { AuthUser } from '../lib/googleAuth';
 import type { MempaCall } from '../lib/mempaCall';
+import { useIsAtLimit } from '../lib/sarvamApi';
 import { useT } from '../lib/uiText';
 import type { VoiceCompanionTurn } from '../types/mempa';
 import { GoogleButton } from './GoogleButton';
@@ -38,6 +39,7 @@ export function TryGuide({
   onTestCamera,
   onAsk,
   onRemember,
+  onEnd,
   onAddOwn,
   onSignedIn,
   onLeave,
@@ -50,6 +52,8 @@ export function TryGuide({
   onTestCamera: (isOn: boolean) => void;
   onAsk: (question: string) => void;
   onRemember: () => void;
+  /** Straight to the last screen */
+  onEnd: () => void;
   onAddOwn: () => void;
   onSignedIn: (user: AuthUser) => void;
   onLeave: () => void;
@@ -59,6 +63,7 @@ export function TryGuide({
   const [caught, setCaught] = useState<string[]>([]);
   const [isWaitOver, setIsWaitOver] = useState(false);
   const [error, setError] = useState('');
+  const isAtLimit = useIsAtLimit();
   const readingSince = useRef('');
   if (call.phase === 'reading' && !readingSince.current) readingSince.current = new Date().toISOString();
 
@@ -159,6 +164,8 @@ export function TryGuide({
                         : caught.length
                           ? t('You are back, so the timer can run again. Try another one, or go on.', 'Aap wapas aa gaye, timer phir chalega. Ek aur try karo, ya aage badho.')
                           : t('Try one of these for about 5 seconds.', 'Inmein se ek, lagbhag 5 second tak karke dekho.')
+              : step === 4 && isAtLimit
+              ? t('Free voice is finished for today, so Mempa cannot answer right now. Usually you ask about any line here, then say what you remember. It is back tomorrow.', 'Aaj ka free voice khatam ho gaya, toh Mempa abhi jawab nahi de sakti. Yahan aap kisi bhi line ke baare mein poochhte ho, phir batate ho kya yaad raha. Kal phir chalega.')
               : step === 4
               ? isAnswered
                 ? t('You can ask like this about any line, any time.', 'Aise kisi bhi line ke baare mein, kabhi bhi poochh sakte ho.')
@@ -209,7 +216,14 @@ export function TryGuide({
           <p className="try-private">{t('The video stays on this device. Nothing is recorded or sent.', 'Video isi device par rehta hai. Na record hota hai, na kahin jaata hai.')}</p>
         </>
       )}
-      {step === 4 && (
+      {step === 4 && isAtLimit && (
+        <div className="try-guide-actions">
+          <button type="button" className="btn btn-primary btn-sm" onClick={onEnd}>
+            {t('See what is next', 'Aage kya hai, dekho')} <ArrowRight size={15} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+      {step === 4 && !isAtLimit && (
         <div className="try-guide-actions">
           {isAnswered && (
             <button type="button" className="btn btn-primary btn-sm" onClick={onRemember}>

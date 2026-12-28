@@ -13,11 +13,11 @@ import { getMempaSqlClient } from './mempaDb.js';
 const RUPEE = 1000;
 const GST = 1.18;
 
-/** Rupees a day. Guests cannot use the whole budget, so people who signed in are not locked out by a busy day. */
+/** Rupees a day. Guests cannot use the whole budget, so people who signed in are not locked out by a busy day. A network can be a whole room on one Wi-Fi. */
 export function dailyLimits() {
   const set = Number(process.env.MEMPA_DAILY_RUPEES);
   const site = Number.isFinite(set) && set >= 0 && process.env.MEMPA_DAILY_RUPEES ? set : 100;
-  return { site, guests: site * 0.7, network: site * 0.2, guest: Math.min(5, site), member: Math.min(15, site) };
+  return { site, guests: site * 0.7, network: site * 0.5, guest: Math.min(5, site), member: Math.min(15, site) };
 }
 
 const scramble = (value) =>

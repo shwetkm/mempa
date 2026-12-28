@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { isGoogleReader, signInAsGuest } from './googleAuth';
 import { getChapterPages } from './chapterNav';
 import type {
@@ -87,6 +88,20 @@ function emitTelemetry(event: Omit<SarvamTelemetryEvent, 'id' | 'timestamp'>) {
 const limitMessages = new Map<string, string>();
 export const limitCodeOf = (message: string) => limitMessages.get(message) || null;
 
+/** True once the server has refused for today, even if the device's own voice hid it. */
+let isAtLimit = false;
+const limitWatchers = new Set<() => void>();
+const setAtLimit = (next: boolean) => {
+  if (isAtLimit === next) return;
+  isAtLimit = next;
+  limitWatchers.forEach((fn) => fn());
+};
+const watchLimit = (fn: () => void) => {
+  limitWatchers.add(fn);
+  return () => void limitWatchers.delete(fn);
+};
+export const useIsAtLimit = () => useSyncExternalStore(watchLimit, () => isAtLimit);
+
 async function callGateway<T>(path: string, body?: unknown, method: 'GET' | 'POST' = 'POST', isRetry = false): Promise<T> {
   const headers: Record<string, string> = {};
   if (method === 'POST') headers['Content-Type'] = 'application/json';
@@ -105,7 +120,10 @@ async function callGateway<T>(path: string, body?: unknown, method: 'GET' | 'POS
     await signInAsGuest();
     return callGateway<T>(path, body, method, true);
   }
-  if (resp.status === 429 && data?.code) limitMessages.set(data.error, data.code);
+  if (resp.status === 429 && data?.code) {
+    limitMessages.set(data.error, data.code);
+    setAtLimit(true);
+  } else if (resp.ok && data?.mode === 'live' && ['agent', 'recall', 'tts'].includes(cleanPath)) setAtLimit(false);
   if (!resp.ok) {
     throw new Error(data?.error || `Sarvam gateway returned HTTP ${resp.status}`);
   }

@@ -4422,6 +4422,7 @@ export default function App() {
             onTestCamera={mempaCall.testCamera}
             onAsk={(question) => void voiceCompanion.sendTextTurn(question, 'text', callVoiceContext)}
             onRemember={mempaCall.next}
+            onEnd={mempaCall.endTry}
             onAddOwn={() => {
               mempaCall.hangUp();
               setActiveTab('today');

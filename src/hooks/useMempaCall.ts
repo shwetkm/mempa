@@ -264,6 +264,13 @@ export function useMempaCall(deps: Deps) {
     setCall(null);
   };
 
+  /** The first visit, cut short because Mempa cannot answer any more today. */
+  const endTry = () => {
+    void ref.current.voice.stopAlwaysOn();
+    if (ref.current.hasSession) ref.current.endSession();
+    update({ record: null, phase: 'done' });
+  };
+
   const askAnother = async (): Promise<ConversationReply> => {
     const call = callRef.current;
     const book = call && bookOf(call);
@@ -644,5 +651,5 @@ export function useMempaCall(deps: Deps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, voiceState]);
 
-  return { answer, chat, start, startOrExtend, beginRecall, finishReading, hangUp, next, nudge, addTime, timeUp, switchBook, askAnother, ask, askAboutCamera, chooseCamera, introduceCamera, testCamera };
+  return { answer, chat, start, startOrExtend, beginRecall, finishReading, hangUp, next, nudge, addTime, timeUp, switchBook, askAnother, ask, askAboutCamera, chooseCamera, introduceCamera, testCamera, endTry };
 }
