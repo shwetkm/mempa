@@ -160,7 +160,9 @@ import { createPaperBook } from './lib/paperBook';
 import { advancePdfProgress } from './lib/pdfProgress';
 import type { AccountabilityCheckInPrompt } from './lib/accountability';
 import { AddBookDialog, type ImportSourceTab } from './components/AddBookDialog';
-import { WelcomeDialog, hasSeenWelcome } from './components/WelcomeDialog';
+import { DEMO_BOOK_ID } from './data/sarvamDemoLibrary';
+import { TRY_MINUTES, TryGuide } from './components/TryGuide';
+import { WelcomeDialog, hasSeenWelcome, markWelcomeSeen } from './components/WelcomeDialog';
 import { isSameTitle, takeWish, type LandingWish } from './lib/landingWish';
 import { GoalSettingsDialog } from './components/GoalSettingsDialog';
 import { CollectionOnboardingDialog } from './components/CollectionOnboardingDialog';
@@ -265,6 +267,10 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [landingWish, setLandingWish] = useState<LandingWish | null>(null);
+  const landingWishRef = useRef(landingWish);
+  landingWishRef.current = landingWish;
+  /** A guest's first visit: 'ring' until they answer, then the steps follow the call */
+  const [tryOut, setTryOut] = useState<'ring' | 'on' | null>(null);
   // The link in a calendar reading date. It survives signing in, then becomes a ringing call.
   const [joinRequested, setJoinRequested] = useState(() => typeof window !== 'undefined' && /^#\/?call$/.test(window.location.hash));
   // Tapped "your page is ready" during a phone call: they already said yes, so reading starts without ringing again.
@@ -345,6 +351,12 @@ export default function App() {
     else setActiveTab((tab) => (tab === 'reader' ? 'today' : tab));
     setLoadedFor(id);
   };
+  const startTry = () => {
+    setTryOut('ring');
+    setRingingBookId(DEMO_BOOK_ID);
+  };
+  const startTryRef = useRef(startTry);
+  startTryRef.current = startTry;
   const showLibraryRef = useRef(showLibrary);
   showLibraryRef.current = showLibrary;
   useEffect(() => {
@@ -358,7 +370,10 @@ export default function App() {
     openLibraryOf(accountId);
     if (accountId === 'demo') {
       showLibraryRef.current(loadSarvamDemoState(), accountId);
-      setWelcomeOpen(!hasSeenWelcome() && !opensByLinkRef.current);
+      if (hasSeenWelcome() || opensByLinkRef.current) return;
+      // Someone who already named their own book on the homepage goes straight to it.
+      if (landingWishRef.current?.book) setWelcomeOpen(true);
+      else startTryRef.current();
       return;
     }
     setSyncAccount(accountId);
@@ -4319,12 +4334,39 @@ export default function App() {
           onOpenAddBook={(mode) => setAddBookState({ open: true, mode, targetBookId: 'new' })}
           onToggleAppTheme={handleToggleAppTheme}
           onOpenSettings={() => setSettingsOpen(true)}
-          onOpenQuickTour={() => setWelcomeOpen(true)}
+          onOpenQuickTour={() => {
+            if (isSarvamDemoUser && !activeSession && state.books.some((b) => b.id === DEMO_BOOK_ID)) startTry();
+            else setWelcomeOpen(true);
+          }}
           onResetDemo={isSarvamDemoUser ? handleResetSarvamDemo : undefined}
         />
       )}
 
       <div className="main-area">
+        {tryOut === 'on' && call?.isTry && (
+          <TryGuide
+            key={call.id}
+            call={call}
+            turns={activeVoiceTurns}
+            isBusy={voiceCompanion.voiceState === 'thinking'}
+            googleClientId={authSession.googleClientId}
+            onAsk={(question) => void voiceCompanion.sendTextTurn(question, 'text', callVoiceContext)}
+            onRemember={mempaCall.next}
+            onAddOwn={() => {
+              mempaCall.hangUp();
+              setActiveTab('today');
+              setAddBookState({ open: true, mode: 'pdf', targetBookId: 'new' });
+            }}
+            onSignedIn={(user) => {
+              mempaCall.hangUp();
+              setAuthSession((prev) => ({ ...prev, authenticated: true, user }));
+            }}
+            onLeave={() => {
+              mempaCall.hangUp();
+              setActiveTab('today');
+            }}
+          />
+        )}
         {storageWarning && (
           <div
             role="alert"
@@ -4787,19 +4829,26 @@ export default function App() {
       <IncomingCall
         open={Boolean(ringingBook)}
         book={ringingBook}
-        minutes={ringingBook ? getPlan(ringingBook).minutes : 0}
-        reason={t(...todayPick.reason)}
+        isTry={tryOut === 'ring'}
+        minutes={tryOut === 'ring' ? TRY_MINUTES : ringingBook ? getPlan(ringingBook).minutes : 0}
+        reason={tryOut === 'ring' ? t('Answer, and Mempa opens a very short story for you.', 'Uthao, Mempa aapke liye ek bahut chhoti kahani kholegi.') : t(...todayPick.reason)}
         onAnswer={() => {
           if (!ringingBook) return;
           markCalledToday();
           setRingingBookId(null);
-          mempaCall.answer(ringingBook.id);
+          if (tryOut === 'ring') {
+            markWelcomeSeen();
+            setTryOut('on');
+            mempaCall.answer(ringingBook.id, TRY_MINUTES);
+          } else mempaCall.answer(ringingBook.id);
         }}
         onLater={() => {
           scheduleCall(SNOOZE_MINUTES);
           setRingingBookId(null);
         }}
         onSkip={() => {
+          if (tryOut) markWelcomeSeen();
+          setTryOut(null);
           markCalledToday();
           setRingingBookId(null);
         }}

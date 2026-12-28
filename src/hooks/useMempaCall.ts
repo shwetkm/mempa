@@ -123,10 +123,16 @@ export function useMempaCall(deps: Deps) {
     return next;
   };
 
-  const answer = (bookId: string) => {
+  const answer = (bookId: string, tryMinutes?: number) => {
     const book = ref.current.books.find((b) => b.id === bookId);
     if (!book) return;
-    const minutes = ref.current.beginSitting(bookId, undefined, true);
+    const minutes = ref.current.beginSitting(bookId, tryMinutes, true);
+    if (tryMinutes) {
+      // The camera waits for someone who knows Mempa a little; its button is still there.
+      open({ bookId, phase: 'opening', voice: true, rang: true, isTry: true, camera: 'off' });
+      ask(say('Hello! This is Mempa. I have a very short story for you. Shall we read it together?', 'नमस्ते! मैं Mempa हूँ। आपके लिए एक बहुत छोटी कहानी है। साथ में पढ़ें?'));
+      return;
+    }
     const call = open({ bookId, phase: 'opening', voice: true, rang: true });
     ask(buildGreeting({ book, minutes, recalls: ref.current.recalls, sessions: ref.current.sessions, lang: call.lang }));
   };
@@ -215,6 +221,10 @@ export function useMempaCall(deps: Deps) {
       update({ phase: 'reading' });
       return say('Carry on reading. I am here.', 'आप पढ़ते रहिए, मैं यहीं हूँ।');
     }
+    if (call.isTry) {
+      update({ phase: 'done' });
+      return say('That is how we will read together.', 'हम ऐसे ही साथ पढ़ेंगे।');
+    }
     const { dailyCall } = ref.current;
     const read = call.record;
     const minutes = Math.max(1, Math.round(read?.readMinutes || 0));
@@ -240,8 +250,8 @@ export function useMempaCall(deps: Deps) {
     if (!call) return null;
     const book = bookOf(call);
     const record = ref.current.endSession();
-    update({ record });
-    const isWorthAsking = opts.always || ((record?.readMinutes || 0) >= 2 && (book?.readingMode || 'remember') !== 'leisure');
+    update({ record: call.isTry ? null : record });
+    const isWorthAsking = opts.always || call.isTry || ((record?.readMinutes || 0) >= 2 && (book?.readingMode || 'remember') !== 'leisure');
     if (book && isWorthAsking) {
       beginRecall(book.id, { intro: opts.intro });
       return null;
@@ -474,7 +484,7 @@ export function useMempaCall(deps: Deps) {
     }
     if (call.phase === 'done') return saysStop(text) || saysNo(text) || (Boolean(call.offeredTime) && saysYes(text));
     if (saysStop(text)) return true;
-    if (call.phase === 'opening') return saysLater(text) || saysNo(text) || (saysYes(text) && lastAskedAboutThisBook(call));
+    if (call.phase === 'opening') return saysLater(text) || saysNo(text) || (saysYes(text) && (call.isTry || lastAskedAboutThisBook(call)));
     return isTimeUp() && (saysYes(text) || saysMore(text) || saysNo(text));
   };
 
@@ -521,6 +531,7 @@ export function useMempaCall(deps: Deps) {
         update({ phase: 'reading' });
         return { text: say('Lovely. You read, I am right here.', 'बढ़िया। आप पढ़िए, मैं यहीं हूँ।') };
       }
+      if (call.isTry) return { text: say('That is fine. Have a look around first.', 'कोई बात नहीं, पहले आराम से देख लीजिए।'), after: hangUp };
       if (saysLater(text)) {
         d.scheduleCall(SNOOZE_MINUTES);
         return {
@@ -540,7 +551,7 @@ export function useMempaCall(deps: Deps) {
       update({ phase: 'reading' });
       return { text: say(`${extra} more minutes. Enjoy.`, `ठीक है, ${extra} मिनट और।`) };
     }
-    if (call.phase === 'opening' || d.sessionSeconds() < 60) {
+    if (call.phase === 'opening' || (d.sessionSeconds() < 60 && !call.isTry)) {
       return { text: say('Okay. Bye!', 'ठीक है। फिर मिलते हैं!'), after: hangUp };
     }
     // Asking the question takes over from here, so there is nothing more to say in this turn.
@@ -572,6 +583,8 @@ export function useMempaCall(deps: Deps) {
   };
 
   const timeUp = (readMinutes: number) => {
+    // The steps on screen already say what comes next.
+    if (callRef.current?.isTry) return;
     ask(
       say(
         `That is ${readMinutes} minutes. A little more, or done for today?`,
@@ -589,7 +602,7 @@ export function useMempaCall(deps: Deps) {
         ask(wrapUp());
         return;
       }
-      if (ref.current.sessionSeconds() < 60) {
+      if (ref.current.sessionSeconds() < 60 && !call.isTry) {
         hangUp();
         return;
       }
@@ -615,7 +628,8 @@ export function useMempaCall(deps: Deps) {
   const phase = deps.call?.phase;
   const { voiceState } = deps.voice;
   useEffect(() => {
-    if (phase !== 'opening' || voiceState !== 'idle') return;
+    // Someone new gets as long as they like to say yes.
+    if (phase !== 'opening' || voiceState !== 'idle' || callRef.current?.isTry) return;
     const timer = window.setTimeout(() => update({ phase: 'reading' }), 4000);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps

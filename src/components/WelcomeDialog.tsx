@@ -13,6 +13,14 @@ export function hasSeenWelcome(): boolean {
   }
 }
 
+export function markWelcomeSeen() {
+  try {
+    window.localStorage.setItem(SEEN_KEY, '1');
+  } catch {
+    // Private mode: it may ask again next time.
+  }
+}
+
 /** First visit: one question, not a tour. Choosing an answer opens the book. */
 export function WelcomeDialog({
   open,
@@ -53,11 +61,7 @@ export function WelcomeDialog({
   }, [open]);
 
   const handleClose = () => {
-    try {
-      window.localStorage.setItem(SEEN_KEY, '1');
-    } catch {
-      // Private mode: it may ask again next time.
-    }
+    markWelcomeSeen();
     onClose();
   };
   const choose = (action: () => void) => {

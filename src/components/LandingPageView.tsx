@@ -1,14 +1,13 @@
 import { LANGUAGES } from '../lib/languages';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { ChevronDown, ArrowRight, Loader2 } from 'lucide-react';
 import {
-  loadGoogleIdentityScript,
   signInAsGuest,
   signInWithDemoCredentials,
-  verifyGoogleCredential,
   type AuthUser,
 } from '../lib/googleAuth';
 import { useT } from '../lib/uiText';
+import { GoogleButton } from './GoogleButton';
 import { LandingCall } from './LandingCall';
 import { LandingFeatures } from './LandingFeatures';
 import { LandingReader } from './LandingReader';
@@ -21,11 +20,6 @@ type LandingPageViewProps = {
   configured: boolean;
   onSignedIn: (user: AuthUser) => void;
   onEnterLocalPreview: () => void;
-};
-
-type GoogleIdentity = {
-  initialize: (cfg: { client_id: string; callback: (r: { credential?: string }) => void }) => void;
-  renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
 };
 
 const SARVAM_MODELS = [
@@ -44,52 +38,11 @@ export function LandingPageView({
   onEnterLocalPreview,
 }: LandingPageViewProps) {
   const t = useT();
-  const googleRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [guestFailed, setGuestFailed] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-
-  useEffect(() => {
-    if (!configured || !googleClientId) return;
-    let cancelled = false;
-    void loadGoogleIdentityScript()
-      .then(() => {
-        const id = (window as unknown as { google?: { accounts?: { id?: GoogleIdentity } } }).google?.accounts?.id;
-        if (cancelled || !id || !googleRef.current) return;
-        id.initialize({
-          client_id: googleClientId,
-          callback: async (resp) => {
-            if (!resp.credential) return;
-            setBusy(true);
-            setError('');
-            try {
-              onSignedIn(await verifyGoogleCredential(resp.credential));
-            } catch (err) {
-              setError(err instanceof Error ? err.message : 'Google sign-in did not work. Please try again.');
-            } finally {
-              setBusy(false);
-            }
-          },
-        });
-        googleRef.current.innerHTML = '';
-        id.renderButton(googleRef.current, {
-          type: 'standard',
-          theme: 'outline',
-          size: 'large',
-          shape: 'pill',
-          text: 'continue_with',
-          width: 248,
-        });
-      })
-      .catch(() => {
-        if (!cancelled) setError('Google sign-in could not load. You can still try the demo.');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [configured, googleClientId, onSignedIn]);
 
   const enter = async (signIn: () => Promise<AuthUser>, isGuest: boolean) => {
     setBusy(true);
@@ -107,7 +60,7 @@ export function LandingPageView({
   const tryButton = (
     <button type="button" className="btn btn-primary lp-cta" disabled={busy} onClick={() => void enter(signInAsGuest, true)}>
       {busy ? <Loader2 size={18} className="spin" /> : null}
-      {t('Try it now, no sign-up', 'Abhi try karo, sign-up nahi')}
+      {t('Try it in 3 minutes, no sign-up', '3 minute mein try karo, sign-up nahi')}
       <ArrowRight size={18} aria-hidden="true" />
     </button>
   );
@@ -212,7 +165,11 @@ export function LandingPageView({
             </p>
             <div className="lp-actions">
               {tryButton}
-              {configured && googleClientId && <div ref={googleRef} className="lp-google" />}
+              {configured && googleClientId && (
+                <div className="lp-google">
+                  <GoogleButton clientId={googleClientId} onSignedIn={onSignedIn} onBusy={setBusy} onError={setError} />
+                </div>
+              )}
             </div>
             <p className="lp-note">
               {t(

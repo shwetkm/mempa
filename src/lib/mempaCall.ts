@@ -34,6 +34,8 @@ export type MempaCall = {
   record?: GuidedSession | null;
   /** Mempa has just asked whether to call at the same time tomorrow */
   offeredTime?: string;
+  /** A first visit being walked through its steps */
+  isTry?: boolean;
   /** 'asking': it is already off, and Mempa is asking for how long */
   camera: CameraState;
 };

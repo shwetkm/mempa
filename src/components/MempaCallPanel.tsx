@@ -399,7 +399,7 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
             {t('Back to the book', 'Book par wapas')}
           </button>
         )}
-        {isReading && !clock.isUp && (
+        {isReading && !clock.isUp && !call.isTry && (
           <button type="button" className="btn btn-sm" onClick={props.onNext}>
             {t('Stop here', 'Bas yahin')}
           </button>
@@ -524,17 +524,21 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
               <button type="button" className="recall-link" onClick={props.onNext}>
                 {t('Skip', 'Rehne do')}
               </button>
-              <button type="button" className="recall-link" onClick={props.onNeverAsk}>
-                {t(`Never ask about ${book ? shortTitle(book.title) : 'this book'}`, 'Is book par kabhi mat poochho')}
-              </button>
+              {!call.isTry && (
+                <button type="button" className="recall-link" onClick={props.onNeverAsk}>
+                  {t(`Never ask about ${book ? shortTitle(book.title) : 'this book'}`, 'Is book par kabhi mat poochho')}
+                </button>
+              )}
             </div>
           )}
 
           {(call.phase === 'opening' || (call.phase === 'done' && call.offeredTime)) && !isBusy && (
             <div className="call-panel-choices">
-              <button type="button" className="btn" onClick={() => props.onSend(call.phase === 'opening' ? 'Later' : 'No')}>
-                {call.phase === 'opening' ? t('Later', 'Baad mein') : t('No', 'Nahi')}
-              </button>
+              {!call.isTry && (
+                <button type="button" className="btn" onClick={() => props.onSend(call.phase === 'opening' ? 'Later' : 'No')}>
+                  {call.phase === 'opening' ? t('Later', 'Baad mein') : t('No', 'Nahi')}
+                </button>
+              )}
               <button type="button" className="btn btn-primary" onClick={() => props.onSend('Yes')}>
                 {call.phase === 'opening' ? t('Yes, start', 'Haan, shuru karo') : t('Yes, every day', 'Haan, roz')}
               </button>

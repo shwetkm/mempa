@@ -463,3 +463,16 @@ html:is([lang='hi'], [lang='bn'], [lang='gu'], [lang='kn'], [lang='ml'], [lang='
 
 /* Says what Mempa is before the headline says why it matters. */
 .lp-what { margin: 0 0 0.9rem; font-weight: 600; font-size: 1.15rem; line-height: 1.4; color: var(--brand-coral); }
+
+/* The first visit, one step at a time */
+.try-guide { position: sticky; inset-block-start: 0; z-index: 45; display: grid; gap: 0.55rem; inline-size: min(760px, calc(100% - 1.5rem)); margin: 0.75rem auto 0.5rem; padding: 0.8rem 1rem; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--bg-paper); }
+.try-guide p { margin: 0; line-height: 1.5; font-weight: 600; }
+.try-guide-top, .try-guide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.9rem; }
+.try-guide-top { justify-content: space-between; }
+.try-guide[data-end='true'] { position: static; gap: 0.7rem; padding: 1.25rem; }
+.try-guide[data-end='true'] h2 { margin: 0; font-size: 1.35rem; line-height: 1.3; }
+.try-guide[data-end='true'] p { font-weight: 400; }
+.try-step { display: inline-flex; align-items: center; gap: 0.55rem; font-size: 0.88rem; font-weight: 600; }
+.try-step > span { display: inline-flex; gap: 0.25rem; }
+.try-step i { inline-size: 18px; block-size: 4px; border-radius: 2px; background: currentColor; opacity: 0.25; }
+.try-step i[data-on='true'] { background: var(--brand-coral); opacity: 1; }

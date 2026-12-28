@@ -3,6 +3,7 @@ import { Clock, Phone } from 'lucide-react';
 import type { Book } from '../types/mempa';
 import { startRinging } from '../lib/ringtone';
 import { useT } from '../lib/uiText';
+import { TryStep } from './TryGuide';
 import { MempaBookmarkLogo } from './MempaCompanionVisuals';
 
 /** The daily call. Answering opens the book at the right page; there is nothing to decide. */
@@ -11,6 +12,7 @@ export function IncomingCall({
   book,
   minutes,
   reason,
+  isTry = false,
   onAnswer,
   onLater,
   onSkip,
@@ -20,6 +22,8 @@ export function IncomingCall({
   minutes: number;
   /** Why Mempa picked this book */
   reason: string;
+  /** A first visit: this ring is step one, and there is nothing to postpone */
+  isTry?: boolean;
   onAnswer: () => void;
   onLater: () => void;
   onSkip: () => void;
@@ -46,9 +50,10 @@ export function IncomingCall({
       aria-labelledby="call-title"
       onCancel={(e) => {
         e.preventDefault();
-        onLater();
+        (isTry ? onSkip : onLater)();
       }}
     >
+      {isTry && <TryStep step={1} />}
       <span className="call-logo">
         <MempaBookmarkLogo size={64} />
       </span>
@@ -63,11 +68,13 @@ export function IncomingCall({
       <button type="button" className="call-answer" onClick={onAnswer} autoFocus>
         <Phone size={22} aria-hidden="true" /> {t('Answer', 'Uthao')}
       </button>
-      <button type="button" className="call-later" onClick={onLater}>
-        <Clock size={16} aria-hidden="true" /> {t('In 30 minutes', '30 minute baad')}
-      </button>
+      {!isTry && (
+        <button type="button" className="call-later" onClick={onLater}>
+          <Clock size={16} aria-hidden="true" /> {t('In 30 minutes', '30 minute baad')}
+        </button>
+      )}
       <button type="button" className="call-skip" onClick={onSkip}>
-        {t('Not today', 'Aaj nahi')}
+        {isTry ? t('Look around first', 'Pehle dekhna hai') : t('Not today', 'Aaj nahi')}
       </button>
     </dialog>
   );
