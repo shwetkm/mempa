@@ -283,3 +283,6 @@ export function shouldRing(params: {
 export function isOneOffDue(at: number | null, now = Date.now()): boolean {
   return at !== null && now >= at && now <= at + RING_WINDOW_MIN * 60_000;
 }
+
+/** Said when the minutes come from the reader's own plan. */
+export const PLANNED_MINUTES_REASON: [string, string] = ['The time you set in your plan.', 'Jo time aapne plan mein rakha hai.'];

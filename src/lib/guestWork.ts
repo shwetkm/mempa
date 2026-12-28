@@ -61,6 +61,11 @@ export function mergeGuestWork(library: MempaReadState, guest: MempaReadState, a
     books: [...books, ...library.books],
     collections: [...(library.collections || []), ...(guest.collections || []).filter((c) => usedCollections.has(c.id) && !known.has(c.id))],
   };
+  // Days off and minutes set as a guest move too, unless this account already has its own plan.
+  if (guest.readingPlanner && !library.readingPlanner) {
+    const { startOn, later, ...rest } = guest.readingPlanner;
+    next.readingPlanner = { ...rest, startOn: startOn.filter((s) => moved.has(s.bookId)), later: later.filter((id) => moved.has(id)) };
+  }
   for (const key of PER_BOOK) {
     const extra = ((guest[key] || []) as Array<{ bookId: string }>).filter((r) => moved.has(r.bookId));
     const own = key === 'guidedSessions' ? extra.map((r) => ({ ...r, userId: accountId })) : extra;

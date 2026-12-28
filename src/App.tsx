@@ -28,6 +28,7 @@ import type {
   ReaderProfile,
   ReadingBookmark,
   ReadingCommitment,
+  ReadingPlannerSettings,
   ReadingGoal,
   ReadingMode,
   BookSkipReason,
@@ -80,18 +81,22 @@ import { requestNotificationPermission, sendReadingReminderNotification } from '
 import { getChapterPages } from './lib/chapterNav';
 import {
   describeRhythm,
+  findStatedLimit,
+  getLastSevenDays,
   getExtraStep,
   getSessionOutcome,
   getStatedNotes,
   getWeeklyMinutes,
   isOneOffDue,
   planNextSession,
+  PLANNED_MINUTES_REASON,
   RHYTHM_MEMORY_ID,
   shouldRing,
+  type SessionPlan,
 } from './lib/sessionPlan';
 import { toCode } from './lib/languages';
 import { useT, useUiLang, voiceLangOf } from './lib/uiText';
-import { getGoalFitKey, getStatedGoals, pickBook, skipMemoryId } from './lib/bookPick';
+import { getGoalFitKey, getStatedGoals, CHOSEN_REASON, pickBook, rankBooks, skipMemoryId } from './lib/bookPick';
 import { matchGoalsToBooks } from './lib/sarvamApi';
 import { NotThisOneDialog } from './components/NotThisOneDialog';
 import { ACTIVE_SESSION_KEY, MempaCallPanel, type CameraSeen, type ActiveSession } from './components/MempaCallPanel';
@@ -159,6 +164,8 @@ import { startNewCameraSitting } from './lib/cameraChoice';
 import { createPaperBook } from './lib/paperBook';
 import { advancePdfProgress } from './lib/pdfProgress';
 import type { AccountabilityCheckInPrompt } from './lib/accountability';
+import { PlannerView } from './components/PlannerView';
+import { buildReadingPlan, dateKey, fromKey, learnDailyMinutes, NO_PLANNER, suggestDayOff } from './lib/readingPlan';
 import { AddBookDialog, type ImportSourceTab } from './components/AddBookDialog';
 import { DEMO_BOOK_ID } from './data/sarvamDemoLibrary';
 import { TRY_MINUTES, TryGuide } from './components/TryGuide';
@@ -497,6 +504,7 @@ export default function App() {
       if (hash === 'call') setJoinRequested(true);
       else if (hash === 'today') setActiveTab('today');
       else if (hash === 'library') setActiveTab('library');
+      else if (hash === 'plan') setActiveTab('plan');
       else if (hash === 'memory') {
         setActiveTab('memory');
       } else if (hash === 'talk' || hash === 'assistant') {
@@ -2322,7 +2330,8 @@ export default function App() {
       }
     }
 
-    if (!stamped[0].finished) setReadyBookId(stamped[0].id);
+    // The Add dialog has its own "Added" screen, and Today asks for a daily time next.
+    if (!stamped[0].finished && !addBookState.open) setReadyBookId(stamped[0].id);
   };
 
   const handleAppendChapter = (
@@ -3534,6 +3543,8 @@ export default function App() {
   const currentVoiceSurface: VoiceCompanionSurface =
     activeTab === 'reader'
       ? 'reader'
+      : activeTab === 'plan'
+        ? 'plan'
       : activeTab === 'library'
         ? 'library'
         : activeTab === 'memory'
@@ -3560,15 +3571,19 @@ export default function App() {
   const statedNotes = personalizationEnabled
     ? getStatedNotes(state.structuredMemories || [], state.userMemories || [])
     : [];
-  const getPlan = (book: Book, now?: Date) =>
-    planNextSession({ sessions: guidedSessions, book, notes: statedNotes, now });
+  const planner = state.readingPlanner || NO_PLANNER;
+  const getPlan = (book: Book, now?: Date): SessionPlan => {
+    const suggested = planNextSession({ sessions: guidedSessions, book, notes: statedNotes, now });
+    if (planner.minutesPerDay === null || suggested.minutes === Math.ceil(book.minutesLeft)) return suggested;
+    // A length the reader set in their plan is theirs. Mempa only stops where the book does.
+    return { ...suggested, minutes: Math.min(planner.minutesPerDay, Math.max(3, Math.ceil(book.minutesLeft || planner.minutesPerDay))), reason: PLANNED_MINUTES_REASON };
+  };
 
   // ---- What to read: one choice, shared by Today, the daily call and the voice agent ----
   const statedGoals = personalizationEnabled ? getStatedGoals(personalizationSnapshot) : [];
   const unfinishedBooks = state.books.filter((b) => !b.archived && !b.finished);
   const goalFitKey = getGoalFitKey(statedGoals, unfinishedBooks);
-  const getPick = (excludeId?: string) =>
-    pickBook({
+  const pickParams = {
       // Once there is something of their own, the sample stops being suggested.
       books: state.books.some((b) => b.id !== DEMO_BOOK_ID && !b.archived && !b.finished) ? state.books.filter((b) => b.id !== DEMO_BOOK_ID) : state.books,
       commitments: state.readingCommitments || [],
@@ -3576,8 +3591,45 @@ export default function App() {
       skips: state.bookSkips || [],
       profile: personalizationEnabled ? personalizationSnapshot : null,
       goalFits: state.goalFits?.key === goalFitKey ? state.goalFits.fits : null,
-      excludeId,
+  };
+
+  // ---- The reading plan: the same ranking, laid out over the days ahead ----
+  const usualMinutes = planNextSession({ sessions: guidedSessions, book: null, notes: statedNotes, now: fromKey(dateKey(new Date())) }).minutes;
+  const learnedMinutes = learnDailyMinutes(guidedSessions, usualMinutes, findStatedLimit(statedNotes));
+  const minutesReadToday = getLastSevenDays(state.readingSessions || [], guidedSessions)[6].minutes;
+  const getReadingPlan = (excludeId?: string) =>
+    buildReadingPlan({
+      ranked: rankBooks({ ...pickParams, excludeId }),
+      commitments: pickParams.commitments,
+      settings: planner,
+      minutes: learnedMinutes,
+      minutesReadToday,
     });
+  const readingPlan = getReadingPlan();
+  const whyThis = (book: Book) => pickBook({ ...pickParams, books: [book] }).reason;
+  const savePlanner = (change: (prev: ReadingPlannerSettings) => ReadingPlannerSettings) =>
+    setState((prev) => ({ ...prev, readingPlanner: change(prev.readingPlanner || NO_PLANNER) }));
+  /** Moves a book to a day. Null keeps it out of the plan until the reader brings it back. */
+  const planBook = (bookId: string, date: string | null) => {
+    // Choosing a day for a book is a clearer wish than having skipped it earlier.
+    if (date && state.bookSkips?.some((s) => s.bookId === bookId)) handleDeleteStructuredMemory(skipMemoryId(bookId));
+    savePlanner((prev) => ({
+      ...prev,
+      startOn: [...prev.startOn.filter((s) => s.bookId !== bookId && s.date >= localDateIso(0)), ...(date ? [{ bookId, date }] : [])],
+      later: [...prev.later.filter((id) => id !== bookId), ...(date ? [] : [bookId])],
+    }));
+  };
+  /** Today's book is whatever the plan says. Once today is read, or on a day off, it is simply the best fit. */
+  const getPick = (excludeId?: string) => {
+    const planned = (excludeId ? getReadingPlan(excludeId) : readingPlan).days[0].items[0];
+    if (!planned) return pickBook({ ...pickParams, books: pickParams.books.filter((b) => !planner.later.includes(b.id)), excludeId });
+    const pick = pickBook({ ...pickParams, books: [planned.book] });
+    return planned.chosenByReader ? { ...pick, reason: CHOSEN_REASON } : pick;
+  };
+  const describeDay = (date: string) =>
+    date === localDateIso(0)
+      ? t('today', 'aaj')
+      : new Intl.DateTimeFormat(`${uiLang === 'hinglish' ? 'en' : uiLang === 'od' ? 'or' : uiLang}-IN`, { weekday: 'long', day: 'numeric', month: 'long' }).format(fromKey(date));
   const todayPick = getPick();
   const callBook = todayPick.book;
   const describePick = (pick: ReturnType<typeof getPick>) =>
@@ -3765,6 +3817,8 @@ export default function App() {
     bookId: callBook?.id || '',
     page: (callBook?.pdfStorageKey ? callBook.lastPdfPage : callBook?.currentPage) || 0,
     minutes: dailyCall.minutes || 8,
+    // The next seven days, so a day off with something moved to it still gets its call.
+    daysOff: readingPlan.days.slice(0, 7).filter((d) => d.isOff).map((d) => d.weekday),
     readOn: guidedSessions.some((g) => g.localDate === localDateIso(0)) ? localDateIso(0) : null,
   };
   const startFromPhone = (bookId?: string) => {
@@ -3791,7 +3845,7 @@ export default function App() {
   };
   const [callCheck, setCallCheck] = useState(0);
 
-  const canRing = Boolean(sessionUserId && callBook && !activeSession && !ringingBookId && !welcomeOpen && !guestWork.length && !readyBookId && !namedBook && (!call || call.phase === 'done' || call.phase === 'chat'));
+  const canRing = Boolean(sessionUserId && callBook && !activeSession && !ringingBookId && !welcomeOpen && !guestWork.length && !readyBookId && !addBookState.open && !namedBook && (!call || call.phase === 'done' || call.phase === 'chat'));
   const callBookId = callBook?.id;
   const callBookTitle = callBook?.title;
   useEffect(() => {
@@ -3806,6 +3860,7 @@ export default function App() {
       const isOneOff = isOneOffDue(Number(window.localStorage.getItem(CALL_ONCE_KEY)) || null);
       // Their phone is ringing instead, so this screen waits for the answer.
       if (!isOneOff && phoneCall.hasDaily) return;
+      if (!isOneOff && readingPlan.days[0].isOff) return;
       if (!isOneOff && !shouldRing({ coach: coachPreferences, callTime, sessions: state.guidedSessions || [], callState })) return;
       window.localStorage.removeItem(CALL_ONCE_KEY);
       setRingingBookId(callBookId);
@@ -3940,6 +3995,10 @@ export default function App() {
       sessionInProgress: Boolean(activeSession),
       getCallContext,
       todayPick: describePick(todayPick),
+      weekPlan: readingPlan.days
+        .slice(0, 7)
+        .map((d) => `${d.date} ${fromKey(d.date).toLocaleDateString('en-IN', { weekday: 'short' })}: ${d.isOff ? 'day off' : d.isDone ? 'done' : d.items.map((x) => `"${x.book.title.slice(0, 50)}" ${x.minutes} min${x.finishes ? ', finishes it' : ''}`).join(' + ') || 'nothing left'}`)
+        .join('\n'),
       nextPick: callBook ? describePick(getPick(callBook.id)) : undefined,
     },
     turns: activeVoiceTurns,
@@ -3979,6 +4038,11 @@ export default function App() {
           handleSkipBook(bookId, reason);
           // Mid-call, the next book opens right away, so "yes" means that one.
           if (call?.bookId === bookId && activeSession && next) mempaCall.switchBook(next.id);
+        },
+        onPlanReading: (change) => {
+          if (change.action === 'minutes') savePlanner((prev) => ({ ...prev, minutesPerDay: change.minutes }));
+          else if (change.action === 'days_off') savePlanner((prev) => ({ ...prev, daysOff: change.daysOff }));
+          else planBook(change.bookId, change.date);
         },
         onAddBook: (title) => {
           // Once Mempa has said so, or the window would cover its words.
@@ -4498,6 +4562,11 @@ export default function App() {
               weeklyReflections={state.weeklyReflections || []}
               onSaveWeeklyReflection={handleSaveWeeklyReflection}
               pick={todayPick}
+              nextUp={(() => {
+                const day = readingPlan.days.slice(1).find((d) => d.items.length > 0);
+                return day ? { title: day.items[0].book.title, day: describeDay(day.date), isTomorrow: day === readingPlan.days[1] } : null;
+              })()}
+              onOpenPlan={() => setActiveTab('plan')}
               step={todayStep}
               onRingMe={() => {
                 if (canTry && todayStep === 'call') startTry();
@@ -4558,6 +4627,35 @@ export default function App() {
               onOpenPersonalize={() => setOnboardingModal({ open: true, mode: 'personalize' })}
               onStartBlankShelf={handleStartBlankShelf}
               onDismissSampleBanner={handleDismissSampleBanner}
+            />
+          )}
+
+          {activeTab === 'plan' && (
+            <PlannerView
+              plan={readingPlan}
+              settings={planner}
+              learned={learnedMinutes}
+              suggestedDayOff={suggestDayOff(guidedSessions, planner.daysOff)}
+              laterBooks={state.books.filter((b) => planner.later.includes(b.id) && !b.archived && !b.finished)}
+              whyThis={whyThis}
+              onChange={(patch) => savePlanner((prev) => ({ ...prev, ...patch }))}
+              onMove={planBook}
+              onBringBack={(bookId) => savePlanner((prev) => ({ ...prev, later: prev.later.filter((id) => id !== bookId) }))}
+              onMoveTarget={(bookId, targetDate) => {
+                const plan = getActiveCommitmentForBook(state.readingCommitments, bookId);
+                if (!plan) return;
+                const now = new Date().toISOString();
+                setState((prev) => ({
+                  ...prev,
+                  readingCommitments: (prev.readingCommitments || []).map((c) => (c.id === plan.id ? { ...c, ...withLoggedTargetMove(c, targetDate, 'modal', now, true), targetDate, updatedAt: now } : c)),
+                }));
+              }}
+              onRead={(bookId) => {
+                const book = state.books.find((b) => b.id === bookId);
+                if (book) mempaCall.start(book.id, getPlan(book).minutes);
+              }}
+              onAdd={() => setAddBookState({ open: true, mode: 'url', targetBookId: 'new' })}
+              onAskMempa={() => openMempa()}
             />
           )}
 
@@ -4865,6 +4963,11 @@ export default function App() {
         books={state.books}
         defaultTargetBookId={addBookState.targetBookId}
         onClose={() => setAddBookState((s) => ({ ...s, open: false, title: undefined }))}
+        onOpenBook={(bookId) => handleOpenBook(bookId)}
+        plannedFor={(bookId) => {
+          const day = readingPlan.days.find((d) => d.items.some((x) => x.book.id === bookId));
+          return day ? describeDay(day.date) : null;
+        }}
         onAddNewBooks={handleAddNewBooks}
         onAppendChapter={handleAppendChapter}
       />

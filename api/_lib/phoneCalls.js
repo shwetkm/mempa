@@ -62,6 +62,8 @@ export function cleanDetails(body) {
     minutes: Math.min(90, Math.max(1, Math.round(Number(body.minutes) || 8))),
     bookId: /^[\w-]{1,120}$/.test(body.bookId || '') ? body.bookId : '',
     readOn: /^\d{4}-\d{2}-\d{2}$/.test(body.readOn || '') ? body.readOn : null,
+    // Left alone when a page from before days off existed does not send any.
+    ...(Array.isArray(body.daysOff) ? { daysOff: [...new Set(body.daysOff.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))] } : {}),
   };
 }
 
@@ -84,6 +86,12 @@ export function localNow(zone, now = new Date()) {
   return { date: `${p.year}-${p.month}-${p.day}`, minute: Number(p.hour) * 60 + Number(p.minute) };
 }
 
+const isDayOff = (row, date, ahead = 0) => {
+  const day = new Date(`${date}T12:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + ahead);
+  return (row.daysOff || []).includes(day.getUTCDay());
+};
+
 /** The checker runs every 15 minutes and can start late, so a call is due for a while after its time. */
 const LATE_MINUTES = 35;
 export function dueCall(row, now = new Date()) {
@@ -94,7 +102,7 @@ export function dueCall(row, now = new Date()) {
     const late = (now - new Date(row.nextCallAt)) / 60000;
     if (late >= 0 && late < LATE_MINUTES) return 'later';
   }
-  if (row.daily === false || !isCallableTime(row.time) || row.calledOn === local.date) return null;
+  if (row.daily === false || !isCallableTime(row.time) || row.calledOn === local.date || isDayOff(row, local.date)) return null;
   const [h, m] = row.time.split(':').map(Number);
   const late = local.minute - (h * 60 + m);
   return late >= 0 && late < LATE_MINUTES ? 'daily' : null;
@@ -113,7 +121,9 @@ export function nextWake(row, now = new Date()) {
     const wait = h * 60 + m - local.minute;
     const isOver = row.calledOn === local.date || row.readOn === local.date || wait <= -LATE_MINUTES;
     const startOfMinute = Math.floor(now.getTime() / 60000) * 60000;
-    times.push(startOfMinute + (isOver ? wait + 1440 : Math.max(0, wait)) * 60000 + 1000);
+    let ahead = isOver ? 1 : 0;
+    while (ahead < 8 && isDayOff(row, local.date, ahead)) ahead += 1;
+    if (ahead < 8) times.push(startOfMinute + Math.max(0, wait + ahead * 1440) * 60000 + 1000);
   }
   return times.length ? new Date(Math.min(...times)) : null;
 }
@@ -234,7 +244,7 @@ export async function settleCall(store, row, now = new Date()) {
 const practice = (globalThis.__mempaPracticeCalls ||= new Map());
 const toRow = (r) => ({
   userId: r.user_id, number: r.phone, time: r.call_time, zone: r.time_zone, lang: r.lang, book: r.book, page: r.page, minutes: r.minutes,
-  readOn: r.read_on, calledOn: r.called_on, nextCallAt: r.next_call_at, lastStatus: r.last_status, lastReply: r.last_reply, daily: r.daily, lastAttempt: r.last_attempt, lastAt: r.last_at, tries: r.tries, bookId: r.book_id, devices: typeof r.devices === 'string' ? JSON.parse(r.devices) : r.devices || [],
+  readOn: r.read_on, calledOn: r.called_on, nextCallAt: r.next_call_at, lastStatus: r.last_status, lastReply: r.last_reply, daily: r.daily, lastAttempt: r.last_attempt, lastAt: r.last_at, tries: r.tries, bookId: r.book_id, daysOff: typeof r.days_off === 'string' ? JSON.parse(r.days_off) : r.days_off || [], devices: typeof r.devices === 'string' ? JSON.parse(r.devices) : r.devices || [],
 });
 
 /** Practice never touches the database. Null means there is nowhere to save. */
@@ -267,12 +277,12 @@ export function sqlStore(sql) {
       const old = (await sql`SELECT * FROM mempa.phone_calls WHERE user_id = ${id}`)[0];
       const n = { ...(old ? toRow(old) : {}), ...r };
       await sql`
-        INSERT INTO mempa.phone_calls (user_id, phone, call_time, time_zone, lang, book, page, minutes, daily, read_on, called_on, next_call_at, last_status, last_reply, last_attempt, last_at, tries, book_id, devices)
-        VALUES (${id}, ${n.number}, ${n.time}, ${n.zone}, ${n.lang}, ${n.book}, ${n.page}, ${n.minutes}, ${n.daily !== false}, ${n.readOn || null}, ${n.calledOn || null}, ${n.nextCallAt || null}, ${n.lastStatus || null}, ${n.lastReply || null}, ${n.lastAttempt || null}, ${n.lastAt || null}, ${n.tries || 0}, ${n.bookId || ''}, ${JSON.stringify(n.devices || [])}::jsonb)
+        INSERT INTO mempa.phone_calls (user_id, phone, call_time, time_zone, lang, book, page, minutes, daily, read_on, called_on, next_call_at, last_status, last_reply, last_attempt, last_at, tries, book_id, devices, days_off)
+        VALUES (${id}, ${n.number}, ${n.time}, ${n.zone}, ${n.lang}, ${n.book}, ${n.page}, ${n.minutes}, ${n.daily !== false}, ${n.readOn || null}, ${n.calledOn || null}, ${n.nextCallAt || null}, ${n.lastStatus || null}, ${n.lastReply || null}, ${n.lastAttempt || null}, ${n.lastAt || null}, ${n.tries || 0}, ${n.bookId || ''}, ${JSON.stringify(n.devices || [])}::jsonb, ${JSON.stringify(n.daysOff || [])}::jsonb)
         ON CONFLICT (user_id) DO UPDATE SET phone = EXCLUDED.phone, call_time = EXCLUDED.call_time, time_zone = EXCLUDED.time_zone, lang = EXCLUDED.lang,
           book = EXCLUDED.book, page = EXCLUDED.page, minutes = EXCLUDED.minutes, daily = EXCLUDED.daily, read_on = EXCLUDED.read_on, called_on = EXCLUDED.called_on,
           next_call_at = EXCLUDED.next_call_at, last_status = EXCLUDED.last_status, last_reply = EXCLUDED.last_reply, last_attempt = EXCLUDED.last_attempt,
-          last_at = EXCLUDED.last_at, tries = EXCLUDED.tries, book_id = EXCLUDED.book_id, devices = EXCLUDED.devices, updated_at = NOW()`;
+          last_at = EXCLUDED.last_at, tries = EXCLUDED.tries, book_id = EXCLUDED.book_id, devices = EXCLUDED.devices, days_off = EXCLUDED.days_off, updated_at = NOW()`;
     },
     remove: async (id) => void (await sql`DELETE FROM mempa.phone_calls WHERE user_id = ${id}`),
     all: async () => (await sql`SELECT * FROM mempa.phone_calls LIMIT 500`).map(toRow),

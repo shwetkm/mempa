@@ -1,12 +1,10 @@
 import { LANGUAGE_CHOICES } from '../lib/languages';
 import { useEffect, useRef, useState } from 'react';
 import {
-  BookMarked,
+  BookOpen,
   Brain,
   CalendarDays,
   Compass,
-  FileText,
-  Globe,
   Library,
   LogOut,
   Moon,
@@ -45,21 +43,23 @@ type PrimaryNavShellProps = {
 };
 
 const CORE_DESKTOP_NAV: Array<{
-  id: 'today' | 'library' | 'memory';
+  id: 'today' | 'plan' | 'library' | 'memory';
   label: [en: string, hinglish: string];
   icon: typeof CalendarDays;
 }> = [
-  { id: 'today', label: ['Today', 'Aaj'], icon: CalendarDays },
+  { id: 'today', label: ['Today', 'Aaj'], icon: BookOpen },
+  { id: 'plan', label: ['Plan', 'Plan'], icon: CalendarDays },
   { id: 'library', label: ['My books', 'Meri books'], icon: Library },
   { id: 'memory', label: ['What I remember', 'Kya yaad hai'], icon: Brain },
 ];
 
 const MOBILE_NAV: Array<{
-  id: 'today' | 'library' | 'memory';
+  id: 'today' | 'plan' | 'library' | 'memory';
   label: [en: string, hinglish: string];
   icon: typeof CalendarDays;
 }> = [
-  { id: 'today', label: ['Today', 'Aaj'], icon: CalendarDays },
+  { id: 'today', label: ['Today', 'Aaj'], icon: BookOpen },
+  { id: 'plan', label: ['Plan', 'Plan'], icon: CalendarDays },
   { id: 'library', label: ['My books', 'Meri books'], icon: Library },
   { id: 'memory', label: ['Remember', 'Yaadein'], icon: Brain },
 ];
@@ -82,24 +82,18 @@ export function PrimaryNavShell({
   onSignOut,
 }: PrimaryNavShellProps) {
   const t = useT();
-  const [addChooserOpen, setAddChooserOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const addChooserRef = useRef<HTMLDivElement | null>(null);
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!addChooserOpen && !accountMenuOpen) return;
+    if (!accountMenuOpen) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (addChooserRef.current && !addChooserRef.current.contains(e.target as Node)) {
-        setAddChooserOpen(false);
-      }
       if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
         setAccountMenuOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setAddChooserOpen(false);
         setAccountMenuOpen(false);
       }
     };
@@ -109,7 +103,7 @@ export function PrimaryNavShell({
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [addChooserOpen, accountMenuOpen]);
+  }, [accountMenuOpen]);
 
   const activeLang: SupportedLanguageCode =
     languagePreferences?.preferredExplanationLanguage || 'en-IN';
@@ -130,7 +124,7 @@ export function PrimaryNavShell({
             <span className="primary-brand-wordmark">mempa</span>
           </button>
 
-          {/* 3 Clean Primary Tabs (Desktop) */}
+          {/* Primary Tabs (Desktop) */}
           <nav className="primary-desktop-nav" aria-label="Primary">
             {CORE_DESKTOP_NAV.map((item) => {
               const isCurrent = normalizedTab === item.id;
@@ -157,71 +151,10 @@ export function PrimaryNavShell({
           {/* Right: screen language, Add, account */}
           <div className="primary-header-actions">
             <LangToggle />
-            <div ref={addChooserRef} style={{ position: 'relative' }}>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                aria-expanded={addChooserOpen}
-                aria-haspopup="menu"
-                onClick={() => {
-                  setAccountMenuOpen(false);
-                  setAddChooserOpen((v) => !v);
-                }}
-              >
-                <Plus size={14} aria-hidden="true" />
-                <span>{t('Add', 'Daalo')}</span>
-              </button>
-
-              {addChooserOpen && (
-                <div className="add-chooser-popover" role="menu" aria-label="Add reading material">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="add-chooser-item"
-                    onClick={() => {
-                      setAddChooserOpen(false);
-                      onOpenAddBook('url');
-                    }}
-                  >
-                    <Globe size={15} color="var(--brand-forest)" aria-hidden="true" />
-                    <div>
-                      <div className="add-chooser-title">Paste a link</div>
-                      <div className="add-chooser-desc">An article or blog</div>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="add-chooser-item"
-                    onClick={() => {
-                      setAddChooserOpen(false);
-                      onOpenAddBook('pdf');
-                    }}
-                  >
-                    <FileText size={15} color="var(--brand-forest)" aria-hidden="true" />
-                    <div>
-                      <div className="add-chooser-title">Upload PDF or file</div>
-                      <div className="add-chooser-desc">A book, notes or a scanned page</div>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="add-chooser-item"
-                    onClick={() => {
-                      setAddChooserOpen(false);
-                      onOpenAddBook('physical');
-                    }}
-                  >
-                    <BookMarked size={15} color="var(--brand-forest)" aria-hidden="true" />
-                    <div>
-                      <div className="add-chooser-title">A paper book</div>
-                      <div className="add-chooser-desc">A paper book or Kindle</div>
-                    </div>
-                  </button>
-                </div>
-              )}
-            </div>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenAddBook('url')}>
+              <Plus size={14} aria-hidden="true" />
+              <span>{t('Add', 'Daalo')}</span>
+            </button>
 
             {/* Single Calm Account & Preferences Menu (folds Language, Theme, Settings, Sign Out) */}
             <div ref={accountMenuRef} style={{ position: 'relative' }}>
@@ -232,7 +165,6 @@ export function PrimaryNavShell({
                 aria-haspopup="menu"
                 aria-label="Account and preferences"
                 onClick={() => {
-                  setAddChooserOpen(false);
                   setAccountMenuOpen((v) => !v);
                 }}
               >

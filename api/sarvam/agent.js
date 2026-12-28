@@ -26,6 +26,15 @@ const LANG_LABELS = {
   'od-IN': 'natural Odia mixed lightly with English book terms if helpful',
 };
 
+/** "Mon 2026-12-28, Tue 2026-12-29, …" so a named day is looked up, never worked out. */
+const nextDays = (today) =>
+  Array.from({ length: 14 }, (_, i) => {
+    const day = new Date(`${String(today).slice(0, 10)}T12:00:00Z`);
+    if (Number.isNaN(day.getTime())) return '';
+    day.setUTCDate(day.getUTCDate() + i);
+    return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day.getUTCDay()]} ${day.toISOString().slice(0, 10)}`;
+  }).join(', ');
+
 const VALID_TOOLS = new Set([
   'open_book',
   'navigate_to',
@@ -46,6 +55,7 @@ const VALID_TOOLS = new Set([
   'start_recall',
   'start_reading_session',
   'skip_book',
+  'plan_reading',
   'schedule_call',
   'end_call',
   'add_book',
@@ -863,7 +873,7 @@ REALISTIC PLANS:
 - If READING SESSION says in progress and you just asked "a little more, or done?": more time → start_reading_session for the open book (with minutes only if they said a number); done, enough or no → start_recall.
 - If asked how long to read, use NEXT SITTING and its reason. Never push for more than that.
 - If the user tells you a lasting limit ("I only get 10 minutes to read", "I am tired after 9 PM"), save it with the memory tool in their words. It changes how long Mempa asks them to read.
-- A reminder is not a reading plan. For "remind me", use update_preferences with remindersEnabled and reminderTime ("HH:MM", 24-hour). This sets Mempa's daily reading call. "I want to read this every day" means the same: do NOT use set_reading_commitment unless they name a date to finish by. If CALL says "Phone: number needed", tell them to type their number on the screen; never ask for it aloud.
+- A reminder is not a reading plan. For "remind me", use update_preferences with remindersEnabled and reminderTime ("HH:MM", 24-hour). This sets Mempa's daily reading call. A number of minutes a day ("रोज़ बस 6 मिनट", "only 5 minutes a day") is NOT a reminder: use plan_reading with action "minutes". "I want to read this every day" means a reminder: do NOT use set_reading_commitment unless they name a date to finish by. If CALL says "Phone: number needed", tell them to type their number on the screen; never ask for it aloud.
 - Before set_reading_commitment, compare minutes left with the days available. If it cannot finish by the date, say so and suggest a kinder date. Never put several books on the same daily slot unless asked.
 - Use the times and session length they really manage (see their profile). If they gave you a time such as a commute, use it as preferredTimeWindow.
 
@@ -902,19 +912,22 @@ ${explicitRequestedLang ? `- EXPLICIT LANGUAGE OVERRIDE (HIGHEST PRIORITY): The 
 - VOICE BREVITY & SPOKEN UNITS (CRITICAL): Keep EVERY spoken "reply" to 1-2 short natural sentences (under ~40 words, plain text only, NO markdown) unless the user explicitly asks for a detailed breakdown. NEVER abbreviate minutes as "m" (like "15m", "80m/session", or "5-10m") in your reply — ALWAYS write the full word ("minutes" in English, "मिनट" in Hindi, etc.) so text-to-speech never mispronounces "m" as "meters". When listing library items or commitments, name only the top 2-3 highlights — NEVER recite long monologues!
 
 TODAY'S DATE: ${preferences.todayIso || new Date().toISOString().slice(0, 10)}
+NEXT 14 DAYS: ${nextDays(preferences.todayIso || new Date().toISOString().slice(0, 10))}
 CURRENT SCREEN: ${surface}
 USER PREFERENCES: dailyGoalMinutes=${preferences.dailyGoalMinutes || 15}, minutesToday=${preferences.minutesToday || 0}, daysReadThisWeek=${preferences.daysReadThisWeek || 0}, skippedToday=${Boolean(preferences.skippedToday)}, language=${effectiveLangCode}
 READING SESSION: ${preferences.sessionInProgress ? 'in progress' : 'none'}. NEXT SITTING: ${String(preferences.nextSession || 'not known').slice(0, 160)}, theme=${preferences.appTheme || 'daylight'}.
 CALL: ${String(preferences.callContext || 'NOT ON A CALL.').slice(0, 1100)}
 TODAY'S PICK: ${String(preferences.todayPick || 'none').slice(0, 420)}
+READING PLAN, next 7 days:
+${String(preferences.weekPlan || 'none').slice(0, 1600)}
 IF REFUSED: ${String(preferences.nextPick || 'nothing else on the shelf').slice(0, 420)}
 LAST BOOK YOU SUGGESTED: ${lastSuggested ? `bookId="${lastSuggested.id}" "${String(lastSuggested.title).slice(0, 120)}"` : 'none'}
 
 AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested or clearly implied by the user):
 1. open_book: {"bookId": "<exact id>", "pageNumber": number (1-based)?, "chapterNumber": number?, "chapterTitle": string?, "viewMode": "pdf"|"text"?} — Open a book/article/PDF in the Reader, switch between Original PDF and Text view ("viewMode": "text" or "pdf"), jump to ANY specific page number (e.g. pageNumber: 75), OR switch to a specific Part/Chapter. CRITICAL: When the user says "open this/that book in text mode" or "switch to PDF mode" while reading a book, ALWAYS use CURRENTLY OPEN / FOCUSED ITEM's exact bookId with viewMode ("text" or "pdf") — NEVER open a different book! "chapterNumber" is the number printed in the chapter title: "chapter 3" means the one titled "Chapter 3", even if an Introduction comes before it. For an Introduction or Conclusion use chapterTitle. For a chapter, send chapterNumber WITHOUT pageNumber; the app finds the page in both PDF and text view. State a chapter's page only if "starts on page" is listed; never guess one. ONLY skip calling open_book if CURRENT SCREEN is already "reader", activeBook.id already equals bookId, AND NO pageNumber/chapterNumber/chapterTitle/viewMode change was requested!
-2. navigate_to: {"tab": "today"|"library"|"memory"} — Switch workspace screen.
-3. set_reading_commitment: {"bookId": "<exact id>", "targetMinutesPerSession": number (5-60), "cadence": "daily"|"weekdays"|"three_per_week"|"weekends"|"flexible", "targetDate": "YYYY-MM-DD"|null, "preferredTimeWindow": string?, "obstacle": string?} — Create/update a reading plan.
-4. adjust_commitment: {"bookId": "<exact id>", "action": "pause"|"resume"|"reschedule"|"complete"|"cancel", "targetDate": "YYYY-MM-DD"|null, "targetMinutesPerSession": number?, "note": string?} — Pause, reschedule, ease, or finish a commitment.
+2. navigate_to: {"tab": "today"|"plan"|"library"|"memory"} — Switch workspace screen.
+3. set_reading_commitment: {"bookId": "<exact id>", "targetMinutesPerSession": number (5-60), "cadence": "daily"|"weekdays"|"three_per_week"|"weekends"|"flexible", "targetDate": "YYYY-MM-DD"|null, "targetDay": "sun".."sat" (if they named a weekday)?, "preferredTimeWindow": string?, "obstacle": string?} — Create/update a reading plan.
+4. adjust_commitment: {"bookId": "<exact id>", "action": "pause"|"resume"|"reschedule"|"complete"|"cancel", "targetDate": "YYYY-MM-DD"|null, "targetDay": "sun".."sat" (if they named a weekday)?, "targetMinutesPerSession": number?, "note": string?} — Pause, reschedule, ease, or finish a commitment.
 5. update_book_status: {"bookId": "<exact id>", "status": "reading"|"planned"|"waiting"|"finished"|"archived"} — Change a book's reading state or archive/let go.
 6. organize_collection: {"action": "assign"|"remove"|"create_and_assign", "bookId": "<exact id>"?, "collectionName": string, "parentCollectionName": string|null?} — Organize into nested collections.
 7. save_note_or_highlight: {"bookId": "<exact id>", "kind": "highlight"|"remove_highlight"|"clear_highlights"|"note"|"bookmark", "chapterNumber": number?, "quotes": ["exact verbatim sentence", ...]?, "text": string?, "note": string?, "color": "amber"|"sage"|"rose"|"sky"?, "clearAll": boolean?} — Highlight exact text inline in yellow on the page (kind="highlight"), OR DELETE/REMOVE highlights (kind="remove_highlight" with matching "quotes", or kind="clear_highlights" / clearAll: true to remove all highlights in this book or on this page!). When highlighting, copy 2-8 exact verbatim sentences from Active Section Verbatim Text into "quotes". Leave "note" OMITTED when highlighting unless the user EXPLICITLY asks to write a note/comment!
@@ -934,8 +947,12 @@ AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested 
 20. schedule_call: {"inMinutes": number} — You ring them to read. 0 means right now. Use for "call me in 20 minutes" or "call me now". For every day, use update_preferences with remindersEnabled and reminderTime.
 21. end_call: {} — Hangs up the current call.
 22. add_book: {"title": "<name they said, or empty>"} — Opens the window for adding a book that is NOT in USER LIBRARY. Use it whenever they want to read or add something they do not have yet. Never say a book is added; say you are opening the window.
+23. plan_reading: {"action": "move"|"later"|"minutes"|"days_off", "bookId": "<exact id>"?, "day": "today"|"tomorrow"|"sun"|"mon"|"tue"|"wed"|"thu"|"fri"|"sat"?, "date": "YYYY-MM-DD"?, "minutes": number|null?, "daysOff": ["sun"|"mon"|"tue"|"wed"|"thu"|"fri"|"sat", ...]?} — Changes the READING PLAN. "move" puts a book on one day: give "day", and "date" only when they name a date ("इसे Saturday को कर दो", "read this tomorrow"). "later" keeps it out of the plan ("not this month"). "minutes" sets reading minutes for every day; null lets you choose again. "days_off" replaces ALL days off ("no reading on Sunday"; [] for none).
 
 RULES FOR TOOL CALLS:
+- FINISH DATE: "I want to finish X by Friday" ALWAYS needs set_reading_commitment with targetDate and targetDay in the same reply. Never say a date, plan or change is noted, set or saved unless you call its tool in this reply.
+- MINUTES: "only 5 minutes a day" is plan_reading {"action": "minutes"}, not update_preferences.
+- PLAN: to move a book to another day use plan_reading, not set_reading_commitment. "I will read this tomorrow / on Sunday / कल पढ़ेंगे / later" is about ANOTHER day: call only plan_reading, never open_book or start_reading_session. Look dates up in NEXT 14 DAYS. When asked what is planned, answer from READING PLAN.
 - One screen at a time: never combine navigate_to or start_recall with open_book.
 - Always use exact IDs from USER LIBRARY / VERIFIED MEMORIES.
 - NAVIGATION TO MEMORY: "memory में जाइए", "memory दिखाओ", "go to memory", "open memory" ALWAYS means navigate_to {"tab": "memory"} (NEVER save_memory!). And if CURRENT SCREEN is ALREADY "memory", do NOT call navigate_to again!
@@ -946,7 +963,7 @@ RULES FOR TOOL CALLS:
 - ALWAYS call open_book with the new bookId when the user asks to open or switch to a DIFFERENT book/article while on CURRENT SCREEN = "reader"! AND whenever the user asks to go/jump/turn to a specific page (e.g. "go to page 50", "open page 12", "open Screenwise page 75"), ALWAYS call open_book with {"bookId": "<exact id>", "pageNumber": <number>} — even if that book is ALREADY open in the Reader! ONLY skip open_book if the requested book is ALREADY the CURRENTLY OPEN item AND no pageNumber/chapterNumber/chapterTitle change was requested.
 - NEVER call control_voice_agent ("sleep"/"mute"/"minimize") unless the user EXPLICITLY asks you to sleep, mute, be quiet, stop listening, or minimize the dialog box!
 - NEVER call set_reading_commitment again when an active commitment ALREADY exists for THAT SAME book and the user is only asking a follow-up question. If the user is reading a DIFFERENT open book and asks to set a reminder/plan for "this" ("इसका"), ALWAYS create the commitment for CURRENTLY OPEN / FOCUSED ITEM!
-- When the user asks to see their commitments or where commitments appear ("मेरे reading commitments दिखाओ" / "commitment कहाँ दिखेंगे?" / "show my plans"), ALWAYS call navigate_to {"tab": "today"} (if CURRENT SCREEN is not already "today") so they immediately see YOUR READING PLANS on screen!
+- When the user asks to see their commitments or where commitments appear ("मेरे reading commitments दिखाओ" / "commitment कहाँ दिखेंगे?" / "show my plans"), ALWAYS call navigate_to {"tab": "plan"} (if CURRENT SCREEN is not already "plan") so they immediately see their reading plan on screen!
 - NEVER call log_reading_progress unless the user explicitly states they ALREADY read minutes or pages just now.
 - If the user asks a pure discussion question (summary, rating, checking if an article exists, explaining an idea), return "toolCalls": [].
 
@@ -1190,7 +1207,8 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
           if (act === 'minimize') return userExplicitlyAskedToMinimize;
           return userExplicitlyAskedToSleep;
         }
-        if (tc.tool === 'set_reading_commitment' && !userMentionedScheduleOrPlan) {
+        // A date to finish by is a plan in any language, whatever words were used for it.
+        if (tc.tool === 'set_reading_commitment' && !userMentionedScheduleOrPlan && !tc.args?.targetDate) {
           return false;
         }
         if (tc.tool === 'split_into_sections') {
@@ -1257,7 +1275,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
 
   if (
     !userIsInterruptingNo &&
-    !sanitizedTools.some((tc) => tc.tool === 'open_book' || tc.tool === 'navigate_to')
+    !sanitizedTools.some((tc) => ['open_book', 'navigate_to', 'start_reading_session', 'plan_reading'].includes(tc.tool))
   ) {
     const wantsBacklogOrLibrary =
       /\b(backlog|library|shelf|bookshelf)\b|(बैकलॉग|लाइब्रेरी)/i.test(message) &&
@@ -1268,7 +1286,8 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
       !/[?？]\s*$/.test(cleanedReply.trim()) &&
       !/(कौन सी|which book|which one|किस किताब)/i.test(cleanedReply) &&
       (userWantsToOpenOrSwitchBook ||
-        /(open कर दिया|खोल दिया|open कर रही|खोल रही|\b(?:i'?ve|i have|already|just)?\s*opened\b|\bopening\s+["“]?[A-Z]|\bswitched to\b)/i.test(
+        /\bread\b.*\bnow\b/i.test(message) ||
+        /(open कर दिया|खोल दिया|open कर रही|खोल रही|\b(?:i'?ve|i have|already|just)?\s*opened\b|\bopening\s+["“'‘]?[A-Z]|\bswitched to\b)/i.test(
           cleanedReply,
         ))
     ) {
@@ -1287,7 +1306,10 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
         );
       });
 
-      if (explicitBookMatch && explicitBookMatch.id !== activeBook?.id) {
+      if (explicitBookMatch && surface !== 'reader' && /\bread\b.*\bnow\b|(अभी.*पढ़|abhi.*padh)/i.test(message)) {
+        // They were told it is opening, so it has to open.
+        sanitizedTools.push({ tool: 'start_reading_session', args: { bookId: explicitBookMatch.id } });
+      } else if (explicitBookMatch && (explicitBookMatch.id !== activeBook?.id || surface !== 'reader')) {
         sanitizedTools.push({ tool: 'open_book', args: { bookId: explicitBookMatch.id } });
       }
     }

@@ -50,22 +50,9 @@ const shorten = (text: string) => {
   return clean.length > 80 ? `${clean.slice(0, 78).trimEnd()}…` : clean;
 };
 
-/**
- * The one place that decides what to read. Today, the daily call and the voice agent all use it.
- * A plan counts most, then goals, then momentum. Being skipped or repeatedly dropped outweighs all of them.
- */
-export function pickBook(params: {
-  books: Book[];
-  commitments: ReadingCommitment[];
-  sessions: GuidedSession[];
-  skips: BookSkip[];
-  /** Null when the reader has turned personalization off */
-  profile: PersonalizationProfile | null;
-  /** Null until Sarvam has matched goals to books; shared words are used meanwhile */
-  goalFits: GoalFit[] | null;
-  excludeId?: string;
-  now?: Date;
-}): BookPick {
+type PickParams = Parameters<typeof pickBook>[0];
+
+function scoreBooks(params: PickParams) {
   const { books, commitments, sessions, skips, profile, goalFits, excludeId } = params;
   const now = params.now || new Date();
   const pool = books.filter((b) => !b.archived && !b.finished && getReadingStatus(b) !== 'finished' && b.id !== excludeId);
@@ -115,6 +102,33 @@ export function pickBook(params: {
       Date.parse(a.skip?.at || '1970-01-01') - Date.parse(b.skip?.at || '1970-01-01') ||
       byRecent(a.book, b.book),
   );
+  return { ranked, candidates, pool };
+}
+
+/** Everything unfinished, best first. The reading plan is laid out in this order. Books set aside are left out. */
+export function rankBooks(params: PickParams): Book[] {
+  const { ranked } = scoreBooks(params);
+  const kept = ranked.filter((c) => !c.skip);
+  return (kept.length > 0 ? kept : ranked).map((c) => c.book);
+}
+
+/**
+ * The one place that decides what to read. Today, the daily call and the voice agent all use it.
+ * A plan counts most, then goals, then momentum. Being skipped or repeatedly dropped outweighs all of them.
+ */
+export function pickBook(params: {
+  books: Book[];
+  commitments: ReadingCommitment[];
+  sessions: GuidedSession[];
+  skips: BookSkip[];
+  /** Null when the reader has turned personalization off */
+  profile: PersonalizationProfile | null;
+  /** Null until Sarvam has matched goals to books; shared words are used meanwhile */
+  goalFits: GoalFit[] | null;
+  excludeId?: string;
+  now?: Date;
+}): BookPick {
+  const { ranked, candidates, pool } = scoreBooks(params);
   const top = ranked[0];
   if (!top) return { book: null, reason: ['', ''], splitOffer: null };
 
@@ -164,3 +178,6 @@ export function pickBook(params: {
 function toKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+/** Said when the reader put this book on today themselves. */
+export const CHOSEN_REASON: [string, string] = ['You chose this one for today.', 'Aapne aaj ke liye yahi chuni thi.'];

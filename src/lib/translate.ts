@@ -57,8 +57,9 @@ export function translateWith(dictionary: Dictionary, text: string, depth = 0): 
 /** A goal can contain ", and " itself, so every place to split is tried. */
 function translateClauses(dictionary: Dictionary, text: string): string | null {
   const one = (clause: string) =>
-    translateWith(dictionary, clause, 1) ??
-    translateWith(dictionary, clause.charAt(0).toLowerCase() + clause.slice(1), 1);
+    // Clauses are stored in lower case. Trying that first stops "{0} minutes" from claiming the whole sentence.
+    translateWith(dictionary, clause.charAt(0).toLowerCase() + clause.slice(1), 1) ??
+    translateWith(dictionary, clause, 1);
   for (let at = text.indexOf(', and '); at !== -1; at = text.indexOf(', and ', at + 1)) {
     const first = one(text.slice(0, at));
     const rest = first && translateClauses(dictionary, text.slice(at + 6));

@@ -393,11 +393,12 @@ export function parseGoodreadsCsv(csvText: string, existingCount = 0): Book[] {
   const authorIdx = header.findIndex((h) => h === 'author');
   const shelfIdx = header.findIndex((h) => h.includes('exclusive shelf') || h === 'bookshelves');
   const reviewIdx = header.findIndex((h) => h.includes('my review'));
+  const pagesIdx = header.findIndex((h) => h === 'number of pages');
   if (titleIdx === -1) return [];
 
   const books: Book[] = [];
   let idx = existingCount;
-  for (let i = 1; i < lines.length && books.length < 15; i += 1) {
+  for (let i = 1; i < lines.length && books.length < 300; i += 1) {
     const row = parseCsvRow(lines[i]);
     const title = row[titleIdx]?.trim();
     if (!title) continue;
@@ -405,6 +406,8 @@ export function parseGoodreadsCsv(csvText: string, existingCount = 0): Book[] {
     const shelf = (row[shelfIdx] || '').toLowerCase();
     const review = row[reviewIdx]?.trim() || '';
     const isFinished = shelf.includes('read') && !shelf.includes('to-read') && !shelf.includes('currently');
+    const totalPages = Number(row[pagesIdx]) || 280;
+    const progressPct = isFinished ? 100 : shelf.includes('currently') ? 35 : 0;
     const chId = `gr-ch-${Date.now()}-${idx}`;
     const blocks: ReaderBlock[] = [
       { id: `gr-b-${idx}-1`, type: 'heading', level: 2, text: title },
@@ -427,9 +430,13 @@ export function parseGoodreadsCsv(csvText: string, existingCount = 0): Book[] {
       coverTone: COVER_TONES[idx % COVER_TONES.length],
       coverQuote: review || `${title} by ${author}`,
       sourceKind: 'book',
-      progressPct: isFinished ? 100 : shelf.includes('currently') ? 35 : 0,
+      // Goodreads gives the name and length, not the text, so these are read on paper.
+      format: 'physical_book',
+      totalPages,
+      currentPage: Math.round((totalPages * progressPct) / 100),
+      progressPct,
       finished: isFinished,
-      minutesLeft: isFinished ? 0 : 12,
+      minutesLeft: Math.round(totalPages * (1 - progressPct / 100) * 1.5),
       retentionPct: null,
       nextReviewDays: 1,
       dueForRecall: false,

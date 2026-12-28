@@ -270,6 +270,10 @@ export function loadMempaState(): MempaReadState {
       guidedSessions: Array.isArray(parsed.guidedSessions) ? parsed.guidedSessions.slice(0, 120) : [],
       rhythmMemoryOff: Boolean(parsed.rhythmMemoryOff),
       bookSkips: Array.isArray(parsed.bookSkips) ? parsed.bookSkips : [],
+      readingPlanner:
+        parsed.readingPlanner && Array.isArray(parsed.readingPlanner.daysOff) && Array.isArray(parsed.readingPlanner.startOn) && Array.isArray(parsed.readingPlanner.later)
+          ? parsed.readingPlanner
+          : undefined,
       goalFits: Array.isArray(parsed.goalFits?.fits) ? parsed.goalFits : undefined,
       readingCommitments: Array.isArray(parsed.readingCommitments)
         ? parsed.readingCommitments.filter(

@@ -15,7 +15,7 @@ export type PhoneStatus = {
   pushKey?: string | null;
   call?: { status: 'practice' | 'ringing' | 'failed' | 'not_listed' | 'too_many'; line?: string };
 };
-export type PhoneDetails = { time: string; lang: string; book: string; bookId: string; page: number; minutes: number; readOn: string | null };
+export type PhoneDetails = { time: string; lang: string; book: string; bookId: string; page: number; minutes: number; readOn: string | null; daysOff: number[] };
 export type PhoneError = 'number' | 'agree' | 'not_listed' | 'account' | 'time' | 'failed';
 
 async function send(method: 'GET' | 'POST' | 'DELETE', body?: object): Promise<PhoneStatus> {

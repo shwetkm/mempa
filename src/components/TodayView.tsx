@@ -23,10 +23,6 @@ import {
 import { AccountabilityCheckInCard } from './AccountabilityCheckInCard';
 import type { PersonalizationProfile } from '../lib/personalizationMemory';
 import type { BookPick } from '../lib/bookPick';
-import {
-  formatCommitmentDate,
-  getAllActiveCommitments,
-} from '../lib/commitments';
 import type { ImportSourceTab } from './AddBookDialog';
 import { isBookDueNow } from '../lib/srs';
 import { detectIndicScriptClass } from '../lib/indicTypography';
@@ -57,6 +53,9 @@ type TodayViewProps = {
   onSaveWeeklyReflection?: (entry: Omit<WeeklyReflectionEntry, 'id' | 'weekKey' | 'createdAt'>) => void;
   pick: BookPick;
   onSkipBook: (bookId: string) => void;
+  /** What the plan says after today */
+  nextUp: { title: string; day: string; isTomorrow: boolean } | null;
+  onOpenPlan: () => void;
   /** One thing at a time for someone new. 'call': no call yet. 'own': tried the sample only. 'time': no daily time yet. */
   step: 'call' | 'own' | 'time' | null;
   /** Mempa rings on this screen, now */
@@ -119,6 +118,8 @@ export function TodayView({
   personalizationProfile,
   pick,
   onSkipBook,
+  nextUp,
+  onOpenPlan,
   step,
   onRingMe,
   getPlan,
@@ -137,11 +138,6 @@ export function TodayView({
 }: TodayViewProps) {
   const t = useT();
   const activeLibrary = useMemo(() => books.filter((b) => !b.archived), [books]);
-
-  const allActiveCommitments = useMemo(
-    () => getAllActiveCommitments(readingCommitments, activeLibrary),
-    [readingCommitments, activeLibrary],
-  );
 
   const dueCheckIns = useMemo(
     () =>
@@ -196,7 +192,6 @@ export function TodayView({
     book && readyBook?.id !== book.id
       ? [...recalls].filter((r) => r.bookId === book.id && r.transcript).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0]?.transcript
       : undefined;
-  const otherPlans = allActiveCommitments.filter((c) => c.book.id !== book?.id);
 
   const addButtons = (
     <div className="today-actions">
@@ -354,6 +349,17 @@ export function TodayView({
         </section>
       )}
 
+      {nextUp && step !== 'time' && (
+        <section className="today-ahead">
+          <p>
+            {nextUp.isTomorrow ? t('Tomorrow', 'Kal') : nextUp.day}: <strong className={detectIndicScriptClass(nextUp.title)}>{shortTitle(nextUp.title)}</strong>
+          </p>
+          <button type="button" className="recall-link" onClick={onOpenPlan}>
+            {t('See your plan', 'Apna plan dekho')}
+          </button>
+        </section>
+      )}
+
       {readyBook && (
         <section className="today-recall" aria-label={t('Say it again', 'Dobara bolo')}>
           <div>
@@ -386,12 +392,10 @@ export function TodayView({
         {book && step !== 'time' && <DailyCall key={dailyCall.time} {...dailyCall} />}
       </div>
 
-      {(otherPlans.length > 0 || dueCheckIns.length > 0) && (
+      {dueCheckIns.length > 0 && (
         <details className="today-more">
           <summary>
-            {dueCheckIns.length > 0
-              ? t('Need to change your plan?', 'Plan badalna hai?')
-              : t(`Other plans (${otherPlans.length})`, `Baaki plans (${otherPlans.length})`)}
+            {t('Need to change your plan?', 'Plan badalna hai?')}
           </summary>
           {dueCheckIns.length > 0 &&
             onResolveAccountabilityCheckIn &&
@@ -406,20 +410,6 @@ export function TodayView({
                 onTalkThroughCheckIn={onTalkThroughCheckIn}
               />
             )}
-          <ul>
-            {otherPlans.map(({ commitment, book: planned }) => (
-              <li key={commitment.id}>
-                <button type="button" onClick={() => onOpenBook(planned.id, false)}>
-                  <strong>{planned.title}</strong>
-                  <span>
-                    {commitment.targetMinutesPerSession} min · {commitment.preferredTimeWindow}
-                    {commitment.targetDate ? ` · ${formatCommitmentDate(commitment.targetDate)}` : ''}
-                    {commitment.status === 'paused' ? ` · ${t('paused', 'ruka hua')}` : ''}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
         </details>
       )}
     </div>

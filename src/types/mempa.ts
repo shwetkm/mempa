@@ -1,4 +1,4 @@
-export type NavTab = 'today' | 'library' | 'memory' | 'talk' | 'reader' | 'assistant';
+export type NavTab = 'today' | 'plan' | 'library' | 'memory' | 'talk' | 'reader' | 'assistant';
 export type BookshelfLayout = 'cards' | 'moodboard' | 'list';
 export type ReaderTheme = 'paper' | 'sepia' | 'night';
 export type AppTheme = 'daylight' | 'candlelight';
@@ -92,7 +92,7 @@ export type HiddenAgentSignals = {
   }>;
 };
 
-export type VoiceCompanionSurface = 'today' | 'library' | 'reader' | 'talk' | 'memory' | 'commitment_onboarding';
+export type VoiceCompanionSurface = 'today' | 'plan' | 'library' | 'reader' | 'talk' | 'memory' | 'commitment_onboarding';
 
 export type VoiceAgentToolCall = {
   tool:
@@ -115,6 +115,7 @@ export type VoiceAgentToolCall = {
     | 'start_recall'
     | 'start_reading_session'
     | 'skip_book'
+    | 'plan_reading'
     | 'schedule_call'
     | 'end_call'
     | 'add_book';
@@ -292,6 +293,17 @@ export type BookSkipReason = 'boring' | 'hard' | 'mood';
 
 /** "Not this one", and why. At most one per book. */
 export type BookSkip = { bookId: string; reason: BookSkipReason; at: string };
+
+export type ReadingPlannerSettings = {
+  /** Null while Mempa chooses, from how they really read */
+  minutesPerDay: number | null;
+  /** 0=Sun..6=Sat */
+  daysOff: number[];
+  /** Books the reader moved to a day. Not planned before it. */
+  startOn: Array<{ bookId: string; date: string }>;
+  /** Kept out of the plan until the reader brings them back */
+  later: string[];
+};
 
 export type GoalFit = { bookId: string; goal: string; strength: number };
 
@@ -872,6 +884,7 @@ export type MempaReadState = {
   readingSessions?: ReadingSessionRecord[];
   guidedSessions?: GuidedSession[];
   bookSkips?: BookSkip[];
+  readingPlanner?: ReadingPlannerSettings;
   /** Sarvam's matches, kept until the goals or the shelf change */
   goalFits?: { key: string; fits: GoalFit[] };
   /** The reader deleted the learned rhythm, so Mempa stops writing it down */

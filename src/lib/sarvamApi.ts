@@ -1684,6 +1684,7 @@ export async function runVoiceAgentTurn(params: {
     nextSession?: string;
     todayPick?: string;
     nextPick?: string;
+    weekPlan?: string;
     sessionInProgress?: boolean;
     callContext?: string;
     todayIso: string;

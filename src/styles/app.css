@@ -5292,7 +5292,7 @@ html[data-theme='dark'] .little-nudge-card .btn-ghost {
   }
   .primary-mobile-bottom-nav {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     position: fixed;
     inset-inline: 0;
     inset-block-end: 0;

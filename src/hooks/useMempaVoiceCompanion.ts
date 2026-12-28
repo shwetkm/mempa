@@ -128,6 +128,7 @@ type UseMempaVoiceCompanionArgs = {
     nextSession?: string;
     todayPick?: string;
     nextPick?: string;
+    weekPlan?: string;
     sessionInProgress?: boolean;
     /** Read when a message is sent, so the minutes are current */
     getCallContext?: () => string;
@@ -644,6 +645,7 @@ export function useMempaVoiceCompanion({
             nextSession: agentPreferences?.nextSession,
             todayPick: agentPreferences?.todayPick,
             nextPick: agentPreferences?.nextPick,
+            weekPlan: agentPreferences?.weekPlan,
             sessionInProgress: agentPreferences?.sessionInProgress ?? false,
             callContext: agentPreferences?.getCallContext?.(),
             todayIso: localDateIso(0),

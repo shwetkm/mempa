@@ -10,6 +10,7 @@ import { useT } from '../lib/uiText';
 import { GoogleButton } from './GoogleButton';
 import { LandingCall } from './LandingCall';
 import { LandingFeatures } from './LandingFeatures';
+import { LandingKnows } from './LandingKnows';
 import { LandingReader } from './LandingReader';
 import { LandingStory } from './LandingStory';
 import { LangToggle } from './LangToggle';
@@ -207,11 +208,13 @@ export function LandingPageView({
 
         <LandingStory />
 
+        <LandingKnows />
+
         <LandingReader />
 
         <details className="lp-more">
           <summary>
-            {t('See everything Mempa can do', 'Mempa aur kya kya karti hai')}
+            {t('What happens on a call', 'Call par kya hota hai')}
             <ChevronDown size={22} aria-hidden="true" />
           </summary>
           <LandingFeatures />

@@ -115,8 +115,16 @@ const DAILY = /\b(daily|every ?day|each day|roz|rozana|har din)\b|रोज़|�
 const READ_OR_CALL = /\b(read|reading|call|remind|padh\w*|yaad dila\w*)\b|पढ़|पढ|कॉल|फ़ोन|फोन|रिमाइंड|याद दिला/iu;
 const FINISH_BY = /\b(finish|complete|by (monday|tuesday|wednesday|thursday|friday|saturday|sunday|next)|khatam)\b|खत्म|ख़त्म|पूरी|पूरा|तक/iu;
 const REFUSES = /\b(don'?t|do not|stop|cancel|mat|nahi|nahin)\b|मत|नहीं|बंद/iu;
+const ASKS_TO_BE_CALLED = /\b(call|remind|yaad dila\w*)\b|कॉल|फ़ोन|फोन|रिमाइंड|याद दिला/iu;
+/** "Only 6 minutes a day" sets how much the plan holds. It does not ask for a call. */
+export const minutesADay = (message) => {
+  const said = String(message || '').normalize('NFC');
+  const minutes = said.match(/(\d{1,2})\s*(?:-\s*)?(?:min\w*|मिनट)/iu);
+  return minutes && (DAILY.test(said) || /\b(a|per) day\b/i.test(said)) && !ASKS_TO_BE_CALLED.test(said) && !FINISH_BY.test(said) && !/[?？]\s*$/.test(said.trim()) ? Number(minutes[1]) || null : null;
+};
 export const wantsDailyCall = (message) => {
   const said = String(message || '').normalize('NFC');
+  if (minutesADay(said)) return false;
   const has = (re) => re.test(said) || re.test(said.normalize('NFD'));
   return has(DAILY) && has(READ_OR_CALL) && !has(FINISH_BY) && !REFUSES.test(said) && !/[?？]\s*$/.test(said.trim());
 };
@@ -136,6 +144,12 @@ export function applyConversationRules({ message, surface, activeBook, books, pr
       args: { category: 'personal', facet: 'priority', content: goal.replace(/[।.!]+$/, ''), evidenceQuote: goal },
     });
     text = getGoalReply(goalMatch, books, lang) || text;
+  }
+
+  const perDay = minutesADay(message);
+  if (perDay) {
+    tools = tools.filter((t) => !['set_reading_commitment', 'update_preferences', 'schedule_call', 'plan_reading', ...OPENERS].includes(t.tool));
+    tools.push({ tool: 'plan_reading', args: { action: 'minutes', minutes: perDay } });
   }
 
   if (wantsDailyCall(message)) {

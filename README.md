@@ -23,6 +23,8 @@ browser, keeps you company while you read, and asks what you remember. It works 
 - **Calls you to read.** It rings once more, about 5 minutes later, if you miss the call, and skips days you have already read. You can stop the calls at any time.
 - **Fits the session to you.** The first is 8 minutes. After that, Mempa makes them longer or shorter based on how your reading goes.
 - **Suggests what to read.** It looks at your goals, plans, progress and the books you keep stopping. It always gives a reason, and you can say "not this one".
+- **Plans your reading.** The Plan tab spreads everything on your shelf over the next 7 days and 4 weeks, using your goals, your usual minutes and any finish dates. Move a book to another day, set days off, or say "move this to Saturday". Today, the calls and the plan always agree.
+- **Makes adding simple.** Paste a link, choose a file, or type the name of a paper book. A Goodreads export brings in up to 300 books at once.
 - **Works by voice.** Ask it to open a chapter, save a highlight, explain a line or change a plan.
 - **Ignores background noise.** Speech is detected in your browser, so silence and a distant TV should not be sent anywhere.
 - **Keeps you company on camera.** On by default once the browser allows it, and easy to turn off for one session or for good. It pauses the timer after about 5 seconds if you leave, pick up your phone, look away from the page or close your eyes. The video stays on your device and is never saved.
@@ -72,7 +74,7 @@ Without the phone settings, calls run in practice mode: Mempa shows what it woul
 npm run db:migrate
 ```
 
-This creates the tables in `DATABASE_URL` and is safe to run again. Without `DATABASE_URL`, libraries stay in the browser,
+This creates the tables in `DATABASE_URL` and is safe to run again. Run it before deploying a version with new migrations: phone calls need `0011_mempa_days_off`. Without `DATABASE_URL`, libraries stay in the browser,
 and the dev server keeps phone calls in a small local database in `.data/`.
 
 `npm run db:rollback` **deletes Mempa's tables and everything in them.**

@@ -20,7 +20,8 @@ import type {
   VoiceAgentToolCall,
   VoiceAgentToolReceipt,
 } from '../types/mempa';
-import { formatCommitmentDate, getActiveCommitmentForBook } from './commitments';
+import { DAY_SHORT_LABELS, formatCommitmentDate, getActiveCommitmentForBook, localDateIso } from './commitments';
+import { MAX_SESSION, MIN_SESSION } from './sessionPlan';
 import { getBookActiveChapter } from './gamification';
 
 export type VoiceAgentToolHandlers = {
@@ -38,6 +39,12 @@ export type VoiceAgentToolHandlers = {
   onScheduleCall?: (inMinutes: number) => void;
   onAddBook?: (title: string) => void;
   onEndCall?: () => void;
+  onPlanReading?: (
+    change:
+      | { action: 'move'; bookId: string; date: string | null }
+      | { action: 'minutes'; minutes: number | null }
+      | { action: 'days_off'; daysOff: number[] },
+  ) => void;
   onSkipBook?: (bookId: string, reason: BookSkipReason) => void;
   /** Starts a sitting, or adds time to the one in progress. Without minutes, Mempa's own plan is used. */
   onStartReadingSession?: (bookId: string, minutes?: number) => { minutes: number; extended: boolean };
@@ -338,6 +345,32 @@ function snapQuoteToBookText(
  * Executes real structured tool calls returned by the Mempa Voice Agent
  * against live app state and returns transparent, human-readable receipts.
  */
+/** Mempa names the day and the calendar here works out its date: a model gets that sum wrong too often. */
+export function resolvePlanDay(value: unknown): string | null {
+  const said = String(value ?? '').trim().toLowerCase();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(said)) return said >= localDateIso(0) ? said : null;
+  if (said === 'today') return localDateIso(0);
+  if (said === 'tomorrow') return localDateIso(1);
+  const weekday = said.length >= 3 ? WEEKDAYS.indexOf(said.slice(0, 3)) : -1;
+  if (weekday === -1) return null;
+  // "Saturday", said on a Saturday, means the next one.
+  return localDateIso((weekday - new Date().getDay() + 7) % 7 || 7);
+}
+
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+/** A finish date. When they named a weekday, the date is nudged to the nearest one that really is that day. */
+export function resolveTargetDate(args: Record<string, unknown>): string | null {
+  const date = String(args.targetDate ?? '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const weekday = WEEKDAYS.indexOf(String(args.targetDay ?? '').slice(0, 3).toLowerCase());
+  if (weekday === -1) return date;
+  const day = new Date(`${date}T12:00:00`);
+  const off = (weekday - day.getDay() + 10) % 7 - 3;
+  day.setDate(day.getDate() + off);
+  const fixed = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+  return fixed >= localDateIso(0) ? fixed : date;
+}
+
 export function executeVoiceAgentTools(
   toolCalls: VoiceAgentToolCall[],
   h: VoiceAgentToolHandlers,
@@ -349,7 +382,7 @@ export function executeVoiceAgentTools(
   // Only one thing can be on screen. If Mempa was asked to go somewhere, a stray open_book must not undo it.
   const goesToScreen = toolCalls.some(
     (tc) =>
-      (tc.tool === 'navigate_to' && ['today', 'library', 'memory'].includes(String(tc.args?.tab || ''))) ||
+      (tc.tool === 'navigate_to' && ['today', 'plan', 'library', 'memory'].includes(String(tc.args?.tab || ''))) ||
       tc.tool === 'start_recall' ||
       tc.tool === 'start_reading_session' ||
       tc.tool === 'skip_book' ||
@@ -406,6 +439,34 @@ export function executeVoiceAgentTools(
       case 'end_call': {
         h.onEndCall?.();
         receipts.push({ id: receiptId, tool: 'end_call', label: 'Call ended' });
+        break;
+      }
+
+      case 'plan_reading': {
+        if (!h.onPlanReading) break;
+        const action = String(args.action || 'move');
+        if (action === 'minutes') {
+          const asked = Number(args.minutes);
+          const minutes = asked >= 1 ? Math.min(MAX_SESSION, Math.max(MIN_SESSION, Math.round(asked))) : null;
+          h.onPlanReading({ action: 'minutes', minutes });
+          receipts.push({ id: receiptId, tool: 'plan_reading', label: minutes ? `Plan: ${minutes} minutes a day` : 'Mempa chooses the minutes', tab: 'plan' });
+          break;
+        }
+        if (action === 'days_off') {
+          if (!Array.isArray(args.daysOff)) break;
+          const daysOff = [...new Set(args.daysOff.map((d) => WEEKDAYS.indexOf(String(d).slice(0, 3).toLowerCase())))].filter((d) => d >= 0);
+          if (daysOff.length > 6) break;
+          h.onPlanReading({ action: 'days_off', daysOff });
+          receipts.push({ id: receiptId, tool: 'plan_reading', label: daysOff.length ? `Days off: ${daysOff.map((d) => DAY_SHORT_LABELS[d]).join(', ')}` : 'No days off', tab: 'plan' });
+          break;
+        }
+        const book = resolveBook(h.books, h.focusBook, args.bookId, args.title);
+        if (!book) break;
+        const date = resolvePlanDay(args.day ?? args.date);
+        // Without a real day, only a clear "not now" may take it out of the plan.
+        if (!date && action !== 'later') break;
+        h.onPlanReading({ action: 'move', bookId: book.id, date: action === 'later' ? null : date });
+        receipts.push({ id: receiptId, tool: 'plan_reading', label: action === 'later' ? 'Kept out of your plan' : `Moved to ${formatCommitmentDate(date)}`, detail: book.title, bookId: book.id, tab: 'plan' });
         break;
       }
 
@@ -667,13 +728,14 @@ export function executeVoiceAgentTools(
       case 'navigate_to': {
         const rawTab = String(args.tab || '').toLowerCase();
         const validTab: NavTab | null =
-          rawTab === 'today' || rawTab === 'library' || rawTab === 'memory' || rawTab === 'talk'
+          rawTab === 'today' || rawTab === 'plan' || rawTab === 'library' || rawTab === 'memory' || rawTab === 'talk'
             ? rawTab
             : null;
         if (!validTab || validTab === h.currentSurface) break;
         h.onNavigateTab(validTab);
         const tabLabels: Record<string, string> = {
           today: 'Today',
+          plan: 'Your reading plan',
           library: 'My books',
           memory: 'What I remember',
           talk: 'Talk to Mempa',
@@ -696,9 +758,7 @@ export function executeVoiceAgentTools(
           ? (rawCadence as CommitmentCadence)
           : 'daily';
         const targetDate =
-          typeof args.targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.targetDate)
-            ? args.targetDate
-            : null;
+          resolveTargetDate(args);
         const preferredTimeWindow =
           typeof args.preferredTimeWindow === 'string' && args.preferredTimeWindow.trim()
             ? args.preferredTimeWindow.trim()
@@ -732,9 +792,7 @@ export function executeVoiceAgentTools(
           if (action === 'reschedule' || action === 'resume') {
             const mins = Math.max(5, Math.min(60, Number(args.targetMinutesPerSession) || planDefaults(book).minutes));
             const targetDate =
-              typeof args.targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.targetDate)
-                ? args.targetDate
-                : null;
+              resolveTargetDate(args);
             h.onSaveCommitment(book.id, {
               targetMinutesPerSession: mins,
               cadence: 'daily',
@@ -761,8 +819,9 @@ export function executeVoiceAgentTools(
                 ? 'cancelled'
                 : 'active';
         const patch: Partial<Pick<ReadingCommitment, 'targetDate' | 'targetMinutesPerSession'>> = {};
-        if (typeof args.targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.targetDate)) {
-          patch.targetDate = args.targetDate;
+        const newTarget = resolveTargetDate(args);
+        if (newTarget) {
+          patch.targetDate = newTarget;
         } else if (args.targetDate === null) {
           patch.targetDate = null;
         }
@@ -1191,6 +1250,8 @@ export function executeVoiceAgentTools(
         if (typeof args.dailyGoalMinutes === 'number' && args.dailyGoalMinutes >= 5) {
           patch.dailyGoalMinutes = Math.min(120, Math.round(args.dailyGoalMinutes));
           labels.push(`${patch.dailyGoalMinutes}m daily goal`);
+          // Whichever way Mempa files it, minutes a day also shape the plan.
+          h.onPlanReading?.({ action: 'minutes', minutes: Math.min(MAX_SESSION, Math.max(MIN_SESSION, patch.dailyGoalMinutes)) });
         }
         if (typeof args.languageCode === 'string' && VALID_LANGS.has(args.languageCode as SupportedLanguageCode)) {
           patch.languageCode = args.languageCode as SupportedLanguageCode;
