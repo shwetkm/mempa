@@ -1,12 +1,17 @@
+import { NoiseGate } from './noiseGate';
 /**
  * Cross-browser microphone recorder that encodes clean 16 kHz mono PCM WAV
  * so Sarvam's Saaras v4 REST endpoint (`POST /speech-to-text`) accepts it
  * reliably across Chrome, Safari, Edge, Firefox, and mobile browsers.
  */
+import { MicVAD } from '@ricky0123/vad-web';
+
 export type RecordedAudio = {
   base64: string;
   mimeType: 'audio/wav';
   durationSec: number;
+  /** How loud the spoken part was */
+  level?: number;
 };
 
 export type VoiceRecorderVadOptions = {
@@ -280,11 +285,26 @@ export type AlwaysOnVoiceCallbacks = {
   onLevel?: (level: number) => void;
   onSpeechStart?: () => void;
   onSpeechEnd?: (recorded: RecordedAudio) => void;
+  /** One short sound the speech model did not recognise. It may be a lone "haan". */
+  /** True when Mempa has just asked something, so soft answers should count */
+  isAwaitingAnswer?: () => boolean;
+  /** A sound was judged to be background noise and dropped */
+  onSoundIgnored?: () => void;
+  onShortSound?: (audio: RecordedAudio) => void;
   /** Fired immediately when user speaks while Mempa is speaking/thinking */
   onBargeIn?: () => void;
   /** Real-time ~250ms 16kHz mono WAV chunks while in listening mode */
   onChunk?: (base64WavChunk: string) => void;
 };
+
+/** Automatic gain is off so distant voices stay quiet. This lifts a kept answer back up for speech-to-text. */
+function evenOut(audio: Float32Array): Float32Array {
+  let peak = 0;
+  for (let n = 0; n < audio.length; n += 1) peak = Math.max(peak, Math.abs(audio[n]));
+  if (peak <= 0 || peak >= 0.5) return audio;
+  const gain = Math.min(10, 0.8 / peak);
+  return audio.map((v) => v * gain);
+}
 
 /**
  * Full-duplex Always-On microphone monitor with hardware Acoustic Echo Cancellation (AEC),
@@ -298,6 +318,8 @@ export class AlwaysOnVoiceMonitor {
   private processor: ScriptProcessorNode | null = null;
   private analyser: AnalyserNode | null = null;
   private silentGain: GainNode | null = null;
+  private sileroVad: MicVAD | null = null;
+  private usingSilero = false;
   private rafId: number | null = null;
   private sampleRate = 44100;
   private mode: AlwaysOnMode = 'listening';
@@ -318,8 +340,56 @@ export class AlwaysOnVoiceMonitor {
   private speechFirstAt = 0;
   private lastSpeechAt = 0;
   private bargeInScore = 0;
+  private gate = new NoiseGate();
+  private interrupted = false;
+  private burst: Float32Array[] = [];
+  private burstLoud = 0;
+  private burstQuiet = 0;
   private silenceMs = 1150;
-  private minSpeechMs = 260;
+  private minSpeechMs = 320;
+
+  /**
+   * The speech model often scores a lone "haan" near zero. This catches one short,
+   * loud, unbroken sound by volume alone, and leaves it to speech-to-text to judge.
+   */
+  private watchForShortSound(frame: Float32Array, rms: number) {
+    if (this.mode !== 'listening' || this.speechStarted || !this.callbacks.isAwaitingAnswer?.()) {
+      this.burst = [];
+      this.burstLoud = 0;
+      return;
+    }
+    this.burst.push(new Float32Array(frame));
+    const isLoud = rms > Math.max(0.015, this.noiseFloorRms * 4);
+    if (isLoud) {
+      this.burstLoud += 1;
+      this.burstQuiet = 0;
+      return;
+    }
+    this.burstQuiet += 1;
+    const framesPerSecond = 16000 / frame.length;
+    // Clicks and taps are far shorter than a word.
+    if (this.burstLoud < framesPerSecond * 0.15) {
+      if (this.burstQuiet > 2) this.burstLoud = 0;
+      if (!this.burstLoud) this.burst = this.burst.slice(-Math.ceil(framesPerSecond * 0.3));
+      return;
+    }
+    if (this.burstQuiet < framesPerSecond * 0.6) return;
+    const isShort = this.burstLoud < framesPerSecond * 1.2;
+    const audio = new Float32Array(this.burst.reduce((n, f) => n + f.length, 0));
+    let offset = 0;
+    for (const f of this.burst) {
+      audio.set(f, offset);
+      offset += f.length;
+    }
+    this.burst = [];
+    this.burstLoud = 0;
+    if (!isShort) return;
+    this.callbacks.onShortSound?.({
+      base64: arrayBufferToBase64(encodeWav(evenOut(audio), 16000)),
+      mimeType: 'audio/wav',
+      durationSec: Number((audio.length / 16000).toFixed(1)),
+    });
+  }
 
   async start(
     callbacks: AlwaysOnVoiceCallbacks,
@@ -330,13 +400,14 @@ export class AlwaysOnVoiceMonitor {
     }
     this.callbacks = callbacks;
     this.silenceMs = opts?.silenceMs ?? 1150;
-    this.minSpeechMs = opts?.minSpeechMs ?? 260;
+    this.minSpeechMs = opts?.minSpeechMs ?? 320;
 
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: true,
         noiseSuppression: true,
-        autoGainControl: true,
+        // Gain would make a TV across the room as loud as the reader.
+        autoGainControl: false,
         channelCount: 1,
       },
     });
@@ -351,13 +422,148 @@ export class AlwaysOnVoiceMonitor {
     this.source = this.audioCtx.createMediaStreamSource(this.stream);
     this.analyser = this.audioCtx.createAnalyser();
     this.analyser.fftSize = 256;
-    // 2048 samples (~42-46ms per frame) for crisp, low-latency voice barge-in
-    this.processor = this.audioCtx.createScriptProcessor(2048, 1, 1);
+    this.source.connect(this.analyser);
 
     this.startedAt = Date.now();
     this.mode = 'listening';
     this.resetUtteranceState();
 
+    // Start live mic-level visualizer
+    if (this.analyser) {
+      const freqData = new Uint8Array(this.analyser.frequencyBinCount);
+      const tick = () => {
+        if (!this.analyser) return;
+        if (this.mode !== 'muted') {
+          this.analyser.getByteFrequencyData(freqData);
+          let sum = 0;
+          for (let i = 0; i < freqData.length; i += 1) sum += freqData[i];
+          const avg = sum / freqData.length / 255;
+          this.callbacks.onLevel?.(Math.min(1, avg * 2.2));
+        } else {
+          this.callbacks.onLevel?.(0);
+        }
+        this.rafId = requestAnimationFrame(tick);
+      };
+      this.rafId = requestAnimationFrame(tick);
+    }
+
+    // Primary engine: Silero Neural VAD v5 (WebAssembly ONNX) — eliminates background noise false barge-ins!
+    const vadBase = `${import.meta.env.BASE_URL}vad/`;
+    const activeStream = this.stream;
+    try {
+      const vad = await MicVAD.new({
+        model: 'v5',
+        baseAssetPath: vadBase,
+        onnxWASMBasePath: vadBase,
+        ortConfig: (ort) => {
+          ort.env.wasm.numThreads = 1;
+          ort.env.logLevel = 'error';
+        },
+        audioContext: this.audioCtx,
+        getStream: async () => activeStream,
+        pauseStream: async () => {},
+        resumeStream: async () => activeStream,
+        // Stricter values drop a lone "haan", which rarely scores above 0.7 for long.
+        positiveSpeechThreshold: 0.5,
+        negativeSpeechThreshold: 0.35,
+        redemptionMs: this.silenceMs,
+        minSpeechMs: this.minSpeechMs,
+        preSpeechPadMs: 320,
+        submitUserSpeechOnPause: false,
+        startOnLoad: false,
+        onFrameProcessed: (probs, frame) => {
+          if (this.mode === 'muted') return;
+          let sq = 0;
+          for (let i = 0; i < frame.length; i += 1) sq += frame[i] * frame[i];
+          const rms = Math.sqrt(sq / Math.max(1, frame.length));
+          const now = Date.now();
+          const speechProb = probs?.isSpeech ?? 0;
+          this.watchForShortSound(frame, rms);
+
+          if (this.mode === 'listening') {
+            this.gate.hear({ prob: speechProb, rms });
+            this.noiseFloorRms = this.gate.noiseFloor;
+          }
+
+          if (this.mode === 'barge_in_watch') {
+            const sinceWatch = now - this.bargeInWatchStartedAt;
+            // 450ms speaker-onset guard to calibrate speaker echo bleed floor
+            if (sinceWatch < 450) {
+              this.speakerBleedSamples = Math.min(18, this.speakerBleedSamples + 1);
+              this.speakerBleedRms =
+                (this.speakerBleedRms * (this.speakerBleedSamples - 1) + rms) /
+                this.speakerBleedSamples;
+              this.bargeInScore = 0;
+              return;
+            }
+            const isEcho = speechProb < 0.55 && rms < Math.max(0.015, this.speakerBleedRms * 2);
+            if (isEcho) this.speakerBleedRms = this.speakerBleedRms * 0.92 + rms * 0.08;
+            if (this.gate.isBargeIn({ prob: speechProb, rms }, this.speakerBleedRms)) {
+              this.mode = 'listening';
+              this.speechStarted = true;
+              this.speechFirstAt = now;
+              this.lastSpeechAt = now;
+              this.gate.startSegment();
+              this.gate.hear({ prob: speechProb, rms });
+              this.interrupted = true;
+              this.callbacks.onBargeIn?.();
+              this.callbacks.onSpeechStart?.();
+            }
+          }
+        },
+        onSpeechRealStart: () => {
+          if (this.mode !== 'listening') return;
+          this.speechStarted = true;
+          this.speechFirstAt = Date.now();
+          this.lastSpeechAt = Date.now();
+          this.callbacks.onSpeechStart?.();
+        },
+        onVADMisfire: () => {
+          if (this.mode !== 'listening') return;
+          this.speechStarted = false;
+          this.interrupted = false;
+          this.callbacks.onSoundIgnored?.();
+        },
+        onSpeechEnd: (audio16k) => {
+          if (this.mode !== 'listening') return;
+          if (!audio16k || audio16k.length < 16000 * 0.25) {
+            this.resetUtteranceState();
+            return;
+          }
+          // Talking over Mempa already passed a stricter test than this one.
+          const isAwaiting = this.interrupted || Boolean(this.callbacks.isAwaitingAnswer?.());
+          const level = this.gate.level();
+          const isForMempa = this.gate.accepts(isAwaiting);
+          this.interrupted = false;
+          this.gate.startSegment();
+          if (!isForMempa) {
+            this.resetUtteranceState();
+            this.callbacks.onSoundIgnored?.();
+            return;
+          }
+          const wavBuffer = encodeWav(evenOut(audio16k), 16000);
+          const recorded: RecordedAudio = {
+            base64: arrayBufferToBase64(wavBuffer),
+            mimeType: 'audio/wav',
+            durationSec: Number(Math.max(0.4, audio16k.length / 16000).toFixed(1)),
+            level,
+          };
+          this.resetUtteranceState();
+          this.callbacks.onSpeechEnd?.(recorded);
+        },
+      });
+      this.sileroVad = vad;
+      this.usingSilero = true;
+      await vad.start();
+      return;
+    } catch (err) {
+      console.warn('[Mempa VAD] Silero neural VAD unavailable, using hardened RMS fallback:', err);
+      this.usingSilero = false;
+      this.sileroVad = null;
+    }
+
+    // Fallback engine (only if WASM/AudioWorklet fails): hardened ScriptProcessor RMS monitor
+    this.processor = this.audioCtx.createScriptProcessor(2048, 1, 1);
     const chunkTargetSamples = Math.round(this.sampleRate * 0.25);
 
     this.processor.onaudioprocess = (event) => {
@@ -372,11 +578,9 @@ export class AlwaysOnVoiceMonitor {
       const rms = Math.sqrt(sq / copy.length);
       const now = Date.now();
 
-      // Keep ~350ms rolling pre-speech buffer (8 x ~44ms frames) so barge-in never clips first syllable
       this.preRoll.push(copy);
       if (this.preRoll.length > 8) this.preRoll.shift();
 
-      // Calibrate ambient noise floor smoothly when idle/silent
       if (this.mode === 'listening' && !this.speechStarted && rms < 0.035) {
         this.noiseSamples = Math.min(40, this.noiseSamples + 1);
         this.noiseFloorRms =
@@ -385,8 +589,7 @@ export class AlwaysOnVoiceMonitor {
 
       if (this.mode === 'barge_in_watch') {
         const sinceWatch = now - this.bargeInWatchStartedAt;
-        // During first 220ms after audio playback starts, measure real speaker-echo bleed floor
-        if (sinceWatch < 220) {
+        if (sinceWatch < 450) {
           this.speakerBleedSamples = Math.min(12, this.speakerBleedSamples + 1);
           this.speakerBleedRms =
             (this.speakerBleedRms * (this.speakerBleedSamples - 1) + rms) /
@@ -394,20 +597,16 @@ export class AlwaysOnVoiceMonitor {
           this.bargeInScore = 0;
           return;
         }
-        // Adaptive conversational barge-in threshold: stays >2x above measured speaker echo,
-        // while staying comfortably reachable even at soft conversational volume (~0.022 - 0.055 RMS)
-        const adaptiveFloor = Math.max(this.noiseFloorRms * 2.6, this.speakerBleedRms * 2.1);
-        const bargeThreshold = Math.max(0.022, Math.min(0.055, adaptiveFloor));
+        const adaptiveFloor = Math.max(this.noiseFloorRms * 3.2, this.speakerBleedRms * 2.5);
+        const bargeThreshold = Math.max(0.036, Math.min(0.14, adaptiveFloor));
 
-        // Gently track steady speaker echo below threshold so long TTS replies stay echo-immune
         if (rms < bargeThreshold * 0.78) {
           this.speakerBleedRms = this.speakerBleedRms * 0.92 + rms * 0.08;
         }
 
         if (rms >= bargeThreshold) {
-          // Strong spike counts faster; leaky decay prevents brief syllable gaps ("रु-को") from resetting
-          this.bargeInScore += rms >= bargeThreshold * 1.45 ? 1.5 : 1.0;
-          if (this.bargeInScore >= 3) {
+          this.bargeInScore += rms >= bargeThreshold * 1.5 ? 1.3 : 1.0;
+          if (this.bargeInScore >= 7) {
             this.bargeInScore = 0;
             this.mode = 'listening';
             this.utteranceChunks = [...this.preRoll];
@@ -420,13 +619,12 @@ export class AlwaysOnVoiceMonitor {
             this.callbacks.onSpeechStart?.();
           }
         } else {
-          this.bargeInScore = Math.max(0, this.bargeInScore - 0.45);
+          this.bargeInScore = Math.max(0, this.bargeInScore - 0.6);
         }
         return;
       }
 
-      // Active listening mode
-      const speechThreshold = Math.max(0.015, this.noiseFloorRms * 2.5);
+      const speechThreshold = Math.max(0.018, this.noiseFloorRms * 2.8);
       if (rms >= speechThreshold) {
         this.lastSpeechAt = now;
         if (!this.speechStarted) {
@@ -447,7 +645,6 @@ export class AlwaysOnVoiceMonitor {
         this.streamSamples += copy.length;
       }
 
-      // Stream ~250ms 16kHz WAV chunks while speech is active
       if (this.callbacks.onChunk && this.speechStarted && this.streamSamples >= chunkTargetSamples) {
         const mergedChunk = mergeFloat32(this.streamBuffer);
         this.streamBuffer = [];
@@ -457,7 +654,6 @@ export class AlwaysOnVoiceMonitor {
         this.callbacks.onChunk(arrayBufferToBase64(wav));
       }
 
-      // Auto-end turn after post-speech silence
       if (
         this.speechStarted &&
         now - this.speechFirstAt >= this.minSpeechMs &&
@@ -468,36 +664,31 @@ export class AlwaysOnVoiceMonitor {
       }
     };
 
-    // Connect through a zero-gain node so ScriptProcessor runs without ever echoing mic audio to speakers
     this.silentGain = this.audioCtx.createGain();
     this.silentGain.gain.value = 0;
-    this.source.connect(this.analyser);
     this.analyser.connect(this.processor);
     this.processor.connect(this.silentGain);
     this.silentGain.connect(this.audioCtx.destination);
+  }
 
-    if (this.analyser) {
-      const freqData = new Uint8Array(this.analyser.frequencyBinCount);
-      const tick = () => {
-        if (!this.analyser) return;
-        if (this.mode !== 'muted') {
-          this.analyser.getByteFrequencyData(freqData);
-          let sum = 0;
-          for (let i = 0; i < freqData.length; i += 1) sum += freqData[i];
-          const avg = sum / freqData.length / 255;
-          this.callbacks.onLevel?.(Math.min(1, avg * 2.2));
-        } else {
-          this.callbacks.onLevel?.(0);
-        }
-        this.rafId = requestAnimationFrame(tick);
-      };
-      this.rafId = requestAnimationFrame(tick);
-    }
+  /** Speech-to-text understood this one, so it sets the reader's usual loudness. */
+  confirmVoice(level = 0) {
+    this.gate.confirmVoice(level);
+  }
+
+  rejectSound() {
+    this.gate.rejectSound();
+  }
+
+  relaxGate() {
+    this.gate.relax();
   }
 
   setMode(next: AlwaysOnMode) {
     this.mode = next;
     this.bargeInScore = 0;
+    this.gate.resetBargeIn();
+    this.gate.startSegment();
     if (next === 'barge_in_watch') {
       this.bargeInWatchStartedAt = Date.now();
       this.speakerBleedRms = this.noiseFloorRms;
@@ -520,6 +711,11 @@ export class AlwaysOnVoiceMonitor {
 
   getMode(): AlwaysOnMode {
     return this.mode;
+  }
+
+  /** Live chunks exist only in the fallback engine; the main one hands over each finished utterance whole. */
+  streamsLiveAudio(): boolean {
+    return !this.usingSilero;
   }
 
   isRunning(): boolean {
@@ -553,11 +749,22 @@ export class AlwaysOnVoiceMonitor {
     this.bargeInScore = 0;
   }
 
+  isNeuralVadActive(): boolean {
+    return this.usingSilero;
+  }
+
   async destroy(): Promise<void> {
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    try {
+      await this.sileroVad?.destroy();
+    } catch {
+      // ignore VAD destroy errors
+    }
+    this.sileroVad = null;
+    this.usingSilero = false;
     try {
       this.processor?.disconnect();
       this.silentGain?.disconnect();

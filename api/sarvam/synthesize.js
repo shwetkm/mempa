@@ -252,6 +252,10 @@ const MEMORY_LANG_LABELS = {
   'te-IN': 'natural Telugu (తెలుగు)',
   'bn-IN': 'natural Bengali (বাংলা)',
   'mr-IN': 'natural Marathi (मराठी)',
+  'gu-IN': 'natural Gujarati (ગુજરાતી)',
+  'ml-IN': 'natural Malayalam (മലയാളം)',
+  'pa-IN': 'natural Punjabi (ਪੰਜਾਬੀ)',
+  'od-IN': 'natural Odia (ଓଡ଼ିଆ)',
 };
 
 function buildFallbackExtractedMemories({ books = [], recalls = [], existingMemories = [] }) {

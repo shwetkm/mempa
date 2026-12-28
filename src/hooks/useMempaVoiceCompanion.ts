@@ -1,4 +1,9 @@
+import { asksSomething } from '../lib/callWords';
+import { langOfText, toCode, toLang } from '../lib/languages';
+import { SpeechPlayer } from '../lib/speechPlayer';
+import { isLater, isMore, isNo, isSkipQuestion, isStop, isYes } from '../lib/callWords';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MutableRefObject } from 'react';
 import type {
   AccountabilityCheckInRecord,
   AppTheme,
@@ -119,6 +124,12 @@ type UseMempaVoiceCompanionArgs = {
     daysReadThisWeek: number;
     skippedToday: boolean;
     appTheme: AppTheme;
+    nextSession?: string;
+    todayPick?: string;
+    nextPick?: string;
+    sessionInProgress?: boolean;
+    /** Read when a message is sent, so the minutes are current */
+    getCallContext?: () => string;
   };
   turns: VoiceCompanionTurn[];
   pastSessions?: Array<{ id: string; title: string; updatedAt: string; summary: string }>;
@@ -126,8 +137,36 @@ type UseMempaVoiceCompanionArgs = {
   onExecuteToolCalls?: (
     calls: VoiceAgentToolCall[],
     focusBook: Book | null,
+    recentUserText: string,
+    modality?: 'voice' | 'text',
   ) => VoiceAgentToolReceipt[];
   onVoiceMinimize?: () => void;
+  /** Runs once the agent has finished saying its reply */
+  onReplySpoken?: () => void;
+  conversationRef?: MutableRefObject<VoiceConversation | null>;
+  /** How long a pause ends the reader's turn. Remembering out loud needs longer. */
+  answerPauseMs?: number;
+  /** How long an unanswered mic stays open */
+  listenTimeoutMs?: number;
+  /** On a call the mic stays open between turns. Silence is never sent anywhere. */
+  keepMicOpen?: boolean;
+};
+
+export type ConversationReply = {
+  text: string;
+  /** Keep the mic open for an answer */
+  listen?: boolean;
+  after?: () => void;
+  /** The conversation has already asked its next question, so this turn adds nothing */
+  handedOver?: boolean;
+  silent?: boolean;
+};
+
+/** A call in progress. It gets the first chance to answer; the agent handles whatever it does not claim. */
+export type VoiceConversation = {
+  claims: (text: string) => Promise<boolean>;
+  handle: (text: string, modality: 'voice' | 'text') => Promise<ConversationReply>;
+  pendingQuestion: () => string;
 };
 
 const SLEEP_COMMAND_RE =
@@ -166,6 +205,11 @@ export function useMempaVoiceCompanion({
   onAppendTurns,
   onExecuteToolCalls,
   onVoiceMinimize,
+  onReplySpoken,
+  conversationRef,
+  answerPauseMs = 1600,
+  listenTimeoutMs = 25_000,
+  keepMicOpen = false,
 }: UseMempaVoiceCompanionArgs) {
   const [voiceState, setVoiceState] = useState<CompanionVoiceState>('idle');
   const [alwaysOnActive, setAlwaysOnActive] = useState(false);
@@ -176,6 +220,13 @@ export function useMempaVoiceCompanion({
   const [sttTransport, setSttTransport] = useState<SttTransportMode>('sarvam-ws');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [audioOutputEnabled, setAudioOutputEnabled] = useState(true);
+  /**
+   * Off (default): the mic rests after Mempa answers, unless Mempa just asked a question.
+   * On: the mic stays open for a longer back-and-forth.
+   */
+  const [handsFree, setHandsFree] = useState(false);
+  const handsFreeRef = useRef(handsFree);
+  handsFreeRef.current = handsFree || keepMicOpen;
   const [lastFailedAttempt, setLastFailedAttempt] = useState<{
     text: string;
     modality: 'voice' | 'text';
@@ -188,7 +239,7 @@ export function useMempaVoiceCompanion({
   const latestPartialRef = useRef<string>('');
   const activeContextRef = useRef<VoiceTurnContext>({ surface: 'talk' });
   const processingUtteranceRef = useRef(false);
-  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const audioElRef = useRef<SpeechPlayer | null>(null);
   const playbackResolveRef = useRef<(() => void) | null>(null);
   const runIdRef = useRef(0);
   const alwaysOnRef = useRef(false);
@@ -204,20 +255,37 @@ export function useMempaVoiceCompanion({
   const onVoiceMinimizeRef = useRef(onVoiceMinimize);
   onVoiceMinimizeRef.current = onVoiceMinimize;
 
+  const shortSoundRef = useRef(false);
+  const pausedAudioRef = useRef<SpeechPlayer | null>(null);
+  const keepMicOpenRef = useRef(keepMicOpen);
+  keepMicOpenRef.current = keepMicOpen;
+  const onReplySpokenRef = useRef(onReplySpoken);
+  onReplySpokenRef.current = onReplySpoken;
+  const answerPauseRef = useRef(answerPauseMs);
+  answerPauseRef.current = answerPauseMs;
+
   const activeLanguage: SupportedLanguageCode =
     languagePreferences?.preferredExplanationLanguage || 'en-IN';
   const ttsSpeaker = languagePreferences?.preferredTtsSpeaker || 'simran_en_customer';
 
+  /**
+   * Told "Hindi", Sarvam turns Tamil speech into Hindi, so a full sentence is left for it to recognise.
+   * A single word is too short for that, so it is heard in the language the talk is already in.
+   */
+  const speechLanguageFor = (seconds: number): string => {
+    const current = toLang(activeLanguage);
+    if (current !== 'en' && current !== 'hi') return activeLanguage;
+    if (seconds >= 1.2) return 'auto';
+    const lastSaid = [...turnsRef.current].reverse().find((turn) => turn.role === 'user')?.text || '';
+    const spoken = langOfText(lastSaid, current);
+    return spoken ? toCode(spoken) : activeLanguage;
+  };
+  const speechLanguageRef = useRef(speechLanguageFor);
+  speechLanguageRef.current = speechLanguageFor;
+
   const stopPlayback = useCallback(() => {
     if (audioElRef.current) {
-      try {
-        audioElRef.current.muted = true;
-        audioElRef.current.pause();
-        audioElRef.current.currentTime = 0;
-        audioElRef.current.src = '';
-      } catch {
-        // ignore
-      }
+      audioElRef.current.stop();
       audioElRef.current = null;
     }
     if (playbackResolveRef.current) {
@@ -244,6 +312,7 @@ export function useMempaVoiceCompanion({
   const wsConnectedRef = useRef(false);
   const wsEverHeardSpeechRef = useRef(false);
   const wsOpeningRunIdRef = useRef<number | null>(null);
+  const wsUnsupportedRef = useRef(false);
 
   const closeWsSession = useCallback(() => {
     clearWsSpeechEndTimer();
@@ -258,6 +327,16 @@ export function useMempaVoiceCompanion({
 
   const openWsForNextUtterance = useCallback(
     async (myRunId: number) => {
+      // No live audio to stream: opening a socket would only add a wait and drop short answers like "haan".
+      if (monitorRef.current && !monitorRef.current.streamsLiveAudio()) {
+        setSttTransport('adaptive-vad-rest');
+        return;
+      }
+      // Skip retrying /ws/sarvam-stt after first 404/refusal (e.g. serverless production)
+      if (wsUnsupportedRef.current) {
+        setSttTransport('adaptive-vad-rest');
+        return;
+      }
       // Prevent duplicate concurrent WS opens for the same active run
       if (wsOpeningRunIdRef.current === myRunId && wsSessionRef.current) return;
       closeWsSession();
@@ -320,6 +399,7 @@ export function useMempaVoiceCompanion({
         setSttTransport('sarvam-ws');
       } catch {
         wsConnectedRef.current = false;
+        wsUnsupportedRef.current = true;
         if (wsSessionRef.current) {
           wsSessionRef.current.close();
           wsSessionRef.current = null;
@@ -351,7 +431,7 @@ export function useMempaVoiceCompanion({
       text: string,
       langCode: SupportedLanguageCode,
       myRunId: number,
-      opts?: { sleepAfter?: boolean },
+      opts?: { sleepAfter?: boolean; listenAfter?: boolean },
     ) => {
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('mempa:audio-claim', { detail: { owner: 'voice-agent' } }));
@@ -370,55 +450,43 @@ export function useMempaVoiceCompanion({
       }
 
       // Keep mic open in barge_in_watch mode while Mempa speaks so interrupting by voice works instantaneously!
-      if (monitorRef.current && alwaysOnRef.current) {
-        monitorRef.current.setMode('barge_in_watch');
-      }
       setVoiceState('speaking');
 
       // Match TTS language & voice cleanly to the actual script of Mempa's reply
-      const hasDevanagari = /[\u0900-\u097F]/.test(text);
-      const hasKannada = /[\u0C80-\u0CFF]/.test(text);
-      const hasTamil = /[\u0B80-\u0BFF]/.test(text);
-      const hasTelugu = /[\u0C00-\u0C7F]/.test(text);
-      const hasBengali = /[\u0980-\u09FF]/.test(text);
-      const resolvedLang: SupportedLanguageCode = hasDevanagari
-        ? langCode === 'mr-IN' ? 'mr-IN' : 'hi-IN'
-        : hasKannada
-          ? 'kn-IN'
-          : hasTamil
-            ? 'ta-IN'
-            : hasTelugu
-              ? 'te-IN'
-              : hasBengali
-                ? 'bn-IN'
-                : 'en-IN';
-      const resolvedSpeaker =
-        resolvedLang === 'hi-IN' || resolvedLang === 'mr-IN'
-          ? 'kavya_hi_conversational'
-          : ttsSpeaker;
+      const resolvedLang = toCode(langOfText(text, toLang(langCode)) || 'en');
 
       try {
         const tts = await synthesizeBulbulSpeech({
-          text: text.slice(0, 480),
+          text: text.slice(0, 900),
           languageCode: resolvedLang,
-          speaker: resolvedSpeaker,
+          speaker: ttsSpeaker,
           pace: 1.0,
         });
         if (runIdRef.current !== myRunId) return;
 
         if (tts.audioBase64) {
-          const audio = new Audio(`data:${tts.mimeType || 'audio/wav'};base64,${tts.audioBase64}`);
+          const audio = new SpeechPlayer(tts.audioBase64);
           audioElRef.current = audio;
-          // Calibrate speaker-echo floor right as real audio starts playing (not during HTTP fetch!)
-          monitorRef.current?.markPlaybackStarted();
+          // Engage Silero barge-in watch & calibrate speaker-echo floor right as real audio starts playing!
+          if (monitorRef.current && alwaysOnRef.current) {
+            monitorRef.current.setMode('barge_in_watch');
+            monitorRef.current.markPlaybackStarted();
+          }
           await new Promise<void>((resolve) => {
+            // Some devices accept audio and never play it. Do not leave the call hanging on that.
+            let lastTime = -1;
+            const watchdog = window.setInterval(() => {
+              if (audio.paused && pausedAudioRef.current === audio) return;
+              if (audio.currentTime === lastTime) done();
+              lastTime = audio.currentTime;
+            }, 4000);
             const done = () => {
+              window.clearInterval(watchdog);
               if (playbackResolveRef.current === done) playbackResolveRef.current = null;
               resolve();
             };
             playbackResolveRef.current = done;
             audio.onended = done;
-            audio.onerror = done;
             void audio.play().catch(done);
           });
         } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -445,6 +513,11 @@ export function useMempaVoiceCompanion({
           } else if (alwaysOnRef.current && monitorRef.current) {
             // Brief 260ms room-reverb cooldown before reopening mic so speaker tail never triggers a phantom turn
             await new Promise((r) => window.setTimeout(r, 260));
+            const mempaAskedSomething = /[?？]\s*["”’)]*\s*$/.test(text.trim());
+            if (runIdRef.current === myRunId && !handsFreeRef.current && !mempaAskedSomething && !opts?.listenAfter) {
+              await stopAlwaysOnRef.current?.();
+              return;
+            }
             if (runIdRef.current === myRunId && alwaysOnRef.current && monitorRef.current) {
               await resumeAlwaysOnListening(myRunId);
             }
@@ -455,6 +528,21 @@ export function useMempaVoiceCompanion({
       }
     },
     [audioOutputEnabled, resumeAlwaysOnListening, ttsSpeaker],
+  );
+
+  const makeMempaTurn = useCallback(
+    (text: string, context: VoiceTurnContext): VoiceCompanionTurn => ({
+      id: `vturn-m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      role: 'mempa',
+      text,
+      modality: 'voice',
+      languageCode: activeLanguage,
+      surface: context.surface,
+      bookId: context.focusBook?.id,
+      bookTitle: context.focusBook?.title,
+      createdAt: new Date().toISOString(),
+    }),
+    [activeLanguage],
   );
 
   const sendTextTurn = useCallback(
@@ -474,9 +562,10 @@ export function useMempaVoiceCompanion({
       setErrorMsg(null);
       setLastFailedAttempt(null);
 
-      // Keep mic in barge_in_watch while thinking too, so user can interrupt even during thinking!
+      // Mute mic briefly during fast ~350ms LLM thinking so ambient noise cannot abort TTS before it starts;
+      // barge_in_watch re-engages right when TTS playback starts via `speakWithBulbul`.
       if (monitorRef.current && alwaysOnRef.current) {
-        monitorRef.current.setMode('barge_in_watch');
+        monitorRef.current.setMode('muted');
       }
 
       const effectiveSurface = context.surface || currentSurfaceRef.current;
@@ -498,6 +587,23 @@ export function useMempaVoiceCompanion({
       setVoiceState('thinking');
 
       try {
+        const conversation = conversationRef?.current;
+        if (conversation && (await conversation.claims(cleaned))) {
+          if (runIdRef.current !== myRunId) return null;
+          const reply = await conversation.handle(cleaned, modality);
+          if (runIdRef.current !== myRunId) return null;
+          if (reply.handedOver) {
+            setVoiceState('idle');
+            return null;
+          }
+          if (reply.text) {
+            onAppendTurns([makeMempaTurn(reply.text, { surface: effectiveSurface, focusBook: effectiveFocusBook })]);
+          }
+          if (reply.silent) setVoiceState('idle');
+          else await speakWithBulbul(reply.text, activeLanguage, myRunId, { listenAfter: reply.listen });
+          reply.after?.();
+          return reply.text;
+        }
         const res = await runVoiceAgentTurn({
           message: context.extraSystemContext
             ? `${cleaned}\n[Context hint: ${context.extraSystemContext}]`
@@ -534,6 +640,11 @@ export function useMempaVoiceCompanion({
             daysReadThisWeek: agentPreferences?.daysReadThisWeek ?? 0,
             skippedToday: agentPreferences?.skippedToday ?? false,
             appTheme: agentPreferences?.appTheme ?? 'daylight',
+            nextSession: agentPreferences?.nextSession,
+            todayPick: agentPreferences?.todayPick,
+            nextPick: agentPreferences?.nextPick,
+            sessionInProgress: agentPreferences?.sessionInProgress ?? false,
+            callContext: agentPreferences?.getCallContext?.(),
             todayIso: localDateIso(0),
           },
           responseLanguage: activeLanguage,
@@ -549,11 +660,22 @@ export function useMempaVoiceCompanion({
 
         const toolReceipts =
           res.toolCalls && res.toolCalls.length > 0 && onExecuteToolCalls
-            ? onExecuteToolCalls(res.toolCalls, effectiveFocusBook || null)
+            ? onExecuteToolCalls(
+                res.toolCalls,
+                effectiveFocusBook || null,
+                [...turnsRef.current.filter((t) => t.role === 'user').slice(-4).map((t) => t.text), cleaned].join('\n'),
+                modality,
+              )
             : [];
 
-        const replyText =
-          (res.reply || '').trim() || 'Done. Let me know what you’d like to do next.';
+        // The recall question is asked next, in this same conversation. A second one here would confuse the reader.
+        if (toolReceipts.some((r) => r.tool === 'start_recall')) {
+          setVoiceState('idle');
+          return null;
+        }
+        const answered = (res.reply || '').trim() || 'Done. Let me know what you’d like to do next.';
+        const pending = conversationRef?.current?.pendingQuestion() || '';
+        const replyText = pending && !asksSomething(answered) ? `${answered} ${pending}` : answered;
         const mempaTurn: VoiceCompanionTurn = {
           id: `vturn-m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           role: 'mempa',
@@ -568,8 +690,8 @@ export function useMempaVoiceCompanion({
           createdAt: new Date().toISOString(),
         };
         onAppendTurns([mempaTurn]);
-
         await speakWithBulbul(replyText, activeLanguage, myRunId, { sleepAfter: wantsSleep });
+        onReplySpokenRef.current?.();
         return replyText;
       } catch (err) {
         if (runIdRef.current !== myRunId) return null;
@@ -597,6 +719,8 @@ export function useMempaVoiceCompanion({
       derivedInsights,
       hiddenSignals,
       livingThemeSyntheses,
+      conversationRef,
+      makeMempaTurn,
       onAppendTurns,
       onExecuteToolCalls,
       personalizationProfile,
@@ -607,6 +731,24 @@ export function useMempaVoiceCompanion({
       structuredMemories,
     ],
   );
+
+  const isAwaitingAnswer = () => {
+    const last = [...turnsRef.current].reverse().find((t) => t.role === 'mempa')?.text || '';
+    return asksSomething(last);
+  };
+
+  /** Mempa paused for a sound that turned out to be nothing, so it carries on where it left off. */
+  const carryOnSpeaking = useCallback((): boolean => {
+    const audio = pausedAudioRef.current;
+    pausedAudioRef.current = null;
+    if (!audio || audioElRef.current !== audio || !playbackResolveRef.current) return false;
+    monitorRef.current?.setMode('barge_in_watch');
+    monitorRef.current?.markPlaybackStarted();
+    setVadSpeechActive(false);
+    setVoiceState('speaking');
+    void audio.play().catch(() => playbackResolveRef.current?.());
+    return true;
+  }, []);
 
   const handleUtteranceComplete = useCallback(
     async (recorded: RecordedAudio) => {
@@ -626,13 +768,16 @@ export function useMempaVoiceCompanion({
       };
       const context = liveContext;
 
-      // Switch mic to barge_in_watch while transcribing & thinking
+      // Mute mic briefly during transcription + thinking so ambient clicks don't cause silent-TTS aborts
       if (monitorRef.current && alwaysOnRef.current) {
-        monitorRef.current.setMode('barge_in_watch');
+        monitorRef.current.setMode('muted');
       }
       setVadSpeechActive(false);
-      setVoiceState('thinking');
+      // While someone reads, wait for real words before showing anything.
+      if (!keepMicOpenRef.current || isAwaitingAnswer()) setVoiceState('thinking');
 
+      const wasShortSound = shortSoundRef.current;
+      shortSoundRef.current = false;
       try {
         let transcript = '';
         const cachedWsTranscript = latestPartialRef.current.trim();
@@ -650,11 +795,11 @@ export function useMempaVoiceCompanion({
           transcript = cachedWsTranscript;
         }
         // Only fall back to REST STT if WS wasn't connected, OR WS heard speech without emitting text, OR audio is substantial (>= 1.1s)
-        if (!transcript && (!wasWsConnected || hadWsSpeech || recorded.durationSec >= 1.1) && recorded.durationSec >= 0.45) {
+        if (!transcript && (!wasWsConnected || hadWsSpeech || recorded.durationSec >= 1.1) && recorded.durationSec >= 0.3) {
           const stt = await transcribeRecallWithSaaras({
             audioBase64: recorded.base64,
             mimeType: recorded.mimeType,
-            languageCode: activeLanguage,
+            languageCode: speechLanguageRef.current(recorded.durationSec),
             mode: 'codemix',
             keyterms: context.focusBook?.keyterms || [],
             bookTitle: context.focusBook?.title || 'Mempa Reading Companion',
@@ -665,13 +810,23 @@ export function useMempaVoiceCompanion({
         setLivePartialTranscript('');
         processingUtteranceRef.current = false;
 
-        const cleanCore = transcript.replace(/[^\p{L}\p{N}\s]/gu, '').trim();
+        const cleanCore = transcript.replace(/[^\p{L}\p{M}\p{N}\s]/gu, '').trim();
         // Ignore empty, 1-char clicks, or ultra-short ambient filler hallucinations (e.g. "हाँ", "और" from speaker/room clicks)
+        // A short "haan" is noise in the middle of nothing, but an answer right after a question.
+        const lastMempaText = [...turnsRef.current].reverse().find((t) => t.role === 'mempa')?.text || '';
+        const mempaIsWaiting = /[?？]\s*$/.test(lastMempaText.trim());
+        // A sound caught by volume alone counts only if it turned out to be a plain answer.
+        const isUnclearSound =
+          wasShortSound && ![isYes, isNo, isMore, isLater, isStop, isSkipQuestion].some((is) => is(transcript));
         const isTinyAmbientNoise =
+          isUnclearSound ||
           !cleanCore ||
           cleanCore.length < 2 ||
-          (recorded.durationSec < 0.75 && cleanCore.length <= 3 && /^(हाँ|हा|और|हम्म|अ|uh|um|hm|ah)$/i.test(cleanCore));
+          (!mempaIsWaiting &&
+            recorded.durationSec < 0.75 && cleanCore.length <= 3 && /^(हाँ|हा|और|हम्म|अ|uh|um|hm|ah)$/i.test(cleanCore));
         if (isTinyAmbientNoise) {
+          if (!wasShortSound) monitorRef.current?.rejectSound();
+          if (carryOnSpeaking()) return;
           if (alwaysOnRef.current && monitorRef.current) {
             await resumeAlwaysOnListening(runIdRef.current);
           } else {
@@ -679,6 +834,9 @@ export function useMempaVoiceCompanion({
           }
           return;
         }
+
+        monitorRef.current?.confirmVoice(recorded.level);
+        pausedAudioRef.current = null;
 
         // Instant multilingual voice Sleep / Mute / Minimize commands (releases mic completely so red dot turns off!)
         if (MINIMIZE_COMMAND_RE.test(cleanCore)) {
@@ -690,7 +848,9 @@ export function useMempaVoiceCompanion({
           }
           return;
         }
-        if (SLEEP_COMMAND_RE.test(cleanCore) || SLEEP_PHRASE_RE.test(transcript)) {
+        // On a call, "bas" or "bye" means done reading, not just mic off.
+        const isForCall = conversationRef?.current?.claims(transcript);
+        if (!isForCall && (SLEEP_COMMAND_RE.test(cleanCore) || SLEEP_PHRASE_RE.test(transcript))) {
           await stopAlwaysOnRef.current?.();
           onVoiceMinimizeRef.current?.();
           return;
@@ -706,6 +866,7 @@ export function useMempaVoiceCompanion({
             ? err.message
             : 'Voice transcription failed. Try again or type below.';
         setErrorMsg(msg);
+        if (carryOnSpeaking()) return;
         if (alwaysOnRef.current && monitorRef.current) {
           await resumeAlwaysOnListening(runIdRef.current);
         } else {
@@ -713,7 +874,7 @@ export function useMempaVoiceCompanion({
         }
       }
     },
-    [activeLanguage, resumeAlwaysOnListening, sendTextTurn],
+    [activeLanguage, carryOnSpeaking, conversationRef, resumeAlwaysOnListening, sendTextTurn],
   );
 
   const handleUtteranceCompleteRef = useRef(handleUtteranceComplete);
@@ -757,7 +918,14 @@ export function useMempaVoiceCompanion({
               setVoiceState('listening');
             },
             onBargeIn: () => {
-              // User interrupted Mempa by speaking! Instantly stop playback, cancel stale turn, and listen!
+              // Pause first. Only real words end what Mempa was saying.
+              const audio = audioElRef.current;
+              if (audio && !audio.paused && !audio.ended) {
+                audio.pause();
+                pausedAudioRef.current = audio;
+                setLivePartialTranscript('');
+                return;
+              }
               stopPlayback();
               processingUtteranceRef.current = false;
               runIdRef.current += 1;
@@ -770,11 +938,21 @@ export function useMempaVoiceCompanion({
             onSpeechEnd: (recorded) => {
               void handleUtteranceCompleteRef.current(recorded);
             },
+            isAwaitingAnswer,
+            onSoundIgnored: () => {
+              setVadSpeechActive(false);
+              carryOnSpeaking();
+            },
+            onShortSound: (recorded) => {
+              if (!isAwaitingAnswer() || processingUtteranceRef.current) return;
+              shortSoundRef.current = true;
+              void handleUtteranceCompleteRef.current(recorded);
+            },
             onChunk: (base64Wav) => {
               wsSessionRef.current?.sendWavChunk(base64Wav);
             },
           },
-          { silenceMs: 1600, minSpeechMs: 280 },
+          { silenceMs: answerPauseRef.current, minSpeechMs: 180 },
         );
 
         if (runIdRef.current !== myRunId) {
@@ -792,13 +970,22 @@ export function useMempaVoiceCompanion({
         setVoiceState('idle');
         const rawMsg = err instanceof Error ? err.message : String(err);
         if (/denied|notallowed|permission/i.test(rawMsg)) {
-          setErrorMsg('Microphone permission was blocked. Allow mic access or tap Unmute to start Always-On voice.');
+          setErrorMsg('Your browser blocked the mic. Allow it in the address bar, or just type instead.');
         } else {
           setErrorMsg(`Microphone unavailable (${rawMsg}). You can type below anytime.`);
         }
       }
     },
-    [closeWsSession, openWsForNextUtterance, resumeAlwaysOnListening, stopPlayback],
+    [carryOnSpeaking, closeWsSession, openWsForNextUtterance, resumeAlwaysOnListening, stopPlayback],
+  );
+
+  /** The reader tapped the mic, so make sure a softer voice gets through. */
+  const startListening = useCallback(
+    async (context?: VoiceTurnContext) => {
+      await startAlwaysOn(context);
+      monitorRef.current?.relaxGate();
+    },
+    [startAlwaysOn],
   );
 
   const toggleMute = useCallback(async (context?: VoiceTurnContext) => {
@@ -845,6 +1032,13 @@ export function useMempaVoiceCompanion({
   const stopAlwaysOnRef = useRef(stopAlwaysOn);
   stopAlwaysOnRef.current = stopAlwaysOn;
 
+  // Never leave a hot mic behind: rest after 25 quiet seconds unless hands-free is on.
+  useEffect(() => {
+    if (!alwaysOnActive || micMuted || handsFree || keepMicOpen || voiceState !== 'listening' || vadSpeechActive) return;
+    const timer = window.setTimeout(() => void stopAlwaysOnRef.current(), listenTimeoutMs);
+    return () => window.clearTimeout(timer);
+  }, [alwaysOnActive, micMuted, handsFree, keepMicOpen, voiceState, vadSpeechActive, listenTimeoutMs]);
+
   // Single-audio coordination: if Reader's Listen Mode claims audio, put Voice Agent to sleep so two voices never overlap!
   useEffect(() => {
     const onAudioClaim = (ev: Event) => {
@@ -884,14 +1078,15 @@ export function useMempaVoiceCompanion({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [interrupt, voiceState]);
 
+  /** Says something once, without waiting for an answer. It joins the conversation, so "what did you say?" works. */
   const speakPrompt = useCallback(
-    async (text: string, langCode: SupportedLanguageCode = activeLanguage) => {
+    async (text: string) => {
       stopPlayback();
       runIdRef.current += 1;
-      const myRunId = runIdRef.current;
-      await speakWithBulbul(text, langCode, myRunId);
+      onAppendTurns([makeMempaTurn(text, { surface: currentSurfaceRef.current, focusBook: currentActiveBookRef.current })]);
+      await speakWithBulbul(text, activeLanguage, runIdRef.current);
     },
-    [activeLanguage, speakWithBulbul, stopPlayback],
+    [activeLanguage, makeMempaTurn, onAppendTurns, speakWithBulbul, stopPlayback],
   );
 
   /**
@@ -900,7 +1095,7 @@ export function useMempaVoiceCompanion({
    * have full context, and automatically opens the mic to listen for the user's confirmation.
    */
   const askProactivelyAndListen = useCallback(
-    async (text: string, context: VoiceTurnContext) => {
+    async (text: string, context: VoiceTurnContext, opts: { isCall?: boolean } = {}) => {
       const cleaned = text.trim();
       if (!cleaned) return;
       if (typeof window !== 'undefined') {
@@ -909,21 +1104,19 @@ export function useMempaVoiceCompanion({
       activeContextRef.current = context;
       setErrorMsg(null);
       stopPlayback();
+      onAppendTurns([makeMempaTurn(cleaned, context)]);
+
+      // On a call the mic opens first, so the reader can talk over the greeting.
+      // If the browser would still have to ask for permission, greet first and ask after.
+      if (opts.isCall && !monitorRef.current?.isRunning()) {
+        const permission = await navigator.permissions
+          ?.query({ name: 'microphone' as PermissionName })
+          .catch(() => null);
+        if (permission?.state === 'granted') await startAlwaysOn(context);
+        monitorRef.current?.setMode('muted');
+      }
       runIdRef.current += 1;
       const myRunId = runIdRef.current;
-
-      const mempaTurn: VoiceCompanionTurn = {
-        id: `vturn-proactive-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        role: 'mempa',
-        text: cleaned,
-        modality: 'voice',
-        languageCode: activeLanguage,
-        surface: context.surface,
-        bookId: context.focusBook?.id,
-        bookTitle: context.focusBook?.title,
-        createdAt: new Date().toISOString(),
-      };
-      onAppendTurns([mempaTurn]);
 
       await speakWithBulbul(cleaned, activeLanguage, myRunId);
       if (runIdRef.current !== myRunId) return;
@@ -933,7 +1126,7 @@ export function useMempaVoiceCompanion({
         await startAlwaysOn(context);
       }
     },
-    [activeLanguage, micMuted, onAppendTurns, speakWithBulbul, startAlwaysOn, stopPlayback],
+    [activeLanguage, makeMempaTurn, micMuted, onAppendTurns, speakWithBulbul, startAlwaysOn, stopPlayback],
   );
 
   const retryLastTurn = useCallback(async () => {
@@ -964,8 +1157,11 @@ export function useMempaVoiceCompanion({
     clearError: () => setErrorMsg(null),
     audioOutputEnabled,
     setAudioOutputEnabled,
+    handsFree,
+    setHandsFree,
     canRetry: Boolean(lastFailedAttempt),
-    startListening: startAlwaysOn,
+    startListening,
+    resumeListening: startAlwaysOn,
     stopListeningAndSend: async (ctx?: VoiceTurnContext) => {
       if (ctx) activeContextRef.current = ctx;
       if (monitorRef.current?.isRunning() && monitorRef.current.getMode() === 'listening') {
@@ -977,6 +1173,7 @@ export function useMempaVoiceCompanion({
     toggleMute,
     stopAlwaysOn,
     sendTextTurn,
+    addMempaTurn: (text: string, context: VoiceTurnContext) => onAppendTurns([makeMempaTurn(text, context)]),
     speakPrompt,
     askProactivelyAndListen,
     interrupt,

@@ -1,19 +1,12 @@
-import { useMemo } from 'react';
-import {
-  ArrowRight,
-  BookMarked,
-  BookOpen,
-  FileText,
-  Globe,
-  Scissors,
-  Sparkles,
-} from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { BookMarked, BookOpen, FileText, Globe, Headphones, Mic, Minus, Plus } from 'lucide-react';
 import type {
   AccountabilityCheckInRecord,
   AccountabilityResolution,
   Book,
   CoachPreferences,
   DailyLogEntry,
+  GuidedSession,
   LanguagePreferences,
   ReadingCommitment,
   ReadingGoal,
@@ -28,33 +21,21 @@ import {
   type AccountabilityCheckInPrompt,
 } from '../lib/accountability';
 import { AccountabilityCheckInCard } from './AccountabilityCheckInCard';
-import {
-  selectPersonalizedTodayFocus,
-  type PersonalizationProfile,
-} from '../lib/personalizationMemory';
+import type { PersonalizationProfile } from '../lib/personalizationMemory';
+import type { BookPick } from '../lib/bookPick';
 import {
   formatCommitmentDate,
-  getActiveCommitmentForBook,
   getAllActiveCommitments,
-  getPrimaryTodayCommitment,
 } from '../lib/commitments';
 import type { ImportSourceTab } from './AddBookDialog';
-import {
-  computeWeeklyRhythmAndObservations,
-  getReadingStatus,
-  inferSourceType,
-  SOURCE_TYPE_META,
-} from '../lib/coach';
 import { isBookDueNow } from '../lib/srs';
-import {
-  deriveImplicitMultilingualContext,
-  detectIndicScriptClass,
-  GREETING_STRINGS,
-} from '../lib/indicTypography';
-import {
-  MarginTickRuler,
-  type CompanionVoiceState,
-} from './MempaCompanionVisuals';
+import { detectIndicScriptClass } from '../lib/indicTypography';
+import { useT, useUiLang } from '../lib/uiText';
+import { shortTitle, spokenTime } from '../lib/mempaCall';
+import { getLastSevenDays, getWeeklyMinutes, MAX_SESSION, MIN_SESSION, type SessionPlan } from '../lib/sessionPlan';
+import { DailyCall, type DailyCallProps } from './DailyCall';
+import { getRememberedIdeas } from './RememberedIdeas';
+import type { CompanionVoiceState } from './MempaCompanionVisuals';
 
 type TodayViewProps = {
   userName?: string | null;
@@ -74,6 +55,13 @@ type TodayViewProps = {
   personalizationProfile?: PersonalizationProfile;
   weeklyReflections?: WeeklyReflectionEntry[];
   onSaveWeeklyReflection?: (entry: Omit<WeeklyReflectionEntry, 'id' | 'weekKey' | 'createdAt'>) => void;
+  pick: BookPick;
+  onSkipBook: (bookId: string) => void;
+  /** How long the next sitting of this book should be, and why */
+  getPlan: (book: Book) => SessionPlan;
+  guidedSessions: GuidedSession[];
+  onStartSession: (bookId: string, minutes: number) => void;
+  dailyCall: DailyCallProps;
   onOpenBook: (bookId: string, autoListen?: boolean) => void;
   onSplitBookIntoParts?: (bookId: string, numParts: number, minutesPerPart: number) => void;
   onOpenCommitment?: (book: Book) => void;
@@ -114,87 +102,40 @@ type TodayViewProps = {
   onDismissSampleBanner: () => void;
 };
 
-function formatEditorialDate(): string {
-  try {
-    return new Intl.DateTimeFormat(undefined, {
-      weekday: 'long',
-      month: 'short',
-      day: 'numeric',
-    }).format(new Date());
-  } catch {
-    return 'Today';
-  }
-}
-
 export function TodayView({
   userName,
-  goal,
   coachPreferences,
-  languagePreferences,
   dailyLog,
   readingSessions,
-  minutesToday,
-  recallsToday,
   isSampleShelf,
   books,
+  recalls,
   readingCommitments = [],
   accountabilityCheckIns = [],
   personalizationProfile,
+  pick,
+  onSkipBook,
+  getPlan,
+  guidedSessions,
+  onStartSession,
+  dailyCall,
   onOpenBook,
   onSplitBookIntoParts,
   onResolveAccountabilityCheckIn,
   onUpdateReminderFrequency,
   onTalkThroughCheckIn,
-  onOpenLibrary,
   onStartRecall,
   onOpenAddBook,
   onStartBlankShelf,
   onDismissSampleBanner,
 }: TodayViewProps) {
+  const t = useT();
   const activeLibrary = useMemo(() => books.filter((b) => !b.archived), [books]);
-
-  const primaryCommitmentPair = useMemo(
-    () => getPrimaryTodayCommitment(readingCommitments, activeLibrary),
-    [readingCommitments, activeLibrary],
-  );
 
   const allActiveCommitments = useMemo(
     () => getAllActiveCommitments(readingCommitments, activeLibrary),
     [readingCommitments, activeLibrary],
   );
-
-  // Closed-loop personalization: honors explicit commitments first, otherwise picks highest-priority
-  // & time-of-day-compatible read, with 1-line "why this today" + friction-reducing split offer.
-  const todayFocus = useMemo(() => {
-    if (personalizationProfile) {
-      return selectPersonalizedTodayFocus({
-        activeLibrary,
-        primaryCommitmentBook: primaryCommitmentPair?.book || null,
-        profile: personalizationProfile,
-      });
-    }
-    const fallbackBook =
-      primaryCommitmentPair?.book ||
-      activeLibrary
-        .filter((b) => getReadingStatus(b) === 'reading')
-        .sort((a, b) => Date.parse(b.lastOpenedAt || '') - Date.parse(a.lastOpenedAt || ''))[0] ||
-      activeLibrary.find((b) => getReadingStatus(b) !== 'finished') ||
-      null;
-    const fallbackNext =
-      activeLibrary.find(
-        (b) => b.id !== fallbackBook?.id && getReadingStatus(b) !== 'finished' && !b.archived,
-      ) || null;
-    return {
-      primaryBook: fallbackBook,
-      whyToday: null,
-      whyTone: null,
-      splitOffer: null,
-      nextUpBook: fallbackNext,
-      nextUpReason: null,
-    };
-  }, [activeLibrary, primaryCommitmentPair, personalizationProfile]);
-
-  const activeReadingItem = todayFocus.primaryBook;
 
   const dueCheckIns = useMemo(
     () =>
@@ -218,421 +159,198 @@ export function TodayView({
     ],
   );
 
-  const activeHeroCommitment = useMemo(
-    () => (activeReadingItem ? getActiveCommitmentForBook(readingCommitments, activeReadingItem.id) : null),
-    [readingCommitments, activeReadingItem],
+  const readyIdea = useMemo(
+    () => getRememberedIdeas(recalls, books).find((i) => i.ready && i.book) || null,
+    [recalls, books],
   );
-
-  const rhythm = useMemo(
-    () =>
-      computeWeeklyRhythmAndObservations({
-        dailyLog,
-        readingSessions,
-        books,
-        minutesToday,
-        recallsToday,
-        coachPreferences,
-      }),
-    [dailyLog, readingSessions, books, minutesToday, recallsToday, coachPreferences],
-  );
-
-  const multilingual = useMemo(
-    () =>
-      deriveImplicitMultilingualContext({
-        languagePreferences,
-        books: activeLibrary,
-        activeBook: activeReadingItem,
-      }),
-    [languagePreferences, activeLibrary, activeReadingItem],
-  );
-
-  const greetingEntry = GREETING_STRINGS[multilingual.defaultGreetingLocale] || GREETING_STRINGS.en;
-  const firstName = useMemo(() => {
+  const readyBook =
+    readyIdea?.book || activeLibrary.find((b) => b.progressPct > 0 && isBookDueNow(b)) || null;
+  const firstName = (() => {
     const raw = String(userName || '').trim();
-    if (!raw || /^local reader$/i.test(raw) || /^reader$/i.test(raw)) return '';
-    return raw.replace(/\s+demo$/i, '').split(/\s+/)[0] || '';
-  }, [userName]);
-  const greetingText = firstName ? `${greetingEntry.salutation}, ${firstName}` : greetingEntry.salutation;
-
-  const resumeLocation = activeReadingItem
-    ? activeReadingItem.format === 'physical_book' && activeReadingItem.totalPages
-      ? `Page ${activeReadingItem.currentPage || 0} of ${activeReadingItem.totalPages}`
-      : activeReadingItem.chapterTitle || `${activeReadingItem.progressPct}% read`
-    : '';
-
-  // Up to 1 quiet secondary item: a due recall OR the next read waiting on the shelf
-  const dueRecallBook = useMemo(
-    () => activeLibrary.find((b) => b.readingMode !== 'leisure' && isBookDueNow(b)) || null,
-    [activeLibrary],
-  );
-
-  const nextUpBook = todayFocus.nextUpBook;
-  const nextUpReason = todayFocus.nextUpReason;
+    return !raw || /^(local reader|reader|guest|sarvam demo)$/i.test(raw) ? '' : raw.split(/\s+/)[0];
+  })();
+  const { book, splitOffer } = pick;
+  const plan = book ? getPlan(book) : null;
+  const [override, setOverride] = useState<{ bookId: string; minutes: number } | null>(null);
+  const minutes = (override && override.bookId === book?.id ? override.minutes : plan?.minutes) || MIN_SESSION;
+  const changeMinutes = (by: number) =>
+    book &&
+    setOverride({ bookId: book.id, minutes: Math.min(MAX_SESSION, Math.max(MIN_SESSION, minutes + by)) });
+  const weekly = getWeeklyMinutes(readingSessions, guidedSessions);
+  const days = getLastSevenDays(readingSessions, guidedSessions);
+  const mostRead = Math.max(1, ...days.map((d) => d.minutes));
+  const hasReadToday = days[6].minutes > 0;
+  const lang = useUiLang();
+  const plainLang = lang === 'hinglish' ? 'en' : lang;
+  const at = spokenTime(dailyCall.time, plainLang);
+  const dayName = (date: Date, weekday: 'short' | 'long') =>
+    new Intl.DateTimeFormat(`${plainLang === 'od' ? 'or' : plainLang}-IN`, { weekday }).format(date);
+  // Not when Mempa is about to ask for it: seeing the answer first would spoil the asking.
+  const lastWords =
+    book && readyBook?.id !== book.id
+      ? [...recalls].filter((r) => r.bookId === book.id && r.transcript).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0]?.transcript
+      : undefined;
+  const otherPlans = allActiveCommitments.filter((c) => c.book.id !== book?.id);
 
   return (
-    <div className="page-container today-calm-shell">
-      {/* Subtle sample shelf banner (only on first visit) */}
+    <div className="page-container today-simple">
       {isSampleShelf && (
-        <div className="sample-shelf-banner" role="region" aria-label="Sample reading shelf">
-          <span>Exploring sample reads — add your own anytime.</span>
-          <div style={{ display: 'flex', gap: '0.45rem' }}>
-            <button type="button" className="btn btn-soft btn-sm" onClick={onStartBlankShelf}>
-              Clear samples
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onDismissSampleBanner}>
-              Keep
-            </button>
-          </div>
-        </div>
+        <p className="today-sample">
+          {t('These are sample books.', 'Yeh sample books hain.')}{' '}
+          <button type="button" className="recall-link" onClick={onStartBlankShelf}>
+            {t('Start with an empty shelf', 'Khaali shelf se shuru karo')}
+          </button>
+          <button type="button" className="recall-link" onClick={onDismissSampleBanner}>
+            {t('Keep them', 'Rehne do')}
+          </button>
+        </p>
       )}
 
-      {/* 1. Calm Header */}
-      <section className="today-calm-header">
-        <div>
-          <span className="font-mono-sm" style={{ color: 'var(--ink-muted)', textTransform: 'uppercase' }}>
-            {formatEditorialDate()}
-            {minutesToday > 0 ? ` · ${Math.floor(minutesToday)} min read today` : ''}
-            {rhythm.daysReadThisWeek > 0 ? ` · ${rhythm.daysReadThisWeek} of 7 days` : ''}
-          </span>
-          <h1 className="today-display-h1" style={{ marginBlockStart: '0.2rem' }}>
-            {greetingText}
-          </h1>
-        </div>
-      </section>
+      <header>
+        <h1>{firstName ? t(`Hello, ${firstName}`, `Namaste, ${firstName}`) : t('Hello', 'Namaste')}</h1>
+      </header>
 
-      {/* 1.5. Gentle Missed-Session / Target Check-In (ONLY rendered when genuinely due) */}
-      {dueCheckIns.length > 0 &&
-        onResolveAccountabilityCheckIn &&
-        onUpdateReminderFrequency &&
-        onTalkThroughCheckIn && (
-          <AccountabilityCheckInCard
-            prompts={dueCheckIns}
-            coachPreferences={coachPreferences}
-            onResolveCheckIn={onResolveAccountabilityCheckIn}
-            onUpdateReminderFrequency={onUpdateReminderFrequency}
-            onOpenReader={(bookId) => onOpenBook(bookId, false)}
-            onTalkThroughCheckIn={onTalkThroughCheckIn}
-          />
-        )}
-
-      {/* 2. Focal Point 1 — Today's Read (Single Uncluttered Hero) */}
-      {activeReadingItem ? (
-        <section className="today-commitment-hero" aria-label="Today's reading">
-          <button
-            type="button"
-            aria-label={`Continue reading ${activeReadingItem.title}`}
-            onClick={() => onOpenBook(activeReadingItem.id, false)}
-            className={`today-tactile-cover cover-${activeReadingItem.coverTone}`}
-          >
-            {activeReadingItem.coverImage ? (
-              <img src={activeReadingItem.coverImage} alt={activeReadingItem.title} />
-            ) : (
-              <div className="today-tactile-cover-plate">
-                <span style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.82, fontWeight: 600 }}>
-                  {SOURCE_TYPE_META[inferSourceType(activeReadingItem)].shortLabel}
-                </span>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <span
-                    className={detectIndicScriptClass(activeReadingItem.title)}
-                    style={{
-                      fontFamily: 'var(--font-serif)',
-                      fontSize: '0.92rem',
-                      lineHeight: 1.25,
-                      fontWeight: 600,
-                      display: '-webkit-box',
-                      WebkitLineClamp: 3,
-                      WebkitBoxOrient: 'vertical',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    {activeReadingItem.title}
-                  </span>
-                  <span style={{ fontSize: '0.66rem', opacity: 0.78 }}>
-                    {activeReadingItem.author}
-                  </span>
-                </div>
-              </div>
-            )}
-          </button>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', flex: 1, minInlineSize: 0 }}>
-            <div className="today-continue-eyebrow">
-              <span className="mempa-coral-dot" aria-hidden="true" />
-              <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase' }}>
-                {activeHeroCommitment
-                  ? `TODAY’S READ · ${activeHeroCommitment.targetMinutesPerSession} MIN${activeHeroCommitment.targetDate ? ` · BY ${formatCommitmentDate(activeHeroCommitment.targetDate)}` : ''}`
-                  : `CONTINUE READING · ${goal.dailyGoalMinutes} MIN GOAL`}
-              </span>
+      {book ? (
+        <section className="today-date" aria-label={t('Read today', 'Aaj padho')}>
+          <div className="today-date-main">
+            <div className={`today-cover cover-${book.coverTone}`} aria-hidden="true">
+              {book.coverImage ? <img src={book.coverImage} alt="" /> : <span>{shortTitle(book.title)}</span>}
             </div>
-
-            <h2
-              className={detectIndicScriptClass(activeReadingItem.title)}
-              style={{
-                margin: 0,
-                fontFamily: 'var(--font-serif)',
-                fontSize: 'clamp(1.38rem, 2.5vw, 1.7rem)',
-                lineHeight: 1.22,
-                fontWeight: 600,
-                color: 'var(--ink-primary)',
-              }}
-            >
-              {activeReadingItem.title}
-            </h2>
-
-            <div style={{ fontSize: '0.86rem', color: 'var(--ink-secondary)' }}>
-              {activeReadingItem.author} · {resumeLocation}
+            <div>
+              <p className="today-when">
+                {hasReadToday
+                  ? t('You have read today. More if you like.', 'Aaj padh liya. Mann ho toh aur.')
+                  : dailyCall.enabled
+                    ? t(`Your reading time: ${at}`, `Padhne ka time: ${at}`)
+                    : t('Your next read', 'Ab yeh padho')}
+              </p>
+              <h2 className={detectIndicScriptClass(book.title)}>{shortTitle(book.title)}</h2>
+              <p>{t(...pick.reason)}</p>
             </div>
-
-            <MarginTickRuler
-              pct={activeReadingItem.progressPct}
-              label={`${activeReadingItem.progressPct}% read`}
-            />
-
-            {/* Closed-loop 1-line personalization cue grounded in Memory */}
-            {todayFocus.whyToday && (
-              <div className="today-memory-cue" data-tone={todayFocus.whyTone || 'priority'}>
-                <Sparkles size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
-                <span>{todayFocus.whyToday}</span>
-              </div>
+          </div>
+          {lastWords && (
+            <blockquote className={detectIndicScriptClass(lastWords)}>
+              <span>{t('Last time you said', 'Pichhli baar aapne kaha')}</span>“{lastWords}”
+            </blockquote>
+          )}
+          <div className="today-start">
+            <button type="button" className="call-answer" onClick={() => onStartSession(book.id, minutes)}>
+              <BookOpen size={20} aria-hidden="true" />
+              {t(`Read for ${minutes} minutes`, `${minutes} minute padho`)}
+            </button>
+            <div className="today-length">
+              <button type="button" onClick={() => changeMinutes(-1)} disabled={minutes <= MIN_SESSION} aria-label={t('One minute less', 'Ek minute kam')}>
+                <Minus size={16} aria-hidden="true" />
+              </button>
+              <button type="button" onClick={() => changeMinutes(1)} disabled={minutes >= MAX_SESSION} aria-label={t('One minute more', 'Ek minute zyada')}>
+                <Plus size={16} aria-hidden="true" />
+              </button>
+              <span>{minutes === plan?.minutes ? t(...plan.reason) : t('Your choice for today.', 'Aaj ke liye aapki pasand.')}</span>
+            </div>
+          </div>
+          <div className="today-else">
+            {book.format !== 'physical_book' && (
+              <button type="button" onClick={() => onOpenBook(book.id, true)}>
+                <Headphones size={16} aria-hidden="true" /> {t('Listen instead', 'Sunna hai')}
+              </button>
             )}
-
-            {/* Show non-destructive Checkpoints first if set, otherwise split Parts/Chapters */}
-            {activeReadingItem.checkpoints && activeReadingItem.checkpoints.length > 0 ? (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                {activeReadingItem.checkpoints.slice(0, 6).map((cp) => {
-                  const isNext =
-                    !cp.completed &&
-                    activeReadingItem.checkpoints!.find((x) => !x.completed)?.id === cp.id;
-                  return (
-                    <span
-                      key={cp.id}
-                      className="font-mono-sm"
-                      style={{
-                        padding: '0.18rem 0.55rem',
-                        borderRadius: '9999px',
-                        background: cp.completed
-                          ? 'rgba(11, 59, 46, 0.1)'
-                          : isNext
-                            ? 'rgba(171, 53, 19, 0.1)'
-                            : 'var(--bg-surface-low)',
-                        color: cp.completed
-                          ? 'var(--brand-forest)'
-                          : isNext
-                            ? 'var(--brand-coral)'
-                            : 'var(--ink-secondary)',
-                        fontSize: '0.72rem',
-                      }}
-                    >
-                      {cp.completed ? '✓ ' : ''}{cp.title} · {cp.rangeLabel} · {cp.minutes}m
-                    </span>
-                  );
-                })}
-              </div>
-            ) : activeReadingItem.chapters && activeReadingItem.chapters.length > 1 ? (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                {activeReadingItem.chapters.slice(0, 5).map((ch) => (
-                  <span
-                    key={ch.id}
-                    className="font-mono-sm"
-                    style={{
-                      padding: '0.18rem 0.55rem',
-                      borderRadius: '9999px',
-                      background: ch.completed
-                        ? 'rgba(11, 59, 46, 0.1)'
-                        : ch.id === activeReadingItem.activeChapterId
-                          ? 'rgba(171, 53, 19, 0.1)'
-                          : 'var(--bg-surface-low)',
-                      color: ch.completed
-                        ? 'var(--brand-forest)'
-                        : ch.id === activeReadingItem.activeChapterId
-                          ? 'var(--brand-coral)'
-                          : 'var(--ink-secondary)',
-                      fontSize: '0.72rem',
-                    }}
-                  >
-                    {ch.completed ? '✓ ' : ''}{ch.title.length > 24 ? `${ch.title.slice(0, 24)}…` : ch.title} · {ch.minutes}m
-                  </span>
-                ))}
-              </div>
-            ) : null}
-
-            {/* Single obvious reading CTA — Mempa lives cleanly in the unified bottom bar */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', paddingBlockStart: '0.25rem' }}>
+            <button type="button" onClick={() => onSkipBook(book.id)}>
+              {t('Not this one', 'Yeh nahi')}
+            </button>
+            {splitOffer && onSplitBookIntoParts && (
               <button
                 type="button"
-                className="btn btn-primary"
-                onClick={() => onOpenBook(activeReadingItem.id, false)}
+                onClick={() => onSplitBookIntoParts(splitOffer.bookId, splitOffer.recommendedParts, splitOffer.minutesPerPart)}
               >
-                <BookOpen size={15} />
-                <span>Continue Reading</span>
-                <ArrowRight size={15} />
+                {t('Too long? Break it into small parts', 'Bahut lamba hai? Chhote hisson mein baant do')}
               </button>
-              {todayFocus.splitOffer && onSplitBookIntoParts && (
-                <button
-                  type="button"
-                  className="btn btn-soft"
-                  title="Break this long read into short parts based on your reading patterns"
-                  onClick={() =>
-                    onSplitBookIntoParts(
-                      todayFocus.splitOffer!.bookId,
-                      todayFocus.splitOffer!.recommendedParts,
-                      todayFocus.splitOffer!.minutesPerPart,
-                    )
-                  }
-                >
-                  <Scissors size={14} />
-                  <span>{todayFocus.splitOffer.label}</span>
-                </button>
-              )}
-              {onOpenLibrary && (
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={onOpenLibrary}
-                >
-                  Browse Library
-                </button>
-              )}
-            </div>
+            )}
           </div>
         </section>
       ) : (
-        <section className="today-commitment-hero" aria-label="Add your first read">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem', flex: 1 }}>
-            <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase' }}>
-              START CALM
-            </span>
-            <h2 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.5rem', fontWeight: 600 }}>
-              Add one thing you actually want to finish.
-            </h2>
-            <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--ink-secondary)', maxInlineSize: '520px', lineHeight: 1.55 }}>
-              Paste a link, upload a PDF, or track a book. Mempa handles planning, organizing, and
-              remembering from the bar below so you only focus on reading.
+        <section className="today-empty">
+          <h2>{t('Add one thing you want to finish', 'Ek cheez daalo jo poori karni hai')}</h2>
+          <div className="today-actions">
+            <button type="button" className="btn btn-primary" onClick={() => onOpenAddBook('url')}>
+              <Globe size={16} /> {t('Paste a link', 'Link daalo')}
+            </button>
+            <button type="button" className="btn" onClick={() => onOpenAddBook('pdf')}>
+              <FileText size={16} /> {t('Upload a PDF', 'PDF daalo')}
+            </button>
+            <button type="button" className="btn" onClick={() => onOpenAddBook('physical')}>
+              <BookMarked size={16} /> {t('A paper book', 'Kaagaz wali book')}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {readyBook && (
+        <section className="today-recall" aria-label={t('Say it again', 'Dobara bolo')}>
+          <div>
+            <h2>{t('Do you still remember this?', 'Yeh abhi bhi yaad hai?')}</h2>
+            <p>
+              {readyBook.title}.{' '}
+              {t('One minute, in your own words.', 'Ek minute, apne shabdon mein.')}
             </p>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', paddingBlockStart: '0.2rem' }}>
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenAddBook('url')}>
-                <Globe size={14} /> Paste a link
-              </button>
-              <button type="button" className="btn btn-soft btn-sm" onClick={() => onOpenAddBook('pdf')}>
-                <FileText size={14} /> Upload PDF
-              </button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => onOpenAddBook('physical')}>
-                <BookMarked size={14} /> Track a book
-              </button>
-            </div>
           </div>
+          <button type="button" className="btn btn-primary" onClick={() => onStartRecall(readyBook)}>
+            <Mic size={16} aria-hidden="true" /> {t('Tell Mempa', 'Mempa ko batao')}
+          </button>
         </section>
       )}
 
-      {/* Active Reading Commitments Strip (always clearly visible when user has plans!) */}
-      {allActiveCommitments.length > 0 && (
-        <section className="today-plans-section" aria-label="Your reading plans">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-            <span className="font-mono-sm" style={{ color: 'var(--brand-forest)', letterSpacing: '0.07em' }}>
-              YOUR READING PLANS ({allActiveCommitments.length})
-            </span>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            {allActiveCommitments.map(({ commitment, book }) => {
-              const cpCount = (book.checkpoints || []).length;
-              const doneCps = (book.checkpoints || []).filter((c) => c.completed).length;
-              const partCount = (book.chapters || []).length;
-              const doneParts = (book.chapters || []).filter((c) => c.completed).length;
-              return (
-                <div key={commitment.id} className="today-plan-row">
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem', minInlineSize: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                      <strong style={{ fontFamily: 'var(--font-serif)', fontSize: '1rem', color: 'var(--ink-primary)' }}>
-                        {book.title}
-                      </strong>
-                      {commitment.status === 'paused' && (
-                        <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>PAUSED</span>
-                      )}
-                    </div>
-                    <span style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
-                      {commitment.targetMinutesPerSession}m/session · {commitment.preferredTimeWindow}
-                      {cpCount > 0
-                        ? ` · ${doneCps}/${cpCount} checkpoints done`
-                        : partCount > 1
-                          ? ` · ${doneParts}/${partCount} parts done`
-                          : ''}
-                      {commitment.targetDate ? ` · by ${formatCommitmentDate(commitment.targetDate)}` : ''}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-soft btn-sm"
-                    style={{ flexShrink: 0 }}
-                    onClick={() => onOpenBook(book.id, false)}
-                  >
-                    Open →
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+      <div className="today-pair">
+        <section className="today-week">
+          <h2>{t(`${weekly.thisWeek} minutes this week`, `Is hafte ${weekly.thisWeek} minute`)}</h2>
+          <ol aria-label={t('Minutes read each day', 'Roz kitne minute padha')}>
+            {days.map(({ date, minutes: read }) => (
+              <li key={date.toISOString()} data-read={read > 0} aria-label={`${dayName(date, 'long')}: ${read}`}>
+                <b>{read || ''}</b>
+                <i style={{ blockSize: `${read ? 10 + (read / mostRead) * 46 : 4}px` }} />
+                <span>{dayName(date, 'short')}</span>
+              </li>
+            ))}
+          </ol>
+          {weekly.lastWeek > 0 && <p>{t(`The week before: ${weekly.lastWeek}`, `Pichhle hafte: ${weekly.lastWeek}`)}</p>}
         </section>
-      )}
+        {book && <DailyCall key={dailyCall.time} {...dailyCall} />}
+      </div>
 
-      {/* 4. Focal Point 3 — Quiet 2-Card Strip (Only if there's a due recall or next read) */}
-      {(dueRecallBook || nextUpBook) && (
-        <section className="today-quiet-strip" aria-label="Up next">
-          {dueRecallBook && (
-            <div className="today-quiet-card">
-              <span className="font-mono-sm" style={{ color: 'var(--brand-coral)' }}>
-                QUICK RECALL · 1 MIN
-              </span>
-              <strong style={{ fontFamily: 'var(--font-serif)', fontSize: '1.05rem' }}>
-                {dueRecallBook.title}
-              </strong>
-              <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
-                See what stayed with you from this read — no pressure.
-              </p>
-              <div>
-                <button
-                  type="button"
-                  className="btn btn-soft btn-sm"
-                  onClick={() => onStartRecall(dueRecallBook)}
-                >
-                  Recall idea
+      {(otherPlans.length > 0 || dueCheckIns.length > 0) && (
+        <details className="today-more">
+          <summary>
+            {dueCheckIns.length > 0
+              ? t('Need to change your plan?', 'Plan badalna hai?')
+              : t(`Other plans (${otherPlans.length})`, `Baaki plans (${otherPlans.length})`)}
+          </summary>
+          {dueCheckIns.length > 0 &&
+            onResolveAccountabilityCheckIn &&
+            onUpdateReminderFrequency &&
+            onTalkThroughCheckIn && (
+              <AccountabilityCheckInCard
+                prompts={dueCheckIns}
+                coachPreferences={coachPreferences}
+                onResolveCheckIn={onResolveAccountabilityCheckIn}
+                onUpdateReminderFrequency={onUpdateReminderFrequency}
+                onOpenReader={(bookId) => onOpenBook(bookId, false)}
+                onTalkThroughCheckIn={onTalkThroughCheckIn}
+              />
+            )}
+          <ul>
+            {otherPlans.map(({ commitment, book: planned }) => (
+              <li key={commitment.id}>
+                <button type="button" onClick={() => onOpenBook(planned.id, false)}>
+                  <strong>{planned.title}</strong>
+                  <span>
+                    {commitment.targetMinutesPerSession} min · {commitment.preferredTimeWindow}
+                    {commitment.targetDate ? ` · ${formatCommitmentDate(commitment.targetDate)}` : ''}
+                    {commitment.status === 'paused' ? ` · ${t('paused', 'ruka hua')}` : ''}
+                  </span>
                 </button>
-              </div>
-            </div>
-          )}
-
-          {nextUpBook && (
-            <div className="today-quiet-card">
-              <span className="font-mono-sm" style={{ color: 'var(--brand-forest)' }}>
-                UP NEXT IN LIBRARY
-              </span>
-              <strong style={{ fontFamily: 'var(--font-serif)', fontSize: '1.05rem' }}>
-                {nextUpBook.title}
-              </strong>
-              <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
-                {nextUpReason ||
-                  `${nextUpBook.author} · ${nextUpBook.progressPct > 0 ? `${nextUpBook.progressPct}% read` : 'Saved for later'}`}
-              </p>
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
-                <button
-                  type="button"
-                  className="btn btn-soft btn-sm"
-                  onClick={() => onOpenBook(nextUpBook.id, false)}
-                >
-                  Open
-                </button>
-                {onOpenLibrary && (
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={onOpenLibrary}
-                  >
-                    Library →
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-        </section>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </div>
   );

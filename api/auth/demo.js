@@ -21,13 +21,18 @@ export default async function handler(req, res) {
   }
 
   const body = readJsonBody(req);
+  // One-click visit from the homepage. Set MEMPA_GUEST_DEMO=off to require the username and password again.
+  const asGuest = body.guest === true && process.env.MEMPA_GUEST_DEMO !== 'off';
   const username = String(body.username || '').trim().toLowerCase();
   const password = String(body.password || '').trim();
 
   const expectedUser = (process.env.MEMPA_DEMO_USERNAME || 'sarvam').trim().toLowerCase();
   const expectedPass = (process.env.MEMPA_DEMO_PASSWORD || 'ai4india').trim();
 
-  if (!username || !password || !safeEqual(username, expectedUser) || !safeEqual(password, expectedPass)) {
+  if (
+    !asGuest &&
+    (!username || !password || !safeEqual(username, expectedUser) || !safeEqual(password, expectedPass))
+  ) {
     return res.status(401).json({ error: 'Invalid demo username or password.' });
   }
 
@@ -35,7 +40,7 @@ export default async function handler(req, res) {
     sub: 'demo-sarvam',
     id: 'demo-sarvam',
     email: 'sarvam@mempa.online',
-    name: 'Sarvam Demo',
+    name: asGuest ? 'Guest' : 'Sarvam Demo',
     provider: 'demo',
   };
 

@@ -1,0 +1,517 @@
+import { useEffect, useRef, useState, type FormEvent, type MutableRefObject } from 'react';
+import { ArrowUp, Loader2, Mic, MicOff, PhoneOff, Plus, Quote, Square, Video, VideoOff, X } from 'lucide-react';
+import type { Book, VoiceCompanionTurn } from '../types/mempa';
+import type { MempaCall } from '../lib/mempaCall';
+import { shortTitle } from '../lib/mempaCall';
+import { detectIndicScriptClass } from '../lib/indicTypography';
+import type { SessionPlan } from '../lib/sessionPlan';
+import { playChime } from '../lib/ringtone';
+import { useT } from '../lib/uiText';
+import { useFocusCamera } from '../hooks/useFocusCamera';
+import { MempaBookmarkLogo, type CompanionVoiceState } from './MempaCompanionVisuals';
+import { DailyCall, type DailyCallProps } from './DailyCall';
+
+export type ActiveSession = {
+  id: string;
+  bookId: string;
+  userId: string;
+  startedAt: string;
+  plannedMinutes: number;
+  /** Minutes added on top of the plan while reading */
+  extraMinutes: number;
+  startPages: number;
+  viaCall: boolean;
+};
+
+export const ACTIVE_SESSION_KEY = 'mempa_active_session_v1';
+/** A dense page can take a while, so only a long silence counts as having stopped. */
+const IDLE_MS = 3 * 60_000;
+const CAMERA_OK_KEY = 'mempa_camera_ok_v1';
+
+/** Counts real reading time, and only while the book is in front of the reader. */
+function useReadingClock(
+  session: ActiveSession | null,
+  secondsRef: MutableRefObject<number>,
+  isRunning: boolean,
+  /** The camera can see someone reading, so a long still page is not absence */
+  isSeen: boolean,
+  onTimeUp: (readMinutes: number) => void,
+) {
+  const [seconds, setSeconds] = useState(0);
+  const [idle, setIdle] = useState(false);
+  const lastActiveRef = useRef(Date.now());
+  const announcedRef = useRef('');
+  const isSeenRef = useRef(isSeen);
+  isSeenRef.current = isSeen;
+  const target = session ? (session.plannedMinutes + session.extraMinutes) * 60 : 0;
+
+  useEffect(() => {
+    setSeconds(secondsRef.current);
+    if (!isRunning || !session) return;
+    lastActiveRef.current = Date.now();
+    const markActive = () => {
+      lastActiveRef.current = Date.now();
+      setIdle(false);
+    };
+    const events = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchmove'] as const;
+    events.forEach((e) => window.addEventListener(e, markActive, { passive: true }));
+    let previous = Date.now();
+    // The first seconds go to finding the line, not reading it.
+    const settledAt = secondsRef.current === 0 ? previous + 3000 : previous;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      // Browsers slow timers down, so count real time, but never a long sleep.
+      const elapsed = Math.min(5, (now - previous) / 1000);
+      previous = now;
+      if (document.visibilityState !== 'visible' || now < settledAt) return;
+      if (isSeenRef.current) {
+        lastActiveRef.current = now;
+        setIdle(false);
+      }
+      if (now - lastActiveRef.current > IDLE_MS) {
+        setIdle(true);
+        return;
+      }
+      secondsRef.current += elapsed;
+      setSeconds(secondsRef.current);
+      try {
+        window.localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify({ session, seconds: secondsRef.current }));
+      } catch {
+        // Private mode: a closed tab simply loses this sitting.
+      }
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+      events.forEach((e) => window.removeEventListener(e, markActive));
+    };
+  }, [isRunning, session, secondsRef]);
+
+  const isUp = Boolean(session) && seconds >= target;
+  const mark = `${session?.id}:${target}`;
+  useEffect(() => {
+    if (!isUp || !isRunning || announcedRef.current === mark) return;
+    announcedRef.current = mark;
+    playChime();
+    onTimeUp(Math.round(secondsRef.current / 60));
+  }, [isUp, isRunning, mark, onTimeUp, secondsRef]);
+
+  return { seconds, left: Math.max(0, Math.ceil(target - seconds)), idle, isUp };
+}
+
+type MempaCallPanelProps = {
+  call: MempaCall;
+  book: Book | null;
+  session: ActiveSession | null;
+  secondsRef: MutableRefObject<number>;
+  isBookOpen: boolean;
+  extraStep: number;
+  turns: VoiceCompanionTurn[];
+  voiceState: CompanionVoiceState;
+  isMicOn: boolean;
+  isSpeechHeard: boolean;
+  /** The reader left the page, or has not touched anything for a while */
+  onAway: (isAway: boolean) => void;
+  micLevel: number;
+  partialText: string;
+  errorMsg: string | null;
+  passage: string;
+  onClearPassage: () => void;
+  previousWords?: string;
+  nextPlan: SessionPlan | null;
+  weeklyMinutes: number;
+  dailyCall: DailyCallProps;
+  onTimeUp: (readMinutes: number) => void;
+  /** The camera noticed they drifted off */
+  onNudge: () => void;
+  onMic: () => void;
+  onSend: (text: string) => void;
+  onMore: () => void;
+  onNext: () => void;
+  onAnotherQuestion: () => void;
+  onNeverAsk: () => void;
+  onSwitchBook: () => void;
+  onReturn: () => void;
+  onHangUp: () => void;
+};
+
+/** The whole call in one place. Small while reading, open while talking. */
+export function MempaCallPanel(props: MempaCallPanelProps) {
+  const { call, book, session, voiceState, isMicOn, turns, passage } = props;
+  const t = useT();
+  const [draft, setDraft] = useState('');
+  const [showHint, setShowHint] = useState(false);
+  const logRef = useRef<HTMLDivElement>(null);
+  const isReading = call.phase === 'reading';
+  const [isHidden, setIsHidden] = useState(false);
+  useEffect(() => {
+    const check = () => setIsHidden(document.visibilityState !== 'visible');
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
+  }, []);
+
+  const [cameraWanted, setCameraWanted] = useState(false);
+  const [isAskingCamera, setIsAskingCamera] = useState(false);
+  const camera = useFocusCamera(cameraWanted && isReading && props.isBookOpen && !isHidden, ({ nudge, lostSeconds }) => {
+    // Those seconds were counted before the camera was sure.
+    props.secondsRef.current = Math.max(0, props.secondsRef.current - lostSeconds);
+    if (!nudge) return;
+    if (call.voice) props.onNudge();
+    else playChime();
+  });
+  const isDistracted = camera.status === 'on' && camera.focus !== 'here';
+  const [isLongGone, setIsLongGone] = useState(false);
+  useEffect(() => {
+    setIsLongGone(false);
+    if (!isDistracted) return;
+    const timer = window.setTimeout(() => setIsLongGone(true), IDLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [isDistracted]);
+  const turnOnCamera = () => {
+    try {
+      window.localStorage.setItem(CAMERA_OK_KEY, '1');
+    } catch {
+      // Private mode: it explains itself again next time.
+    }
+    setIsAskingCamera(false);
+    setCameraWanted(true);
+  };
+  const toggleCamera = () => {
+    if (cameraWanted) setCameraWanted(false);
+    else if (window.localStorage.getItem(CAMERA_OK_KEY) === '1') turnOnCamera();
+    else setIsAskingCamera(true);
+  };
+  const cameraProblem =
+    camera.status === 'blocked'
+      ? t('The camera is blocked. Allow it in the address bar to use this.', 'Camera band hai. Address bar mein allow karo.')
+      : camera.status === 'failed'
+        ? t('Camera mode could not start here. Reading works the same without it.', 'Camera mode yahan shuru nahi hua. Padhna waise hi chalega.')
+        : '';
+
+  const isBusy = voiceState === 'thinking';
+  const isMempaBusy = isBusy || voiceState === 'speaking';
+  // An open mic alone should not cover the page. The answer stays up a little, to be read.
+  const [isLingering, setIsLingering] = useState(false);
+  useEffect(() => {
+    if (isMempaBusy) {
+      setIsLingering(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setIsLingering(false), 8000);
+    return () => window.clearTimeout(timer);
+  }, [isMempaBusy]);
+  // Talking is not reading, so the clock waits until the answer is over.
+  const isConversing = isMempaBusy || isLingering;
+  const heardAtRef = useRef(0);
+  useEffect(() => {
+    if (props.isSpeechHeard) heardAtRef.current = Date.now();
+  }, [props.isSpeechHeard]);
+  const { secondsRef } = props;
+  useEffect(() => {
+    // Real words, so the seconds spent saying them come off too. Room noise never gets this far.
+    if (!isBusy || !heardAtRef.current) return;
+    const spoken = Math.min(30, (Date.now() - heardAtRef.current) / 1000);
+    heardAtRef.current = 0;
+    if (isReading) secondsRef.current = Math.max(0, secondsRef.current - spoken);
+  }, [isBusy, isReading, secondsRef]);
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-mempa-talking', isConversing);
+    return () => document.documentElement.removeAttribute('data-mempa-talking');
+  }, [isConversing]);
+
+  const clock = useReadingClock(
+    session,
+    props.secondsRef,
+    isReading && props.isBookOpen && !isDistracted && !isConversing,
+    camera.status === 'on',
+    props.onTimeUp,
+  );
+
+  const isWaitingForReply = /[?？]\s*["”’)]*\s*$/.test([...turns].reverse().find((x) => x.role === 'mempa')?.text.trim() || '');
+  const isTalking = isMempaBusy || isLingering || (isMicOn && isWaitingForReply);
+
+  const isAway = isReading && (isHidden || clock.idle || isLongGone || !props.isBookOpen);
+  const wasAwayRef = useRef(false);
+  useEffect(() => {
+    if (wasAwayRef.current === isAway) return;
+    wasAwayRef.current = isAway;
+    props.onAway(isAway);
+  }, [isAway, props]);
+  const isOpen = !isReading || isTalking || clock.isUp || Boolean(passage) || isAskingCamera || Boolean(cameraProblem && cameraWanted);
+  const callTurns = turns.filter((turn) => turn.createdAt >= call.openedAt).slice(call.phase === 'done' ? -2 : -4);
+  const lastId = callTurns[callTurns.length - 1]?.id;
+
+  useEffect(() => {
+    logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
+  }, [lastId, isOpen, props.partialText]);
+  useEffect(() => setShowHint(false), [call.question]);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const text = draft.trim();
+    if (!text) return;
+    setDraft('');
+    props.onSend(text);
+  };
+
+  const clockText = `${Math.floor(clock.left / 60)}:${String(clock.left % 60).padStart(2, '0')}`;
+  const readMinutes = Math.max(1, Math.round((call.record?.readMinutes ?? clock.seconds / 60) || 0));
+  const status =
+    voiceState === 'speaking'
+      ? t('Mempa is speaking', 'Mempa bol rahi hai')
+      : isBusy
+        ? call.phase === 'recall'
+          ? t('Checking with the book…', 'Book se mila rahi hoon…')
+          : t('One moment…', 'Ek second…')
+        : isMicOn && !isDistracted && (!isReading || isTalking)
+          ? t('Listening', 'Sun rahi hoon')
+          : call.phase === 'recall'
+            ? t('Your turn', 'Ab aap bataiye')
+            : call.phase === 'done'
+              ? t('Finished', 'Ho gaya')
+              : !props.isBookOpen
+                ? t('Paused', 'Ruka hua hai')
+                : isDistracted
+                  ? t('Paused. Come back when you like', 'Ruka hua hai. Jab mann ho, aa jaana')
+                : clock.isUp
+                  ? t(`${readMinutes} minutes done`, `${readMinutes} minute ho gaye`)
+                  : clock.idle
+                    ? t('Paused. Still reading?', 'Ruka hua hai. Padh rahe ho?')
+                    : t(`${clockText} left`, `${clockText} baaki`);
+
+  const { outcome } = call;
+  return (
+    <section
+      className="call-panel"
+      data-open={isOpen}
+      data-reader={props.isBookOpen}
+      aria-label={t('Call with Mempa', 'Mempa ke saath call')}
+    >
+      <header>
+        <span className="call-panel-logo" data-live={isTalking} aria-hidden="true">
+          {/* Showing the picture is the honest way to say the camera is on. */}
+          <video ref={camera.videoRef} muted playsInline hidden={camera.status !== 'on'} />
+          {camera.status === 'loading' ? <Loader2 size={18} className="spin" /> : camera.status !== 'on' && <MempaBookmarkLogo size={22} />}
+        </span>
+        <span className="call-panel-status" role="status">
+          {status}
+        </span>
+        {isReading && !isOpen && props.isBookOpen && (
+          <button type="button" className="call-panel-mic"
+            data-live={isMicOn}
+            aria-pressed={isMicOn}
+            title={isMicOn ? t('Mempa can hear you. Tap to turn the mic off.', 'Mempa sun sakti hai. Mic band karne ke liye tap karo.') : undefined}
+            onClick={props.onMic}
+          >
+            {props.isMicOn ? (
+              <>
+                <Mic size={16} aria-hidden="true" /> {props.isSpeechHeard ? t('Hearing you', 'Sun rahi hoon') : t('Mic on', 'Mic on')}
+              </>
+            ) : (
+              <>
+                <MicOff size={16} aria-hidden="true" /> {t('Ask', 'Poochho')}
+              </>
+            )}
+          </button>
+        )}
+        {isReading && props.isBookOpen && (
+          <button
+            type="button"
+            className="call-panel-end"
+            aria-pressed={cameraWanted}
+            onClick={toggleCamera}
+            aria-label={cameraWanted ? t('Turn the camera off', 'Camera band karo') : t('Let Mempa see when I drift off', 'Dhyan bhatke toh Mempa dekhe')}
+            title={cameraWanted ? t('Turn the camera off', 'Camera band karo') : t('Let Mempa see when I drift off', 'Dhyan bhatke toh Mempa dekhe')}
+          >
+            {cameraWanted ? <Video size={18} /> : <VideoOff size={18} />}
+          </button>
+        )}
+        {!props.isBookOpen && isReading && (
+          <button type="button" className="btn btn-sm" onClick={props.onReturn}>
+            {t('Back to the book', 'Book par wapas')}
+          </button>
+        )}
+        {isReading && !clock.isUp && (
+          <button type="button" className="btn btn-sm" onClick={props.onNext}>
+            {t('Stop here', 'Bas yahin')}
+          </button>
+        )}
+        {!isReading && (
+          <button type="button" className="call-panel-end" onClick={props.onHangUp} aria-label={t('End the call', 'Call band karo')}>
+            {call.phase === 'done' ? <X size={18} /> : <PhoneOff size={17} />}
+          </button>
+        )}
+      </header>
+
+      {isOpen && (
+        <>
+          {isAskingCamera && (
+            <div className="call-panel-summary">
+              <p>
+                <b>{t('Read with the camera on?', 'Camera on karke padhein?')}</b>{' '}
+                {t(
+                  'If you leave or turn away for 15 seconds, the timer waits for you. It can often spot a phone in your hand too. The video stays on this device. It is never saved or sent.',
+                  '15 second ke liye uth jao ya mud jao, toh timer ruk jaata hai. Haath mein phone ho toh woh bhi aksar dikh jaata hai. Video isi device par rehta hai. Na save hota hai, na kahin jaata hai.',
+                )}
+              </p>
+              <div className="call-panel-choices">
+                <button type="button" className="btn" onClick={() => setIsAskingCamera(false)}>
+                  {t('Not now', 'Abhi nahi')}
+                </button>
+                <button type="button" className="btn btn-primary" onClick={turnOnCamera}>
+                  {t('Turn it on', 'On karo')}
+                </button>
+              </div>
+            </div>
+          )}
+          {cameraProblem && (
+            <p className="recall-error" role="alert">
+              {cameraProblem}{' '}
+              <button type="button" className="recall-link" onClick={() => setCameraWanted(false)}>
+                {t('Okay', 'Theek hai')}
+              </button>
+            </p>
+          )}
+          <div ref={logRef} className="call-panel-log" aria-live="polite">
+            {callTurns.map((turn) => (
+              <p key={turn.id} data-role={turn.role} className={detectIndicScriptClass(turn.text)}>
+                {turn.text}
+              </p>
+            ))}
+            {props.partialText && <p data-role="user">{props.partialText}…</p>}
+          </div>
+
+          {outcome && outcome.verdict !== 'incorrect' && (
+            <p className="call-panel-saved">
+              {outcome.nextReviewDays === 1
+                ? t('Saved in your words. Mempa will ask again tomorrow.', 'Aapke shabdon mein save. Mempa kal phir poochhegi.')
+                : t(
+                    `Saved in your words. Mempa will ask again in ${outcome.nextReviewDays} days.`,
+                    `Aapke shabdon mein save. Mempa ${outcome.nextReviewDays} din baad phir poochhegi.`,
+                  )}
+            </p>
+          )}
+
+          {call.phase === 'done' && call.record && props.nextPlan && (
+            <div className="call-panel-summary">
+              <p>
+                <b>
+                  {t(`${readMinutes} ${readMinutes === 1 ? 'minute' : 'minutes'} today`, `Aaj ${readMinutes} minute`)}
+                  {call.record.pagesRead > 0 && t(`, ${call.record.pagesRead} pages`, `, ${call.record.pagesRead} page`)}
+                </b>
+                {'. '}
+                {t(`${props.weeklyMinutes} this week.`, `Is hafte ${props.weeklyMinutes}.`)}
+              </p>
+              <p>
+                <b>{t(`Next time: ${props.nextPlan.minutes} minutes.`, `Agli baar: ${props.nextPlan.minutes} minute.`)}</b>{' '}
+                {t(...props.nextPlan.reason)}
+              </p>
+              {props.nextPlan.suggestSwitch && (
+                <p>
+                  {t('This book keeps losing you. That is fine.', 'Yeh book baar baar chhoot rahi hai. Koi baat nahi.')}{' '}
+                  <button type="button" className="recall-link" onClick={props.onSwitchBook}>
+                    {t('Pick another one', 'Doosri chuno')}
+                  </button>
+                </p>
+              )}
+              <DailyCall {...props.dailyCall} />
+            </div>
+          )}
+
+          {props.errorMsg && (
+            <p className="recall-error" role="alert">
+              {props.errorMsg}
+            </p>
+          )}
+
+          {passage && (
+            <p className="call-panel-passage">
+              <Quote size={13} aria-hidden="true" />
+              <span>{passage.length > 120 ? `${passage.slice(0, 120)}…` : passage}</span>
+              <button type="button" className="call-panel-end" onClick={props.onClearPassage} aria-label={t('Remove this passage', 'Yeh hissa hatao')}>
+                <X size={14} />
+              </button>
+            </p>
+          )}
+
+          {call.phase === 'recall' && (
+            <div className="call-panel-links">
+              {props.previousWords &&
+                (showHint ? (
+                  <p>
+                    {t('Last time you said:', 'Pichhli baar aapne kaha tha:')} “{props.previousWords}”
+                  </p>
+                ) : (
+                  <button type="button" className="recall-link" onClick={() => setShowHint(true)}>
+                    {t('What did I say last time?', 'Pichhli baar kya kaha tha?')}
+                  </button>
+                ))}
+              <button type="button" className="recall-link" onClick={props.onAnotherQuestion} disabled={isBusy}>
+                {t('Another question', 'Doosra sawaal')}
+              </button>
+              <button type="button" className="recall-link" onClick={props.onNext}>
+                {t('Skip', 'Rehne do')}
+              </button>
+              <button type="button" className="recall-link" onClick={props.onNeverAsk}>
+                {t(`Never ask about ${book ? shortTitle(book.title) : 'this book'}`, 'Is book par kabhi mat poochho')}
+              </button>
+            </div>
+          )}
+
+          {(call.phase === 'opening' || (call.phase === 'done' && call.offeredTime)) && !isBusy && (
+            <div className="call-panel-choices">
+              <button type="button" className="btn" onClick={() => props.onSend(call.phase === 'opening' ? 'Later' : 'No')}>
+                {call.phase === 'opening' ? t('Later', 'Baad mein') : t('No', 'Nahi')}
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => props.onSend('Yes')}>
+                {call.phase === 'opening' ? t('Yes, start', 'Haan, shuru karo') : t('Yes, every day', 'Haan, roz')}
+              </button>
+            </div>
+          )}
+
+          {isReading && clock.isUp && !isTalking && (
+            <div className="call-panel-choices">
+              <button type="button" className="btn" onClick={props.onMore}>
+                <Plus size={15} aria-hidden="true" /> {t(`${props.extraStep} more minutes`, `${props.extraStep} minute aur`)}
+              </button>
+              <button type="button" className="btn btn-primary" onClick={props.onNext}>
+                {t('Done for today', 'Aaj ke liye bas')}
+              </button>
+            </div>
+          )}
+
+          <form onSubmit={submit}>
+            <button
+              type="button"
+              className="call-panel-talk"
+              data-live={isMicOn}
+              onClick={props.onMic}
+              aria-label={
+                voiceState === 'speaking' || isBusy
+                  ? t('Stop Mempa', 'Mempa ko roko')
+                  : isMicOn
+                    ? t('Turn the mic off', 'Mic band karo')
+                    : t('Talk to Mempa', 'Mempa se bolo')
+              }
+              style={isMicOn ? { boxShadow: `0 0 0 ${Math.round(3 + props.micLevel * 12)}px rgba(253, 111, 73, 0.3)` } : undefined}
+            >
+              {isBusy ? <Loader2 size={20} className="spin" /> : voiceState === 'speaking' ? <Square size={16} /> : <Mic size={20} />}
+            </button>
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={
+                call.phase === 'recall' ? t('Say it, or type it', 'Bolo, ya type karo') : t('Or type here', 'Ya yahan type karo')
+              }
+              aria-label={t('Message Mempa', 'Mempa ko likho')}
+            />
+            {draft.trim() && (
+              <button type="submit" className="call-panel-send" aria-label={t('Send', 'Bhejo')}>
+                <ArrowUp size={17} />
+              </button>
+            )}
+          </form>
+        </>
+      )}
+    </section>
+  );
+}

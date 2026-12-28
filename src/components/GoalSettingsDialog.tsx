@@ -419,12 +419,11 @@ export function GoalSettingsDialog({
       const res = await pushCloudSnapshot(state, uid);
       if (res.synced) {
         setLastSyncedAt(res.syncedAt || new Date().toISOString());
-        const embCount = res.counts?.embeddingsIndexed ?? 0;
         setNotice(
-          `Synced to Neon Postgres (${res.counts?.items ?? state.books.length} items${embCount > 0 ? ` · ${embCount} semantic vectors indexed` : ''}).`,
+          `Backed up ${res.counts?.items ?? state.books.length} books.`,
         );
       } else {
-        setNotice(res.error || 'Neon DATABASE_URL not configured on server — data remains safely saved in this browser.');
+        setNotice(res.error || 'Online backup is not available. Your books are saved in this browser.');
       }
     } finally {
       setSyncBusy(null);
@@ -438,13 +437,13 @@ export function GoalSettingsDialog({
     try {
       const res = await pullCloudSnapshot(uid);
       if (!res.configured) {
-        setNotice('Neon DATABASE_URL is not configured on this deployment yet.');
+        setNotice('Online backup is not available here.');
       } else if (!res.found || !res.snapshot) {
         setNotice(`No cloud snapshot found yet for Reader ID “${uid}”.`);
       } else {
         onImportBackup(res.snapshot);
         setLastSyncedAt(res.updatedAt || new Date().toISOString());
-        setNotice(`Restored library from Neon Postgres for “${uid}”.`);
+        setNotice('Your books are restored.');
       }
     } finally {
       setSyncBusy(null);
@@ -1141,9 +1140,9 @@ export function GoalSettingsDialog({
             <div className="surface-card" style={{ padding: '0.9rem 1rem', display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: '0.86rem' }}>Cloud Sync, Semantic Index &amp; Offline Backup</div>
+                  <div style={{ fontWeight: 600, fontSize: '0.86rem' }}>Backup</div>
                   <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
-                    Local-first storage with automatic Neon Postgres sync &amp; pgvector indexing when configured.
+                    Everything is saved on this device. If you sign in with Google, it is backed up online too.
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
@@ -1152,18 +1151,15 @@ export function GoalSettingsDialog({
                     style={{ fontSize: '0.68rem' }}
                   >
                     {cloudStatus.configured
-                      ? `Neon Postgres (${cloudStatus.vectorEnabled ? 'pgvector active' : 'JSON vectors'})`
-                      : 'Browser-local (Private)'}
-                  </span>
-                  <span className="pill pill-muted" style={{ fontSize: '0.68rem' }}>
-                    Web Search: {cloudStatus.webSearchProvider}
+                      ? 'Online backup on'
+                      : 'This device only'}
                   </span>
                 </div>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', padding: '0.55rem 0.7rem', borderRadius: '9px', background: 'var(--bg-paper)', border: '1px solid var(--border-hairline)' }}>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.75rem', fontWeight: 600, flex: '1 1 200px' }}>
-                  Reader Sync ID:
+                  Backup name:
                   <input
                     type="text"
                     value={syncIdDraft}
@@ -1177,16 +1173,16 @@ export function GoalSettingsDialog({
                   className="btn btn-sm"
                   disabled={syncBusy !== null}
                   onClick={() => void handleSyncNow()}
-                  title={cloudStatus.configured ? 'Push snapshot & update semantic embeddings in Neon Postgres' : 'Connect DATABASE_URL in Vercel to enable cloud sync'}
+                  title={cloudStatus.configured ? 'Back up now' : 'Online backup is not available here'}
                 >
-                  {syncBusy === 'push' ? <Loader2 size={12} className="spin" /> : <RefreshCw size={12} />} Sync Now
+                  {syncBusy === 'push' ? <Loader2 size={12} className="spin" /> : <RefreshCw size={12} />} Back up now
                 </button>
                 <button
                   type="button"
                   className="btn btn-sm"
                   disabled={syncBusy !== null || !cloudStatus.configured}
                   onClick={() => void handlePullFromCloud()}
-                  title="Restore latest snapshot for this Reader Sync ID from Neon Postgres"
+                  title="Bring back your last backup"
                 >
                   {syncBusy === 'pull' ? <Loader2 size={12} className="spin" /> : <Download size={12} />} Pull Cloud
                 </button>

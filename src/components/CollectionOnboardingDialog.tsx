@@ -1,3 +1,4 @@
+import { LANGUAGE_CHOICES } from '../lib/languages';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -84,15 +85,6 @@ const READER_ARCHETYPES: Array<{
   },
 ];
 
-const LANGUAGE_CHOICES: Array<{ code: SupportedLanguageCode; label: string }> = [
-  { code: 'en-IN', label: 'English' },
-  { code: 'hi-IN', label: 'Hindi (हिन्दी)' },
-  { code: 'kn-IN', label: 'Kannada (ಕನ್ನಡ)' },
-  { code: 'ta-IN', label: 'Tamil (தமிழ்)' },
-  { code: 'te-IN', label: 'Telugu (తెలుగు)' },
-  { code: 'bn-IN', label: 'Bengali (বাংলা)' },
-  { code: 'mr-IN', label: 'Marathi (मराठी)' },
-];
 
 const MODE_LABEL: Record<ReadingMode, string> = {
   remember: 'Remember',

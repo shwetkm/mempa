@@ -109,7 +109,7 @@ export function KnowledgeBriefPanel({
           );
 
     if (chosenBooks.length === 0) {
-      setError('Select at least one source from your library to build a Knowledge Brief.');
+      setError('Select at least one source from your library to compare.');
       return;
     }
 
@@ -150,7 +150,7 @@ export function KnowledgeBriefPanel({
       }
       setEditing(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not build Knowledge Brief right now.');
+      setError(err instanceof Error ? err.message : 'Could not compare these right now.');
     } finally {
       setBusy(false);
     }
@@ -193,7 +193,7 @@ export function KnowledgeBriefPanel({
       <div className="surface-card" style={{ padding: '0.9rem 1.1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
           <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--brand-forest)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-            <Layers size={13} /> Knowledge Briefs ({briefs.length})
+            <Layers size={13} /> Book comparisons ({briefs.length})
           </span>
           {briefs.map((b) => (
             <button
@@ -221,7 +221,7 @@ export function KnowledgeBriefPanel({
             setError('');
           }}
         >
-          {creatingNew && activeBrief ? <><X size={13} /> Back to Brief</> : <><Plus size={13} /> New Knowledge Brief</>}
+          {creatingNew && activeBrief ? <><X size={13} /> Back</> : <><Plus size={13} /> New comparison</>}
         </button>
       </div>
 
@@ -233,7 +233,7 @@ export function KnowledgeBriefPanel({
               Knowledge Synthesis · Signature Capability
             </div>
             <h2 style={{ margin: '0.12rem 0 0', fontFamily: 'var(--font-serif)', fontSize: '1.2rem', fontWeight: 700 }}>
-              Synthesize an Editable Knowledge Brief
+              Compare your books
             </h2>
             <p style={{ margin: '0.25rem 0 0', fontSize: '0.82rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
               Select the books, articles, or papers you want to bring together. mempa clusters themes, preserves disagreements without flattening nuance, and keeps your own notes cleanly separated from published claims.
@@ -338,7 +338,7 @@ export function KnowledgeBriefPanel({
               onClick={() => void handleGenerate()}
             >
               {busy ? <Loader2 size={15} className="spin" /> : <OrganicThreadMark state="connected" size="sm" />}
-              {busy ? 'Synthesizing Knowledge Brief…' : 'Build Knowledge Brief'}
+              {busy ? 'Comparing…' : 'Compare'}
             </button>
           </div>
         </section>
@@ -350,7 +350,7 @@ export function KnowledgeBriefPanel({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
             <div style={{ flex: 1, minInlineSize: '220px' }}>
               <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--brand-forest)' }}>
-                Knowledge Brief · {activeBrief.sourceBookIds.length} source{activeBrief.sourceBookIds.length === 1 ? '' : 's'} · Updated {formatTimestamp(activeBrief.updatedAt)}
+                Comparison · {activeBrief.sourceBookIds.length} source{activeBrief.sourceBookIds.length === 1 ? '' : 's'} · Updated {formatTimestamp(activeBrief.updatedAt)}
               </div>
               <h2 style={{ margin: '0.18rem 0 0', fontFamily: 'var(--font-serif)', fontSize: '1.38rem', fontWeight: 700 }}>
                 {activeBrief.title}
@@ -391,7 +391,7 @@ export function KnowledgeBriefPanel({
                     type="button"
                     className="btn btn-ghost btn-sm"
                     style={{ color: '#a33223' }}
-                    aria-label="Delete Knowledge Brief"
+                    aria-label="Delete comparison"
                     onClick={() => {
                       onDeleteBrief(activeBrief.id);
                       setSelectedBriefId(null);

@@ -58,9 +58,7 @@ export function AccountabilityCheckInCard({
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
             <span className="mempa-coral-dot" aria-hidden="true" />
             <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              {triggerReason === 'missed_session'
-                ? 'GENTLE CHECK-IN · MISSED SESSION'
-                : 'GENTLE CHECK-IN · TARGET APPROACHING'}
+              {triggerReason === 'missed_session' ? 'No problem' : 'Date coming up'}
             </span>
           </div>
           <h2 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.22rem', fontWeight: 600, color: 'var(--ink-primary)' }}>
@@ -101,7 +99,7 @@ export function AccountabilityCheckInCard({
             onOpenReader(book.id);
           }}
         >
-          <BookOpen size={13} /> 5-min gentle start now
+          <BookOpen size={13} /> Read for 5 minutes
         </button>
 
         <button
@@ -116,7 +114,7 @@ export function AccountabilityCheckInCard({
             })
           }
         >
-          <RotateCcw size={13} /> Move target +2 days ({formatCommitmentDate(plus2)})
+          <RotateCcw size={13} /> 2 more days ({formatCommitmentDate(plus2)})
         </button>
 
         <button
@@ -131,7 +129,7 @@ export function AccountabilityCheckInCard({
             })
           }
         >
-          <Calendar size={13} /> Move +1 week
+          <Calendar size={13} /> 1 more week
         </button>
 
         <button

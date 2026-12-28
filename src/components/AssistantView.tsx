@@ -1,3 +1,4 @@
+import { LANGUAGE_CHOICES } from '../lib/languages';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -139,15 +140,10 @@ type AssistantViewProps = {
 
 type KnowledgeFilter = 'all' | 'models' | 'examples' | 'highlights' | 'reflections';
 
-const ASSISTANT_LANGUAGES: Array<{ code: SupportedLanguageCode; label: string; speaker: string }> = [
-  { code: 'en-IN', label: 'English', speaker: 'simran_en_customer' },
-  { code: 'hi-IN', label: 'Hindi / Hinglish', speaker: 'kavya_hi_conversational' },
-  { code: 'kn-IN', label: 'Kannada', speaker: 'simran_en_customer' },
-  { code: 'ta-IN', label: 'Tamil', speaker: 'simran_en_customer' },
-  { code: 'te-IN', label: 'Telugu', speaker: 'simran_en_customer' },
-  { code: 'bn-IN', label: 'Bengali', speaker: 'simran_en_customer' },
-  { code: 'mr-IN', label: 'Marathi', speaker: 'kavya_hi_conversational' },
-];
+const ASSISTANT_LANGUAGES = LANGUAGE_CHOICES.map((l) => ({
+  ...l,
+  speaker: l.code === 'hi-IN' ? 'kavya_hi_conversational' : 'simran_en_customer',
+}));
 
 const CAPABILITY_STARTERS = [
   {
@@ -167,7 +163,7 @@ const CAPABILITY_STARTERS = [
   },
   {
     capability: 'Synthesize',
-    prompt: 'Bring together my notes and key points into a structured Knowledge Brief.',
+    prompt: 'Bring together my notes and key points into a clear comparison.',
     mode: 'synthesis' as const,
   },
 ];
@@ -752,7 +748,7 @@ export function AssistantView({
             className={`underline-tab ${subTab === 'synthesis' ? 'active' : ''}`}
             onClick={() => setSubTab('synthesis')}
           >
-            Knowledge Briefs{knowledgeBriefs.length > 0 ? ` (${knowledgeBriefs.length})` : ''}
+            Book comparisons{knowledgeBriefs.length > 0 ? ` (${knowledgeBriefs.length})` : ''}
           </button>
           <button
             type="button"
@@ -1167,7 +1163,7 @@ export function AssistantView({
                                     setSubTab('synthesis');
                                   }}
                                 >
-                                  <Layers size={12} /> Turn into Knowledge Brief
+                                  <Layers size={12} /> Compare books
                                 </button>
                               </>
                             )}
@@ -1254,7 +1250,7 @@ export function AssistantView({
             setAttachedBookIds(brief.sourceBookIds);
             setSubTab('chat');
             setActiveThreadId(null);
-            setChatDraft(`Let’s discuss my Knowledge Brief “${brief.title}” — specifically the disagreements and open questions.`);
+            setChatDraft(`Let’s discuss my comparison “${brief.title}” — specifically the disagreements and open questions.`);
           }}
         />
       )}

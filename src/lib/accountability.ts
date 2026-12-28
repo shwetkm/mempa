@@ -88,7 +88,7 @@ export function detectDueAccountabilityCheckIns(params: {
           book,
           triggerReason: 'missed_session',
           missedDate: yesterday,
-          headline: `We didn’t get to “${book.title}” yesterday`,
+          headline: `Want an easier plan for “${book.title}”?`,
           body: commitment.obstacle
             ? `Was it a busy day (${commitment.obstacle.toLowerCase()}), or should we make today’s plan a little easier?`
             : patternHint

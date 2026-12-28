@@ -267,7 +267,7 @@ export function buildPersonalizationProfile(params: {
           ? 'You told Mempa'
           : sm.origin === 'observed_activity'
             ? 'Observed from reading'
-            : 'Learned by Mempa',
+            : 'Mempa’s guess, please check',
       editable: true,
       updatedAt: sm.updatedAt || sm.createdAt,
     });
@@ -310,6 +310,9 @@ export function buildPersonalizationProfile(params: {
   };
 }
 
+export const SKIP_MEMORY_PREFIX = 'smem-skip-';
+const RHYTHM_ID = 'smem-reading-rhythm';
+
 export type PersonalizationProfile = ReturnType<typeof buildPersonalizationProfile>;
 
 const STOPWORDS = new Set([
@@ -324,6 +327,14 @@ const STOPWORDS = new Set([
   'their', 'them', 'then', 'there', 'these', 'they', 'thing', 'things', 'this', 'time',
   'today', 'trying', 'user', 'very', 'want', 'week', 'what', 'when', 'where', 'which',
   'while', 'with', 'work', 'working', 'would', 'your',
+  // Short glue words and calendar words: these must never count as a "match"
+  'a', 'an', 'and', 'any', 'are', 'as', 'at', 'be', 'been', 'but', 'by', 'can', 'did', 'do',
+  'does', 'for', 'get', 'had', 'has', 'he', 'her', 'his', 'how', 'if', 'in', 'is', 'it', 'its',
+  'me', 'my', 'new', 'no', 'not', 'now', 'of', 'off', 'on', 'one', 'or', 'our', 'out', 'own',
+  'per', 'she', 'so', 'than', 'the', 'to', 'too', 'two', 'up', 'us', 'use', 'using', 'was',
+  'we', 'well', 'were', 'who', 'why', 'will', 'you', 'day', 'days', 'year', 'years', 'quarter',
+  'guide', 'complete', 'notes', 'chapter', 'good', 'great', 'real', 'first', 'last',
+  'ka', 'ke', 'ki', 'ko', 'hai', 'hain', 'mein', 'se', 'aur', 'par', 'yeh', 'woh', 'kya',
 ]);
 
 function extractKeywords(text: string): string[] {
@@ -391,18 +402,20 @@ export function assessBookWithPersonalization(
     if (pKeys.length === 0) continue;
     const hits: string[] = [];
     for (const k of pKeys) {
-      if (bookKeywords.has(k) || (k.length >= 4 && bookCorpus.includes(k))) {
+      if (bookKeywords.has(k)) {
         hits.push(k);
       }
     }
     const uniqueHits = Array.from(new Set(hits));
-    // Require at least 1 strong keyword hit; title/category hits count extra
+    // One shared word in a blurb is a coincidence. Require a hit in the title, category or tags,
+    // or at least two distinct hits elsewhere.
     let score = uniqueHits.length * 2;
-    const titleCat = `${book.title} ${book.category || ''}`.toLowerCase();
-    for (const k of uniqueHits) {
-      if (titleCat.includes(k)) score += 2;
-    }
-    if (score > bestScore && uniqueHits.length >= 1) {
+    const strongWords = new Set(
+      extractKeywords(`${book.title} ${book.category || ''} ${(book.tags || []).join(' ')}`),
+    );
+    const strongHits = uniqueHits.filter((k) => strongWords.has(k)).length;
+    score += strongHits * 2;
+    if (score > bestScore && (strongHits >= 1 || uniqueHits.length >= 2)) {
       bestScore = score;
       matchedPriority = p.content;
       matchedKeywords = uniqueHits.slice(0, 3);
@@ -410,7 +423,8 @@ export function assessBookWithPersonalization(
   }
 
   const patternCorpus = [
-    ...profile.patterns.map((p) => p.content),
+    // Notes about one book or about session length say nothing about long reads or evenings.
+    ...profile.patterns.filter((p) => !p.id.startsWith(SKIP_MEMORY_PREFIX) && p.id !== RHYTHM_ID).map((p) => p.content),
     ...profile.observedPatterns.map((o) => `${o.label} ${o.detail}`),
     ...profile.workingStyles.map((w) => w.content),
   ]
@@ -455,145 +469,6 @@ export function assessBookWithPersonalization(
   };
 }
 
-export type PersonalizedTodayFocus = {
-  primaryBook: Book | null;
-  whyToday: string | null;
-  whyTone: 'priority' | 'pattern' | 'commitment' | null;
-  splitOffer: {
-    bookId: string;
-    recommendedParts: number;
-    minutesPerPart: number;
-    label: string;
-  } | null;
-  nextUpBook: Book | null;
-  nextUpReason: string | null;
-};
-
-/**
- * Selects Today's reading focus and subtle 1-line "Why this today" guidance using
- * active commitments first, then Current Priorities & Finish-vs-Drop-Off patterns.
- */
-export function selectPersonalizedTodayFocus(params: {
-  activeLibrary: Book[];
-  primaryCommitmentBook: Book | null;
-  profile: PersonalizationProfile;
-  nowHour?: number;
-}): PersonalizedTodayFocus {
-  const { activeLibrary, primaryCommitmentBook, profile, nowHour = new Date().getHours() } = params;
-  const unreadPool = activeLibrary.filter((b) => getReadingStatus(b) !== 'finished' && !b.archived);
-
-  if (unreadPool.length === 0) {
-    return {
-      primaryBook: null,
-      whyToday: null,
-      whyTone: null,
-      splitOffer: null,
-      nextUpBook: null,
-      nextUpReason: null,
-    };
-  }
-
-  const assessments = new Map<string, BookPriorityAssessment>();
-  for (const b of unreadPool) {
-    assessments.set(b.id, assessBookWithPersonalization(b, profile, nowHour));
-  }
-
-  // Pick primary book: explicit active commitment always wins, otherwise score by priority + momentum + night-fit
-  let primaryBook: Book | null = primaryCommitmentBook;
-  let whyToday: string | null = null;
-  let whyTone: PersonalizedTodayFocus['whyTone'] = null;
-
-  if (primaryBook) {
-    const a = assessments.get(primaryBook.id);
-    if (a?.matchedPriority) {
-      whyToday = `Matches your priority: “${truncateInline(a.matchedPriority, 74)}”`;
-      whyTone = 'priority';
-    } else if (a?.isLateNightConflict) {
-      whyToday = `It’s late evening — aim for just a calm 5-minute start tonight.`;
-      whyTone = 'pattern';
-    } else if (a?.isLongUnsplit && a.hasLongDropOffPattern) {
-      whyToday = `Long unsplit reads tend to stall for you — splitting this into quick parts makes starting effortless.`;
-      whyTone = 'pattern';
-    }
-  } else {
-    const ranked = [...unreadPool].sort((a, b) => {
-      const aa = assessments.get(a.id)!;
-      const ba = assessments.get(b.id)!;
-      const aTotal =
-        aa.score * 3 +
-        (getReadingStatus(a) === 'reading' ? 4 : 0) +
-        (a.progressPct >= 25 && a.progressPct < 95 ? 2 : 0) -
-        (aa.isLateNightConflict ? 5 : 0) -
-        (aa.isLongUnsplit && aa.hasLongDropOffPattern ? 2 : 0);
-      const bTotal =
-        ba.score * 3 +
-        (getReadingStatus(b) === 'reading' ? 4 : 0) +
-        (b.progressPct >= 25 && b.progressPct < 95 ? 2 : 0) -
-        (ba.isLateNightConflict ? 5 : 0) -
-        (ba.isLongUnsplit && ba.hasLongDropOffPattern ? 2 : 0);
-      if (bTotal !== aTotal) return bTotal - aTotal;
-      return Date.parse(b.lastOpenedAt || '') - Date.parse(a.lastOpenedAt || '');
-    });
-
-    primaryBook = ranked[0] || null;
-    if (primaryBook) {
-      const a = assessments.get(primaryBook.id)!;
-      if (a.matchedPriority) {
-        whyToday = `Picked for your priority: “${truncateInline(a.matchedPriority, 74)}”`;
-        whyTone = 'priority';
-      } else if (a.isLateNightConflict) {
-        whyToday = `Late evening — try just 5 quiet minutes or switch to a lighter read.`;
-        whyTone = 'pattern';
-      } else if (
-        primaryBook.minutesLeft <= 15 &&
-        profile.observedPatterns.some((o) => o.kind === 'finish_driver')
-      ) {
-        whyToday = `Quick ~${Math.max(5, primaryBook.minutesLeft || 8)} min read — right in the length you finish most reliably.`;
-        whyTone = 'pattern';
-      }
-    }
-  }
-
-  // Offer a 1-click split when the hero read is long & unsplit AND the user's memory shows long-item drop-off
-  const primaryAssessment = primaryBook ? assessments.get(primaryBook.id) : null;
-  const splitOffer =
-    primaryBook &&
-    primaryAssessment &&
-    primaryAssessment.isLongUnsplit &&
-    primaryAssessment.hasLongDropOffPattern
-      ? {
-          bookId: primaryBook.id,
-          recommendedParts: primaryAssessment.recommendedParts,
-          minutesPerPart: primaryAssessment.minutesPerPart,
-          label: `Split into ${primaryAssessment.recommendedParts} × ~${primaryAssessment.minutesPerPart}m parts`,
-        }
-      : null;
-
-  // Next up book: highest priority-aligned unread item other than primary
-  const remaining = unreadPool
-    .filter((b) => b.id !== primaryBook?.id)
-    .sort((a, b) => {
-      const aa = assessments.get(a.id)!;
-      const ba = assessments.get(b.id)!;
-      if (ba.score !== aa.score) return ba.score - aa.score;
-      return (b.progressPct || 0) - (a.progressPct || 0);
-    });
-  const nextUpBook = remaining[0] || null;
-  const nextAssessment = nextUpBook ? assessments.get(nextUpBook.id) : null;
-  const nextUpReason = nextAssessment?.matchedPriority
-    ? `Aligns with: “${truncateInline(nextAssessment.matchedPriority, 58)}”`
-    : null;
-
-  return {
-    primaryBook,
-    whyToday,
-    whyTone,
-    splitOffer,
-    nextUpBook,
-    nextUpReason,
-  };
-}
-
 export type SmartCommitmentDefaults = {
   targetMinutes: number;
   cadence: CommitmentCadence;
@@ -613,6 +488,24 @@ export type SmartCommitmentDefaults = {
  * Pre-fills realistic commitment settings (session length, time window, likely blocker, split offer,
  * and personalized voice onboarding question) directly from the user's Personalization Memory & real sessions.
  */
+/** Picks up a real time such as "my commute is 8:30 to 9:30", so plans land when the reader is free. */
+export function findStatedReadingTime(notes: string[]): string | null {
+  for (const note of notes) {
+    if (!/\b(commute|metro|train|bus|travel|free|read|reading)\b/i.test(note)) continue;
+    if (/\b(after|avoid|never|don.?t|low energy|tired|stall|drop|postpone)/i.test(note)) continue;
+    const m = note.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b|\b(\d{1,2}):(\d{2})\b/i);
+    if (!m) continue;
+    const hour = Number(m[1] ?? m[4]);
+    const minute = m[2] ?? m[5] ?? '00';
+    if (hour > 23 || Number(minute) > 59) continue;
+    const suffix = (m[3] || (hour >= 12 ? 'PM' : /evening|night|shaam/i.test(note) ? 'PM' : 'AM')).toUpperCase();
+    const hour12 = hour % 12 || 12;
+    const label = /commute|metro|train|bus|travel/i.test(note) ? 'Commute' : 'Reading time';
+    return `${label} (${hour12}:${minute} ${suffix})`;
+  }
+  return null;
+}
+
 export function computeSmartCommitmentDefaults(params: {
   book: Book;
   profile: PersonalizationProfile;
@@ -664,8 +557,9 @@ export function computeSmartCommitmentDefaults(params: {
     return null;
   };
 
-  let preferredTimeWindow = detectWindow(explicitWorkingText) || 'Evening (8:30 PM)';
-  if (!detectWindow(explicitWorkingText)) {
+  const statedTime = findStatedReadingTime([...profile.workingStyles, ...profile.patterns].map((e) => e.content));
+  let preferredTimeWindow = statedTime || detectWindow(explicitWorkingText) || 'Evening (8:30 PM)';
+  if (!statedTime && !detectWindow(explicitWorkingText)) {
     if (completedSessions.length >= 2) {
       const buckets: Record<string, number> = {
         'Morning (8:00 AM)': 0,

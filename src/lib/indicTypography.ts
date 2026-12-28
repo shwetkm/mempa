@@ -20,6 +20,9 @@ export const LANG_SHORT_NATIVE: Record<string, string> = {
   'bn-IN': 'বাংলা',
   'mr-IN': 'मराठी',
   'ml-IN': 'മലയാളം',
+  'gu-IN': 'ગુજરાતી',
+  'pa-IN': 'ਪੰਜਾਬੀ',
+  'od-IN': 'ଓଡ଼ିଆ',
 };
 
 export const GREETING_STRINGS: Record<
@@ -91,7 +94,7 @@ export function detectIndicScriptClass(text?: string | null): IndicScriptClass {
   const raw = String(text || '');
   if (!raw) return '';
   if (/[\u0C80-\u0CFF]/.test(raw)) return 'font-kn';
-  if (/[\u0900-\u097F]/.test(raw)) return 'font-hi';
+  if (/[\u0900-\u0963\u0966-\u097F]/.test(raw)) return 'font-hi';
   if (/[\u0B80-\u0BFF]/.test(raw)) return 'font-ta';
   if (/[\u0C00-\u0C7F]/.test(raw)) return 'font-te';
   if (/[\u0980-\u09FF]/.test(raw)) return 'font-bn';

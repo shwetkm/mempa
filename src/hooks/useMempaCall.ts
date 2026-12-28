@@ -1,0 +1,544 @@
+import { isInCalendar } from '../lib/readingDate';
+import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import type {
+  Book,
+  GuidedSession,
+  IntelligentQuestion,
+  LanguagePreferences,
+  RecallSession,
+  UserMemory,
+  VoiceCompanionTurn,
+} from '../types/mempa';
+import type { ConversationReply, VoiceConversation, VoiceTurnContext } from './useMempaVoiceCompanion';
+import type { CompanionVoiceState } from '../components/MempaCompanionVisuals';
+import { langOfText, toCode, type Lang } from '../lib/languages';
+import { loadTranslations } from '../lib/translate';
+import { buildGreeting, callLine, shortTitle, spokenTime, type MempaCall } from '../lib/mempaCall';
+import { isAnotherQuestion, isLater, isMore, isNo, isRepeat, isSkipQuestion, isStop, isYes } from '../lib/callWords';
+import {
+  buildMemoryContextSummary,
+  evaluateRecallWithPrismAndCompanion,
+  generateIntelligentQuestions,
+  readCallIntent,
+} from '../lib/sarvamApi';
+import { computePrismRecallXp, getBookActiveChapter } from '../lib/gamification';
+import { computePrismSrsSchedule, isBookDueNow } from '../lib/srs';
+
+export const SNOOZE_MINUTES = 30;
+/** With this little read, asking for more minutes changes the plan instead of adding to it. */
+const JUST_STARTED_SECONDS = 90;
+
+type Deps = {
+  call: MempaCall | null;
+  setCall: Dispatch<SetStateAction<MempaCall | null>>;
+  conversationRef: MutableRefObject<VoiceConversation | null>;
+  hasSession: boolean;
+  sessionSeconds: () => number;
+  sessionTargetSeconds: () => number;
+  books: Book[];
+  recalls: RecallSession[];
+  sessions: GuidedSession[];
+  turns: VoiceCompanionTurn[];
+  userMemories: UserMemory[];
+  languagePreferences?: LanguagePreferences;
+  /** The language of the screens, until the reader speaks another one */
+  screenLang: Lang;
+  dailyCall: { enabled: boolean; time: string };
+  extraStep: () => number;
+  /** Saves the sitting; null when it was too short to count */
+  endSession: () => GuidedSession | null;
+  extendSession: (minutes: number) => void;
+  setPlannedMinutes: (minutes: number) => void;
+  /** Opens the book and starts the clock */
+  beginSitting: (bookId: string, minutes: number | undefined, rang: boolean) => number;
+  setDailyCall: (next: { enabled: boolean; time: string }) => void;
+  scheduleCall: (inMinutes: number) => void;
+  onSaveRecall: (session: RecallSession) => void;
+  onSaveNote: (bookId: string, question: string, answer: string, chapterTitle: string) => void;
+  onSaveQuestions: (bookId: string, questions: IntelligentQuestion[]) => void;
+  voice: {
+    voiceState: CompanionVoiceState;
+    stopAlwaysOn: () => Promise<void>;
+    askProactivelyAndListen: (text: string, context: VoiceTurnContext, opts?: { isCall?: boolean }) => Promise<void>;
+    speakPrompt: (text: string) => Promise<void>;
+    addMempaTurn: (text: string, context: VoiceTurnContext) => void;
+  };
+};
+
+const nowTime = () => {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+/** Runs a call. It has no mic or voice of its own: everything goes through the one voice agent. */
+export function useMempaCall(deps: Deps) {
+  const ref = useRef(deps);
+  ref.current = deps;
+  // Grading takes seconds, so steps read the live call instead of the one they started with.
+  const callRef = useRef(deps.call);
+  callRef.current = deps.call;
+
+  const setCall = (next: MempaCall | null) => {
+    callRef.current = next;
+    ref.current.setCall(next);
+  };
+  const update = (patch: Partial<MempaCall>) => {
+    if (callRef.current) setCall({ ...callRef.current, ...patch });
+  };
+  const say = (en: string, hi: string) => callLine(en, hi, callRef.current?.lang || 'en');
+
+  const bookOf = (call: MempaCall): Book | null => {
+    const book = ref.current.books.find((b) => b.id === call.bookId) || null;
+    return book && call.chapterId ? { ...book, activeChapterId: call.chapterId } : book;
+  };
+  const contextOf = (call: MempaCall): VoiceTurnContext => ({ surface: 'reader', focusBook: bookOf(call) });
+
+  /** Speaks and listens on a voice call; otherwise just shows the line. */
+  const ask = (text: string) => {
+    const call = callRef.current;
+    if (!call) return;
+    if (call.voice) void ref.current.voice.askProactivelyAndListen(text, contextOf(call), { isCall: true });
+    else ref.current.voice.addMempaTurn(text, contextOf(call));
+  };
+
+  const open = (patch: Partial<MempaCall> & { bookId: string }): MempaCall => {
+    const lastUser = [...ref.current.turns].reverse().find((t) => t.role === 'user')?.text || '';
+    const { screenLang } = ref.current;
+    const next: MempaCall = {
+      id: `call-${Date.now()}`,
+      openedAt: new Date().toISOString(),
+      phase: 'reading',
+      voice: false,
+      rang: false,
+      lang: (patch.voice && !patch.rang && langOfText(lastUser, screenLang)) || screenLang,
+      tries: 0,
+      maxTries: 3,
+      ...patch,
+    };
+    setCall(next);
+    return next;
+  };
+
+  const answer = (bookId: string) => {
+    const book = ref.current.books.find((b) => b.id === bookId);
+    if (!book) return;
+    const minutes = ref.current.beginSitting(bookId, undefined, true);
+    const call = open({ bookId, phase: 'opening', voice: true, rang: true });
+    ask(buildGreeting({ book, minutes, recalls: ref.current.recalls, sessions: ref.current.sessions, lang: call.lang }));
+  };
+
+  /** The reader started it, by tapping or by asking. Same call, without the ring. */
+  const start = (bookId: string, minutes?: number, voice = false) => {
+    const current = callRef.current;
+    const planned = ref.current.beginSitting(bookId, minutes, Boolean(current?.rang));
+    if (current && current.phase !== 'done') update({ bookId, phase: 'reading', chapterId: undefined, question: undefined, outcome: undefined, record: undefined });
+    else open({ bookId, voice });
+    return planned;
+  };
+
+  /** From the agent: starts a book, corrects the length, or adds time. */
+  const startOrExtend = (bookId: string, minutes: number | undefined, voice: boolean) => {
+    const call = callRef.current;
+    const d = ref.current;
+    if (!call || !d.hasSession || call.bookId !== bookId) return { minutes: start(bookId, minutes, voice), extended: false };
+    update({ phase: 'reading' });
+    if (d.sessionSeconds() < JUST_STARTED_SECONDS) {
+      if (minutes) d.setPlannedMinutes(minutes);
+      return { minutes: minutes ?? Math.round(d.sessionTargetSeconds() / 60), extended: false };
+    }
+    const extra = minutes ?? d.extraStep();
+    d.extendSession(extra);
+    return { minutes: extra, extended: true };
+  };
+
+  const previousRecall = (bookId: string, chapterTitle: string) =>
+    ref.current.recalls.find((r) => r.bookId === bookId && r.chapterTitle === chapterTitle) || null;
+
+  /** "Tell me what you remember", inside the same conversation. */
+  const beginRecall = (bookId: string, opts: { chapterId?: string; voice?: boolean; intro?: string } = {}) => {
+    const source = ref.current.books.find((b) => b.id === bookId);
+    if (!source) return;
+    if (callRef.current?.bookId !== bookId) {
+      if (ref.current.hasSession) ref.current.endSession();
+      open({ bookId, voice: Boolean(opts.voice) });
+    }
+    const chapterId = opts.chapterId || source.activeChapterId || undefined;
+    const part = getBookActiveChapter(chapterId ? { ...source, activeChapterId: chapterId } : source);
+    const partTitle = part.title || source.title;
+    const question =
+      previousRecall(bookId, part.title)?.followUpQuestion ||
+      say(
+        `What is one thing you will remember from “${partTitle}”?`,
+        `“${partTitle}” से एक बात बताइए जो आपको याद रहेगी?`,
+      );
+    const afterSitting = Boolean(callRef.current?.record);
+    update({
+      phase: 'recall',
+      // Fixed now, so opening another chapter does not change what the answer is checked against.
+      chapterId: part.id,
+      question,
+      tries: 0,
+      maxTries: afterSitting ? 2 : 3,
+      outcome: undefined,
+      voice: opts.voice || callRef.current?.voice || false,
+    });
+    const line = opts.intro ? `${opts.intro} ${question}` : question;
+    // A fresh mic picks up the longer pause that remembering needs.
+    if (callRef.current?.voice) void ref.current.voice.stopAlwaysOn().then(() => ask(line));
+    else ask(line);
+  };
+
+  /** Mempa cannot ring once its tab is closed, so the calendar does the reminding. */
+  const addToCalendar = () =>
+    say('Add it to your calendar below, so it reminds you.', 'नीचे से इसे calendar में डाल दीजिए, वह याद दिलाएगा।');
+
+  /** The last line: what was done, and when they read next. */
+  const wrapUp = (): string => {
+    const call = callRef.current;
+    if (!call) return '';
+    if (ref.current.hasSession && call.record === undefined) {
+      // A question in the middle of reading, for example after finishing a chapter.
+      update({ phase: 'reading' });
+      return say('Carry on reading. I am here.', 'आप पढ़ते रहिए, मैं यहीं हूँ।');
+    }
+    const { dailyCall } = ref.current;
+    const read = call.record;
+    const minutes = Math.max(1, Math.round(read?.readMinutes || 0));
+    const didRead = read
+      ? say(`You read for ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} today.`, `आज आपने ${minutes} मिनट पढ़ा।`)
+      : '';
+    let next = say('Talk soon.', 'फिर बात करते हैं।');
+    let offeredTime: string | undefined;
+    if (read && dailyCall.enabled) {
+      next = say(`See you tomorrow at ${spokenTime(dailyCall.time, call.lang)}.`, `कल ${spokenTime(dailyCall.time, 'hi')} मिलते हैं।`);
+      if (!isInCalendar(dailyCall.time)) next += ` ${addToCalendar()}`;
+    } else if (read) {
+      offeredTime = nowTime();
+      next = say('Shall we read at this time every day?', 'रोज़ इसी समय पढ़ें?');
+    }
+    update({ phase: 'done', offeredTime });
+    return [didRead, next].filter(Boolean).join(' ');
+  };
+
+  /** Ends the reading. Asks the one question unless there is nothing worth asking. */
+  const finishReading = (opts: { always?: boolean; intro?: string } = {}): string | null => {
+    const call = callRef.current;
+    if (!call) return null;
+    const book = bookOf(call);
+    const record = ref.current.endSession();
+    update({ record });
+    const isWorthAsking = opts.always || ((record?.readMinutes || 0) >= 2 && (book?.readingMode || 'remember') !== 'leisure');
+    if (book && isWorthAsking) {
+      beginRecall(book.id, { intro: opts.intro });
+      return null;
+    }
+    return wrapUp();
+  };
+
+  const hangUp = () => {
+    void ref.current.voice.stopAlwaysOn();
+    if (ref.current.hasSession) ref.current.endSession();
+    setCall(null);
+  };
+
+  const askAnother = async (): Promise<ConversationReply> => {
+    const call = callRef.current;
+    const book = call && bookOf(call);
+    if (!call || !book) return { text: '' };
+    const part = getBookActiveChapter(book);
+    let question = (book.intelligentQuestions || []).find((q) => q.question !== call.question)?.question;
+    if (!question) {
+      const res = await generateIntelligentQuestions({
+        book,
+        chapterTitle: part.title,
+        excerpt: part.blocks.map((b) => b.text).join('\n').trim() || book.coverQuote,
+        readingMode: book.readingMode || 'remember',
+        excludeQuestions: [call.question || ''],
+      }).catch(() => null);
+      if (res?.questions?.length) {
+        ref.current.onSaveQuestions(book.id, res.questions);
+        question = res.questions[0].question;
+      }
+    }
+    if (!question) return { text: say('I have no other question right now. Shall we stay with this one?', 'अभी दूसरा सवाल नहीं है। इसी पर बताइए?'), listen: true };
+    update({ question });
+    return { text: question, listen: true };
+  };
+
+  const checkAnswer = async (text: string, isSpoken: boolean): Promise<ConversationReply> => {
+    const call = callRef.current;
+    const book = call && bookOf(call);
+    if (!call || !book) return { text: '' };
+    const part = getBookActiveChapter(book);
+    const question = call.question || '';
+    const lang =
+      call.lang !== 'en'
+        ? toCode(call.lang)
+        : book.preferredExplanationLanguage || ref.current.languagePreferences?.preferredExplanationLanguage || 'en-IN';
+    const grade = () => evaluateRecallWithPrismAndCompanion({
+      bookTitle: book.title,
+      chapterTitle: part.title,
+      sourcePassage: part.blocks.map((b) => b.text).join('\n'),
+      highlights: book.highlights,
+      question,
+      userRecall: text,
+      preferredLanguage: lang,
+      audioLanguage: lang,
+      memoryContext: buildMemoryContextSummary(ref.current.userMemories),
+      speakReply: false,
+      speaker: ref.current.languagePreferences?.preferredTtsSpeaker || 'simran_en_customer',
+    }).catch(() => null);
+    let res = await grade();
+    // The checker is occasionally busy; one more try is cheaper than losing a good answer.
+    if (!res || res.verdict === 'unsure') res = await grade();
+    // Hung up, or moved on, while the answer was being checked.
+    if (callRef.current?.id !== call.id || callRef.current.phase !== 'recall') return { text: '' };
+
+    if (!res || res.verdict === 'unsure') {
+      ref.current.onSaveNote(book.id, question, text, part.title);
+      const line = say('I could not check that right now, so I kept your words in the notes.', 'अभी check नहीं हो पाया। आपके शब्द notes में रख लिए हैं।');
+      return { text: `${line} ${wrapUp()}` };
+    }
+
+    const tries = callRef.current.tries + 1;
+    const canTryAgain = tries < call.maxTries;
+    update({ tries });
+    if (res.verdict === 'no_answer') {
+      return canTryAgain
+        ? {
+            text: say('I did not hear an idea from the book yet. What did it say?', 'इसमें किताब की कोई बात नहीं मिली। किताब में क्या कहा गया था?'),
+            listen: true,
+          }
+        : { text: `${say('No problem, we will come back to it.', 'कोई बात नहीं, इस पर फिर लौटेंगे।')} ${wrapUp()}` };
+    }
+
+    const { companion, prism, verdict } = res;
+    const schedule = computePrismSrsSchedule(prism.answers, book.nextReviewDays);
+    const previous = previousRecall(book.id, part.title);
+    // The first explanation always comes back the next day; after that, spacing grows.
+    const nextReviewDays = previous ? schedule.nextReviewDays : 1;
+    update({
+      outcome: { verdict, nextReviewDays },
+    });
+
+    if (verdict === 'incorrect') {
+      // A wrong answer is never kept as something the reader remembers.
+      return canTryAgain
+        ? { text: `${companion.reply} ${say('Want to say it once more, in your own words?', 'एक बार फिर, अपने शब्दों में बताइए?')}`, listen: true }
+        : { text: `${companion.reply} ${wrapUp()}` };
+    }
+
+    ref.current.onSaveRecall({
+      id: `rec-${Date.now()}`,
+      bookId: book.id,
+      bookTitle: book.title,
+      chapterTitle: part.title,
+      chapterOrSection: part.title,
+      pageNumber: book.currentPage || book.lastPdfPage || undefined,
+      promptQuestion: question,
+      transcript: text,
+      detectedLanguage: 'auto',
+      inputModality: isSpoken ? 'voice' : 'text',
+      prismLatencyMs: prism.latencyMs,
+      prismAnswers: prism.answers,
+      retentionPct: schedule.retentionPct,
+      nextReviewDays,
+      nextReviewLabel: nextReviewDays === 1 ? 'Tomorrow' : `In ${nextReviewDays} days`,
+      understood: companion.understood,
+      missedNuance: companion.missedNuance,
+      companionReply: companion.reply,
+      followUpQuestion: companion.followUpQuestion,
+      memoryCrystal: companion.memoryCrystal,
+      xpEarned: computePrismRecallXp(schedule.masteryScore, 1, isBookDueNow(book) || book.retentionPct === null).xp,
+      createdAt: new Date().toISOString(),
+      mode: res.mode,
+    });
+    return { text: `${companion.reply} ${wrapUp()}` };
+  };
+
+  const isTimeUp = () => ref.current.hasSession && ref.current.sessionSeconds() >= ref.current.sessionTargetSeconds();
+
+  /** Yes or no only counts when the last thing Mempa asked was about this book. */
+  const lastAskedAboutThisBook = (call: MempaCall) => {
+    const last = [...ref.current.turns].reverse().find((t) => t.role === 'mempa');
+    const book = bookOf(call);
+    return Boolean(last && book && last.text.includes(shortTitle(book.title)));
+  };
+
+  /** What the last short reply meant, when no word list knew it */
+  const meaningRef = useRef<{ text: string; intent: string }>({ text: '', intent: 'other' });
+  const means = (text: string, intent: string, known: (text: string) => boolean) =>
+    known(text) || (meaningRef.current.text === text && meaningRef.current.intent === intent);
+  const saysYes = (x: string) => means(x, 'yes', isYes);
+  const saysNo = (x: string) => means(x, 'no', isNo);
+  const saysMore = (x: string) => means(x, 'more', isMore);
+  const saysLater = (x: string) => means(x, 'later', isLater);
+  const saysStop = (x: string) => means(x, 'stop', isStop);
+  const saysSkip = (x: string) => means(x, 'skip', isSkipQuestion);
+  const saysRepeat = (x: string) => means(x, 'repeat', isRepeat);
+  const saysAnother = (x: string) => means(x, 'another', isAnotherQuestion);
+
+  /** The word lists cover Hindi, Hinglish and English. For the other languages, Sarvam reads the reply. */
+  const readMeaning = async (text: string, call: MempaCall) => {
+    const spoken = langOfText(text, call.lang) || call.lang;
+    if (call.phase === 'recall' && (spoken === 'hi' || spoken === 'en')) {
+      // The word lists know every short reply here, except "open chapter 3" in place of an answer.
+      const intent = await readCallIntent(text, call.question || '');
+      meaningRef.current = { text, intent: intent === 'command' || intent === 'question' ? intent : 'other' };
+      return;
+    }
+    if (spoken === 'hi' || spoken === 'en' || (call.phase !== 'recall' && text.trim().split(/\s+/).length > 8)) return;
+    const line = [...ref.current.turns].reverse().find((t) => t.role === 'mempa')?.text || '';
+    meaningRef.current = { text, intent: await readCallIntent(text, line) };
+  };
+
+  /** What this call answers itself. Everything else goes to the agent, which knows it is on a call. */
+  const claims = async (text: string): Promise<boolean> => {
+    if (!callRef.current) return false;
+    await readMeaning(text, callRef.current);
+    const call = callRef.current;
+    if (!call) return false;
+    if (call.phase === 'recall') {
+      // The agent does it or explains it, then asks the question again.
+      const isKnown = isStop(text) || isSkipQuestion(text) || isRepeat(text) || isAnotherQuestion(text);
+      return isKnown || !(means(text, 'command', () => false) || means(text, 'question', () => false));
+    }
+    if (call.phase === 'done') return saysStop(text) || saysNo(text) || (Boolean(call.offeredTime) && saysYes(text));
+    if (saysStop(text)) return true;
+    if (call.phase === 'opening') return saysLater(text) || saysNo(text) || (saysYes(text) && lastAskedAboutThisBook(call));
+    return isTimeUp() && (saysYes(text) || saysMore(text) || saysNo(text));
+  };
+
+  const respond = async (text: string, modality: 'voice' | 'text'): Promise<ConversationReply> => {
+    const call = callRef.current;
+    if (!call) return { text: '' };
+    const spoken = langOfText(text, call.lang);
+    if (spoken && spoken !== call.lang) {
+      await loadTranslations(spoken);
+      update({ lang: spoken });
+    }
+    if (modality === 'voice') update({ voice: true });
+    const d = ref.current;
+
+    if (call.phase === 'recall') {
+      if (saysStop(text) || saysSkip(text)) {
+        return { text: `${say('That is fine.', 'कोई बात नहीं।')} ${wrapUp()}` };
+      }
+      if (saysRepeat(text)) return { text: call.question || '', listen: true };
+      if (saysAnother(text)) return askAnother();
+      return checkAnswer(text, modality === 'voice');
+    }
+
+    if (call.phase === 'done') {
+      if (call.offeredTime && saysYes(text)) {
+        d.setDailyCall({ enabled: true, time: call.offeredTime });
+        const at = call.offeredTime;
+        update({ offeredTime: undefined });
+        return {
+          text: `${say(`Good. Every day at ${spokenTime(at, call.lang)}.`, `पक्का। रोज़ ${spokenTime(at, 'hi')}।`)} ${addToCalendar()}`,
+        };
+      }
+      return { text: say('Okay. Bye!', 'ठीक है। फिर मिलते हैं!'), after: hangUp };
+    }
+
+    if (call.phase === 'opening' && !saysStop(text)) {
+      if (saysYes(text)) {
+        update({ phase: 'reading' });
+        return { text: say('Lovely. You read, I am right here.', 'बढ़िया। आप पढ़िए, मैं यहीं हूँ।') };
+      }
+      if (saysLater(text)) {
+        d.scheduleCall(SNOOZE_MINUTES);
+        return {
+          text: say(`Okay, I will call in ${SNOOZE_MINUTES} minutes.`, `ठीक है, ${SNOOZE_MINUTES} मिनट बाद call करूँगी।`),
+          after: hangUp,
+        };
+      }
+      return {
+        text: say('No problem. Shall I call later, or would you like another book?', 'कोई बात नहीं। बाद में call करूँ, या दूसरी किताब पढ़ेंगे?'),
+        listen: true,
+      };
+    }
+
+    if (!saysStop(text) && !saysNo(text)) {
+      const extra = d.extraStep();
+      d.extendSession(extra);
+      update({ phase: 'reading' });
+      return { text: say(`${extra} more minutes. Enjoy.`, `ठीक है, ${extra} मिनट और।`) };
+    }
+    if (call.phase === 'opening' || d.sessionSeconds() < 60) {
+      return { text: say('Okay. Bye!', 'ठीक है। फिर मिलते हैं!'), after: hangUp };
+    }
+    // Asking the question takes over from here, so there is nothing more to say in this turn.
+    return { text: finishReading({ intro: say('Nice work.', 'बहुत बढ़िया।') }) || '' , handedOver: callRef.current?.phase === 'recall' };
+  };
+
+  const handle = async (text: string, modality: 'voice' | 'text'): Promise<ConversationReply> => {
+    // Someone reading silently and typing should not be answered out loud.
+    const isSilent = modality === 'text' && !callRef.current?.voice;
+    return { ...(await respond(text, modality)), silent: isSilent };
+  };
+
+  /** The question still waiting for an answer, after the agent has helped with something else */
+  const pendingQuestion = () => (callRef.current?.phase === 'recall' ? callRef.current.question || '' : '');
+
+  deps.conversationRef.current = { claims, handle, pendingQuestion };
+
+  /** Said once when the camera sees they have drifted off. No question, so nothing is owed. */
+  const nudge = () => {
+    void ref.current.voice.speakPrompt(
+      say('I have paused the timer. Come back whenever you like.', 'मैंने timer रोक दिया है। जब मन हो, वापस आइए।'),
+    );
+  };
+
+  const timeUp = (readMinutes: number) => {
+    ask(
+      say(
+        `That is ${readMinutes} minutes. A little more, or done for today?`,
+        `${readMinutes} मिनट हो गए। थोड़ा और पढ़ेंगे, या आज के लिए बस?`,
+      ),
+    );
+  };
+
+  /** The Done and Skip buttons. */
+  const next = () => {
+    const call = callRef.current;
+    if (!call) return;
+    void ref.current.voice.stopAlwaysOn().then(() => {
+      if (callRef.current?.phase === 'recall') {
+        ask(wrapUp());
+        return;
+      }
+      if (ref.current.sessionSeconds() < 60) {
+        hangUp();
+        return;
+      }
+      const line = finishReading();
+      if (line) ask(line);
+    });
+  };
+
+  const addTime = () => {
+    void ref.current.voice.stopAlwaysOn();
+    ref.current.extendSession(ref.current.extraStep());
+  };
+
+  /** Set aside mid-call: move straight to the next book, so "yes" means the new one. */
+  const switchBook = (bookId: string) => {
+    const call = callRef.current;
+    if (!call) return;
+    ref.current.beginSitting(bookId, undefined, call.rang);
+    update({ bookId, phase: 'opening', chapterId: undefined });
+  };
+
+  // No answer to the greeting means they have started reading.
+  const phase = deps.call?.phase;
+  const { voiceState } = deps.voice;
+  useEffect(() => {
+    if (phase !== 'opening' || voiceState !== 'idle') return;
+    const timer = window.setTimeout(() => update({ phase: 'reading' }), 4000);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, voiceState]);
+
+  return { answer, start, startOrExtend, beginRecall, finishReading, hangUp, next, nudge, addTime, timeUp, switchBook, askAnother, ask };
+}

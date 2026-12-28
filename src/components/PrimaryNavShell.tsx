@@ -1,3 +1,4 @@
+import { LANGUAGE_CHOICES } from '../lib/languages';
 import { useEffect, useRef, useState } from 'react';
 import {
   BookMarked,
@@ -23,6 +24,8 @@ import type {
 } from '../types/mempa';
 import type { AuthUser } from '../lib/googleAuth';
 import type { ImportSourceTab } from './AddBookDialog';
+import { useT } from '../lib/uiText';
+import { LangToggle } from './LangToggle';
 import { MempaBookmarkLogo } from './MempaCompanionVisuals';
 
 type PrimaryNavShellProps = {
@@ -43,33 +46,25 @@ type PrimaryNavShellProps = {
 
 const CORE_DESKTOP_NAV: Array<{
   id: 'today' | 'library' | 'memory';
-  label: string;
+  label: [en: string, hinglish: string];
   icon: typeof CalendarDays;
 }> = [
-  { id: 'today', label: 'Today', icon: CalendarDays },
-  { id: 'library', label: 'Library', icon: Library },
-  { id: 'memory', label: 'Memory', icon: Brain },
+  { id: 'today', label: ['Today', 'Aaj'], icon: CalendarDays },
+  { id: 'library', label: ['My books', 'Meri books'], icon: Library },
+  { id: 'memory', label: ['What I remember', 'Kya yaad hai'], icon: Brain },
 ];
 
 const MOBILE_NAV: Array<{
   id: 'today' | 'library' | 'memory';
-  label: string;
+  label: [en: string, hinglish: string];
   icon: typeof CalendarDays;
 }> = [
-  { id: 'today', label: 'Today', icon: CalendarDays },
-  { id: 'library', label: 'Library', icon: Library },
-  { id: 'memory', label: 'Memory', icon: Brain },
+  { id: 'today', label: ['Today', 'Aaj'], icon: CalendarDays },
+  { id: 'library', label: ['My books', 'Meri books'], icon: Library },
+  { id: 'memory', label: ['Remember', 'Yaadein'], icon: Brain },
 ];
 
-const COMPANION_LANGUAGES: Array<{ code: SupportedLanguageCode; label: string }> = [
-  { code: 'en-IN', label: 'English' },
-  { code: 'hi-IN', label: 'English · हिन्दी' },
-  { code: 'kn-IN', label: 'ಕನ್ನಡ · English' },
-  { code: 'ta-IN', label: 'தமிழ் · English' },
-  { code: 'te-IN', label: 'తెలుగు · English' },
-  { code: 'bn-IN', label: 'বাংলা · English' },
-  { code: 'mr-IN', label: 'मराठी · English' },
-];
+const COMPANION_LANGUAGES = LANGUAGE_CHOICES;
 
 export function PrimaryNavShell({
   activeTab,
@@ -86,6 +81,7 @@ export function PrimaryNavShell({
   onResetDemo,
   onSignOut,
 }: PrimaryNavShellProps) {
+  const t = useT();
   const [addChooserOpen, setAddChooserOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const addChooserRef = useRef<HTMLDivElement | null>(null);
@@ -147,9 +143,9 @@ export function PrimaryNavShell({
                   aria-current={isCurrent ? 'page' : undefined}
                   onClick={() => onSelectTab(item.id)}
                 >
-                  <span>{item.label}</span>
+                  <span>{t(...item.label)}</span>
                   {item.id === 'memory' && dueCount > 0 && !isCurrent && (
-                    <span className="primary-nav-badge" title={`${dueCount} ready to recall`}>
+                    <span className="primary-nav-badge" title={t(`${dueCount} ready to say again`, `${dueCount} dobara bolne ke liye`)}>
                       {dueCount}
                     </span>
                   )}
@@ -158,20 +154,9 @@ export function PrimaryNavShell({
             })}
           </nav>
 
-          {/* Right: Quick Tour + Add + Compact Account/Preferences Menu */}
+          {/* Right: screen language, Add, account */}
           <div className="primary-header-actions">
-            {onOpenQuickTour && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={onOpenQuickTour}
-                title="Take a 60-second Quick Tour of Mempa"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontWeight: 500 }}
-              >
-                <Compass size={14} aria-hidden="true" />
-                <span>Quick Tour</span>
-              </button>
-            )}
+            <LangToggle />
             <div ref={addChooserRef} style={{ position: 'relative' }}>
               <button
                 type="button"
@@ -184,7 +169,7 @@ export function PrimaryNavShell({
                 }}
               >
                 <Plus size={14} aria-hidden="true" />
-                <span>Add</span>
+                <span>{t('Add', 'Daalo')}</span>
               </button>
 
               {addChooserOpen && (
@@ -201,7 +186,7 @@ export function PrimaryNavShell({
                     <Globe size={15} color="var(--brand-forest)" aria-hidden="true" />
                     <div>
                       <div className="add-chooser-title">Paste a link</div>
-                      <div className="add-chooser-desc">Article, newsletter, or essay</div>
+                      <div className="add-chooser-desc">An article or blog</div>
                     </div>
                   </button>
                   <button
@@ -216,7 +201,7 @@ export function PrimaryNavShell({
                     <FileText size={15} color="var(--brand-forest)" aria-hidden="true" />
                     <div>
                       <div className="add-chooser-title">Upload PDF or file</div>
-                      <div className="add-chooser-desc">Paper, ebook, or scanned page</div>
+                      <div className="add-chooser-desc">A book, notes or a scanned page</div>
                     </div>
                   </button>
                   <button
@@ -230,8 +215,8 @@ export function PrimaryNavShell({
                   >
                     <BookMarked size={15} color="var(--brand-forest)" aria-hidden="true" />
                     <div>
-                      <div className="add-chooser-title">Track a book</div>
-                      <div className="add-chooser-desc">Physical book or Kindle notes</div>
+                      <div className="add-chooser-title">A paper book</div>
+                      <div className="add-chooser-desc">A paper book or Kindle</div>
                     </div>
                   </button>
                 </div>
@@ -296,7 +281,7 @@ export function PrimaryNavShell({
                       htmlFor="mempa-global-lang"
                       style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}
                     >
-                      Voice &amp; reading language
+                      {t('Mempa explains in', 'Mempa kis bhasha mein samjhaye')}
                     </label>
                     <select
                       id="mempa-global-lang"
@@ -341,8 +326,24 @@ export function PrimaryNavShell({
                     }}
                   >
                     <Settings size={14} />
-                    <span style={{ fontSize: '0.83rem' }}>Settings &amp; data</span>
+                    <span style={{ fontSize: '0.83rem' }}>Settings</span>
                   </button>
+
+                  {onOpenQuickTour && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="add-chooser-item"
+                      style={{ padding: '0.45rem 0.5rem' }}
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        onOpenQuickTour();
+                      }}
+                    >
+                      <Compass size={14} />
+                      <span style={{ fontSize: '0.83rem' }}>{t('How it works', 'Kaise kaam karta hai')}</span>
+                    </button>
+                  )}
 
                   {authUser?.provider === 'demo' && onResetDemo && (
                     <button
@@ -356,7 +357,7 @@ export function PrimaryNavShell({
                       }}
                     >
                       <RotateCcw size={14} />
-                      <span style={{ fontSize: '0.83rem', fontWeight: 500 }}>Reset Sarvam demo</span>
+                      <span style={{ fontSize: '0.83rem', fontWeight: 500 }}>{t('Reset the demo', 'Demo phir se shuru karo')}</span>
                     </button>
                   )}
 
@@ -399,7 +400,7 @@ export function PrimaryNavShell({
               onClick={() => onSelectTab(item.id)}
             >
               <Icon size={18} aria-hidden="true" />
-              <span>{item.label}</span>
+              <span>{t(...item.label)}</span>
             </button>
           );
         })}

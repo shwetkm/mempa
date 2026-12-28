@@ -1,3 +1,4 @@
+import { LANGUAGE_CHOICES } from '../lib/languages';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -77,6 +78,8 @@ import { addTagToList, getPageTagKey, removeTagFromList } from '../lib/tags';
 import { buildShareDiscussUrl, formatShareSummaryText } from '../lib/shareDiscuss';
 import { getBookActiveChapter } from '../lib/gamification';
 import { formatTimestamp } from '../lib/srs';
+import { useT } from '../lib/uiText';
+import { getPrintedChapterNumber } from '../lib/chapterNav';
 import { HIGHLIGHT_PALETTE, MathBlock, RichMathText } from './MathText';
 import { PdfReaderCanvas } from './PdfReaderCanvas';
 
@@ -187,11 +190,10 @@ const TARGET_LANGUAGES = [
   { code: 'hi-IN', style: 'modern-colloquial' as const, label: 'Hindi (Simple)' },
   { code: 'hi-IN', style: 'formal' as const, label: 'Hindi (Literary)' },
   { code: 'en-IN', style: 'modern-colloquial' as const, label: 'English (Plain)' },
-  { code: 'kn-IN', style: 'modern-colloquial' as const, label: 'Kannada (ಕನ್ನಡ)' },
-  { code: 'ta-IN', style: 'modern-colloquial' as const, label: 'Tamil (தமிழ்)' },
-  { code: 'te-IN', style: 'modern-colloquial' as const, label: 'Telugu (తెలుగు)' },
-  { code: 'bn-IN', style: 'modern-colloquial' as const, label: 'Bengali (বাংলা)' },
-  { code: 'mr-IN', style: 'modern-colloquial' as const, label: 'Marathi (मराठी)' },
+  ...LANGUAGE_CHOICES.filter((l) => l.code !== 'en-IN' && l.code !== 'hi-IN').map((l) => ({
+    ...l,
+    style: 'modern-colloquial' as const,
+  })),
 ];
 
 type TranslationCache = {
@@ -287,6 +289,8 @@ export function ReaderView({
   onToggleCheckpoint,
   onClearCheckpoints,
 }: ReaderViewProps) {
+  const t = useT();
+  const hasNumberedParts = book.chapters.some((c) => getPrintedChapterNumber(c.title) !== null);
   const collectionOptions = useMemo(
     () => flattenCollectionOptions(collections, [book]),
     [collections, book],
@@ -309,15 +313,11 @@ export function ReaderView({
     y: number;
   } | null>(null);
   const articleRef = useRef<HTMLElement | null>(null);
-  const [justCompletedChapter, setJustCompletedChapter] = useState(false);
   const [sessionSeconds, setSessionSeconds] = useState(0);
   const [refreshingWeb, setRefreshingWeb] = useState(false);
   const [addingTagScope, setAddingTagScope] = useState<'book' | 'page' | null>(null);
   const [tagInputDraft, setTagInputDraft] = useState('');
 
-  // Lightweight Post-Session Reflection state ("Anything worth remembering from this session?")
-  const [reflectionMode, setReflectionMode] = useState<'idle' | 'highlight' | 'reflect' | 'skipped' | 'saved'>('idle');
-  const [quickReflectionDraft, setQuickReflectionDraft] = useState('');
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
   const restoredForKeyRef = useRef<string>('');
   const [bookmarksOpen, setBookmarksOpen] = useState(false);
@@ -351,8 +351,8 @@ export function ReaderView({
       book.totalPages && book.totalPages >= 1 && (book.currentPage || 0) >= book.totalPages,
     );
     const hitPct100 = book.progressPct >= 100;
-    const hitScrollEnd = scrolledToFinalEnd && isOnFinalChapter && viewMode !== 'pdf';
-    return hitPdfEnd || hitPhysicalEnd || hitPct100 || hitScrollEnd;
+    // Text reads end with their own "say what you remember" card, so scrolling down is not a prompt.
+    return hitPdfEnd || hitPhysicalEnd || hitPct100;
   }, [
     book.finished,
     book.pdfPageCount,
@@ -360,9 +360,6 @@ export function ReaderView({
     book.totalPages,
     book.currentPage,
     book.progressPct,
-    scrolledToFinalEnd,
-    isOnFinalChapter,
-    viewMode,
   ]);
 
   const showEndOfBookPrompt =
@@ -380,11 +377,12 @@ export function ReaderView({
 
   // Proactively have Mempa speak aloud and listen for confirmation the moment the user reaches 100% / last page!
   useEffect(() => {
-    if (!showEndOfBookPrompt || !onSpeakEndOfBookPrompt) return;
+    // Stay quiet unless the reader is already in a conversation.
+    if (!showEndOfBookPrompt || !onSpeakEndOfBookPrompt || !voiceActive) return;
     if (spokenEndPromptBookRef.current === book.id) return;
     spokenEndPromptBookRef.current = book.id;
     onSpeakEndOfBookPrompt(book);
-  }, [showEndOfBookPrompt, onSpeakEndOfBookPrompt, book]);
+  }, [showEndOfBookPrompt, onSpeakEndOfBookPrompt, book, voiceActive]);
 
   // Phase 3: Quiet Reading-Time Cross-Book Memory Sparks (zero distraction, 100% grounded)
   useEffect(() => {
@@ -518,6 +516,7 @@ export function ReaderView({
   onLogMinutesRef.current = onLogReadingMinutes;
   const lastActivityAtRef = useRef(Date.now());
   const unflushedMinutesRef = useRef(0);
+  const activeSecondsRef = useRef(0);
 
   useEffect(() => {
     const dialog = lightboxRef.current;
@@ -542,20 +541,19 @@ export function ReaderView({
 
     const id = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return;
+      // Talking with Mempa is not reading.
+      if (document.documentElement.hasAttribute('data-mempa-talking')) return;
       const idleMs = Date.now() - lastActivityAtRef.current;
       if (idleMs > 90_000) return;
 
-      setSessionSeconds((prev) => {
-        const next = prev + 1;
-        if (next > 0 && next % 60 === 0) {
-          unflushedMinutesRef.current += 1;
-          if (unflushedMinutesRef.current >= 5) {
-            onLogMinutesRef.current(unflushedMinutesRef.current, false);
-            unflushedMinutesRef.current = 0;
-          }
-        }
-        return next;
-      });
+      activeSecondsRef.current += 1;
+      setSessionSeconds(activeSecondsRef.current);
+      if (activeSecondsRef.current % 60 !== 0) return;
+      unflushedMinutesRef.current += 1;
+      if (unflushedMinutesRef.current >= 5) {
+        onLogMinutesRef.current(unflushedMinutesRef.current, false);
+        unflushedMinutesRef.current = 0;
+      }
     }, 1000);
 
     return () => {
@@ -1098,7 +1096,7 @@ export function ReaderView({
     });
     setSaveIdeaDraft('');
     setSaveIdeaOpen(false);
-    setBookmarkToast('Idea saved to My Memory');
+    setBookmarkToast(t('Note saved', 'Note save ho gaya'));
     window.setTimeout(() => setBookmarkToast(null), 2200);
   };
 
@@ -1108,7 +1106,7 @@ export function ReaderView({
       <header className="reader-editorial-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onBack}>
-            <ArrowLeft size={15} /> Back
+            <ArrowLeft size={15} /> {t('Back', 'Wapas')}
           </button>
 
           <div className="reader-editorial-title-group">
@@ -1133,6 +1131,9 @@ export function ReaderView({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-primary btn-sm reader-done" onClick={() => onStartRecall(book)}>
+            <Mic size={14} aria-hidden="true" /> {t('Done for today', 'Aaj ke liye bas')}
+          </button>
           {/* 1-click Listen toggle */}
           <button
             type="button"
@@ -1143,7 +1144,7 @@ export function ReaderView({
             }}
             title={playingBlockId ? 'Stop reading aloud' : 'Listen aloud'}
           >
-            <Headphones size={14} /> {playingBlockId ? 'Stop' : 'Listen'}
+            <Headphones size={14} /> {playingBlockId ? t('Stop', 'Roko') : t('Listen', 'Suno')}
           </button>
 
           {/* Aa Appearance Popover (Theme + Font Size) */}
@@ -1256,7 +1257,7 @@ export function ReaderView({
                     onStartRecall(book);
                   }}
                 >
-                  <Mic size={13} /> Quick Recall
+                  <Mic size={13} /> {t('Say what I remember', 'Jo yaad hai, bolo')}
                 </button>
                 <button
                   type="button"
@@ -1268,7 +1269,18 @@ export function ReaderView({
                     handleGeneratePodcast();
                   }}
                 >
-                  <Radio size={13} /> {podcastLoading ? 'Preparing Audio Recap…' : '2-Host Audio Recap'}
+                  <Radio size={13} /> {podcastLoading ? 'Making it…' : 'Hear a two-person summary'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ justifyContent: 'flex-start' }}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onAddChapter(book.id);
+                  }}
+                >
+                  <Plus size={13} /> Add another part
                 </button>
                 <button
                   type="button"
@@ -1290,17 +1302,17 @@ export function ReaderView({
                     setOpenMenu(null);
                   }}
                 >
-                  <Languages size={13} /> {showStudyTools ? 'Hide tags & bilingual bar' : 'Show tags & bilingual bar'}
+                  <Languages size={13} /> {showStudyTools ? 'Hide tags and translation' : 'Tags and translation'}
                 </button>
                 <div style={{ borderBlockStart: '1px solid var(--border-hairline)', marginBlock: '0.2rem' }} />
                 <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--ink-muted)' }}>
-                  Reading Style for This Book
+                  After reading, Mempa should
                 </div>
                   {(
                     [
-                      ['remember', 'Remember Ideas (Recall)'],
-                      ['reflect', 'Light Reflection (Unscored)'],
-                      ['leisure', 'Just Enjoy (No Recall)'],
+                      ['remember', 'Help me remember it'],
+                      ['reflect', 'Only save my thoughts'],
+                      ['leisure', 'Not ask me anything'],
                     ] as const
                   ).map(([m, label]) => (
                     <button
@@ -1452,7 +1464,7 @@ export function ReaderView({
         <section className="reader-checkpoints-strip" aria-label="Reading checkpoints">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
             <span className="font-mono-sm" style={{ color: 'var(--brand-forest)', letterSpacing: '0.06em' }}>
-              CHECKPOINTS · {book.checkpoints.filter((c) => c.completed).length}/{book.checkpoints.length} REACHED
+              {t('Small parts', 'Chhote hisse')} · {book.checkpoints.filter((c) => c.completed).length}/{book.checkpoints.length} {t('done', 'ho gaye')}
             </span>
             {onClearCheckpoints && (
               <button
@@ -1531,7 +1543,7 @@ export function ReaderView({
         <aside className="reader-memory-whisper" aria-label="Cross-book memory link">
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', flexWrap: 'wrap', flex: 1, minInlineSize: 0 }}>
             <span className="font-mono-sm" style={{ color: memorySparks[0].relation === 'contradicts' ? 'var(--brand-coral)' : 'var(--brand-forest)', textTransform: 'uppercase', flexShrink: 0 }}>
-              {memorySparks[0].relation === 'contradicts' ? '✦ Tension' : '✦ Memory link'} · {memorySparks[0].sourceBookTitle}
+              {memorySparks[0].relation === 'contradicts' ? t('Another view', 'Doosra nazariya') : t('You read something similar', 'Aisa kuch pehle padha tha')} · {memorySparks[0].sourceBookTitle}
             </span>
             <span className="reader-memory-whisper-text">
               “{memorySparks[0].snippet}”
@@ -1593,7 +1605,7 @@ export function ReaderView({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
               <div>
                 <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--brand-forest)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <BookMarked size={13} /> Physical Book Companion
+                  <BookMarked size={13} /> {t('Paper book', 'Kaagaz wali book')}
                   {book.bookMetadata?.shelfLocation ? ` · ${book.bookMetadata.shelfLocation}` : ''}
                 </div>
                 <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.04rem', fontWeight: 600 }}>
@@ -1614,7 +1626,7 @@ export function ReaderView({
                   +10 pages
                 </button>
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => onAddChapter(book.id)}>
-                  <Plus size={13} /> Scan Physical Page
+                  <Plus size={13} /> Photo of a page
                 </button>
               </div>
             </div>
@@ -1695,22 +1707,22 @@ export function ReaderView({
           </section>
         )}
 
-        {/* Multi-Chapter Switcher Bar */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', paddingInline: '0.15rem' }}>
-          {book.chapters.map((ch, i) => (
-            <button
-              key={ch.id}
-              type="button"
-              className={`btn btn-sm ${ch.id === activeChapter.id ? 'btn-primary' : ''}`}
-              onClick={() => onSelectChapter(book.id, ch.id)}
-            >
-              {ch.completed ? '✓ ' : `${i + 1}. `}
-              {ch.title.length > 34 ? `${ch.title.slice(0, 34)}…` : ch.title}
-            </button>
-          ))}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => onAddChapter(book.id)}>
-            <Plus size={13} /> Add Chapter
-          </button>
+        {/* Parts of the book: one quiet picker, not a wall of buttons */}
+        <div className="reader-parts">
+          {book.chapters.length > 1 && (
+            <label>
+              <span className="sr-only">{t('Choose a part', 'Hissa chuno')}</span>
+              <select value={activeChapter.id} onChange={(e) => onSelectChapter(book.id, e.target.value)}>
+                {book.chapters.map((ch, i) => (
+                  <option key={ch.id} value={ch.id}>
+                    {ch.completed ? '✓ ' : ''}
+                    {hasNumberedParts ? '' : `${i + 1}. `}
+                    {ch.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {book.sourceUrl && (
             <a
               href={book.sourceUrl}
@@ -2056,74 +2068,6 @@ export function ReaderView({
               onToggleCheckpoint={onToggleCheckpoint}
             />
 
-            {/* PDF Lightweight Post-Session Reflection (skipping always allowed) */}
-            {reflectionMode !== 'skipped' && (
-              <div className="reader-closing-ritual" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '0.7rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-                  <div>
-                    <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--brand-forest)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                      <OrganicThreadMark state="connected" size="sm" /> Optional Reflection · Page {book.lastPdfPage || 1}{book.pdfPageCount ? ` of ${book.pdfPageCount}` : ''}
-                    </div>
-                    <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.04rem', fontWeight: 600, marginBlockStart: '0.14rem' }}>
-                      Anything worth remembering from this session?
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                    <button type="button" className="btn btn-sm" onClick={() => setReflectionMode('reflect')}>
-                      Write reflection
-                    </button>
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartRecall(book)}>
-                      <Mic size={13} /> Explain an idea
-                    </button>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setReflectionMode('skipped')}>
-                      Skip
-                    </button>
-                  </div>
-                </div>
-                {reflectionMode === 'reflect' && (
-                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                    <input
-                      type="text"
-                      autoFocus
-                      placeholder="Jot one thought or takeaway from these pages…"
-                      value={quickReflectionDraft}
-                      onChange={(e) => setQuickReflectionDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && quickReflectionDraft.trim()) {
-                          onAddNote(book.id, 'reflection-journal', quickReflectionDraft.trim(), {
-                            chapterOrSection: activeChapter.title,
-                            pageNumber: book.lastPdfPage || 1,
-                          });
-                          setQuickReflectionDraft('');
-                          setReflectionMode('saved');
-                        }
-                      }}
-                      style={{ flex: 1, minInlineSize: '200px', padding: '0.44rem 0.65rem', borderRadius: '8px', border: '1px solid var(--brand-forest)', background: 'var(--bg-card)', fontSize: '0.84rem' }}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      disabled={!quickReflectionDraft.trim()}
-                      onClick={() => {
-                        onAddNote(book.id, 'reflection-journal', quickReflectionDraft.trim(), {
-                          chapterOrSection: activeChapter.title,
-                          pageNumber: book.lastPdfPage || 1,
-                        });
-                        setQuickReflectionDraft('');
-                        setReflectionMode('saved');
-                      }}
-                    >
-                      Save
-                    </button>
-                  </div>
-                )}
-                {reflectionMode === 'saved' && (
-                  <div style={{ fontSize: '0.78rem', color: 'var(--brand-forest)', fontWeight: 600 }}>
-                    ✓ Saved to your notes for this source.
-                  </div>
-                )}
-              </div>
-            )}
           </>
         ) : (
         /* Main Reading Surface */
@@ -2553,156 +2497,31 @@ export function ReaderView({
             );
           })}
 
-          {/* Chapter Completion + Lightweight Optional Post-Session Reflection (Skipping always allowed) */}
-          <div
-            className={`reader-closing-ritual ${justCompletedChapter ? 'is-highlighted' : ''}`}
-            style={{ marginBlockStart: '2rem', flexDirection: 'column', alignItems: 'stretch', gap: '0.75rem' }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem' }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#235D46' }}>
-                  <OrganicThreadMark state="connected" size="sm" /> Post-Session Reflection · Optional
-                </div>
-                <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.1rem', fontWeight: 600, marginBlockStart: '0.18rem' }}>
-                  Anything worth remembering from this session?
-                </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--reader-muted)', marginBlockStart: '0.12rem' }}>
-                  Save a highlight, write a short reflection, explain an idea, or simply skip — your reading session counts either way.
-                </div>
-              </div>
+          {/* End of this part: one next step */}
+          <div className="reader-finish">
+            <h2>{t('What will you remember from this?', 'Isme se kya yaad rahega?')}</h2>
+            <p>
+              {t(
+                'Say it in your own words. It takes a minute, and it helps the idea stay.',
+                'Apne shabdon mein bolo. Ek minute lagta hai, aur baat yaad rehti hai.',
+              )}
+            </p>
+            <div>
               <button
                 type="button"
-                className="btn btn-sm"
+                className="btn btn-primary"
                 onClick={() => {
-                  onCompleteChapter(book.id, activeChapter.id);
-                  setJustCompletedChapter(true);
+                  // Finishing a part opens the question by itself, unless this book is set to "don't ask".
+                  if (activeChapter.completed || readingMode === 'leisure') onStartRecall(book);
+                  if (!activeChapter.completed) onCompleteChapter(book.id, activeChapter.id);
                 }}
-                disabled={activeChapter.completed}
               >
-                {activeChapter.completed ? (
-                  <>
-                    <Trophy size={14} /> Section Done
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 size={14} /> Mark Section Done
-                  </>
-                )}
+                <Mic size={16} aria-hidden="true" /> {t('Tell Mempa', 'Mempa ko batao')}
+              </button>
+              <button type="button" className="btn" onClick={() => openContextualAssistant()}>
+                {t('Ask a question', 'Kuch poochhna hai')}
               </button>
             </div>
-
-            {reflectionMode !== 'skipped' ? (
-              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${reflectionMode === 'highlight' ? 'btn-primary' : ''}`}
-                  onClick={() => setReflectionMode(reflectionMode === 'highlight' ? 'idle' : 'highlight')}
-                >
-                  <Highlighter size={13} /> Save a highlight
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${reflectionMode === 'reflect' ? 'btn-primary' : ''}`}
-                  onClick={() => setReflectionMode(reflectionMode === 'reflect' ? 'idle' : 'reflect')}
-                >
-                  <MessageSquare size={13} /> Write a short reflection
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => onStartRecall(book)}
-                >
-                  <Mic size={13} /> Explain an idea
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => openContextualAssistant()}
-                >
-                  <Mic size={13} /> Discuss with Mempa
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  style={{ marginInlineStart: 'auto' }}
-                  onClick={() => setReflectionMode('skipped')}
-                >
-                  Skip
-                </button>
-              </div>
-            ) : (
-              <div style={{ fontSize: '0.78rem', color: 'var(--reader-muted)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>Skipped reflection — reading session logged cleanly.</span>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setReflectionMode('idle')}>
-                  Undo
-                </button>
-              </div>
-            )}
-
-            {(reflectionMode === 'highlight' || reflectionMode === 'reflect') && (
-              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-                <input
-                  type="text"
-                  autoFocus
-                  placeholder={
-                    reflectionMode === 'highlight'
-                      ? 'Paste or type a passage worth keeping…'
-                      : 'Write a quick reflection in your own words…'
-                  }
-                  value={quickReflectionDraft}
-                  onChange={(e) => setQuickReflectionDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && quickReflectionDraft.trim()) {
-                      if (reflectionMode === 'highlight') {
-                        onToggleHighlight(book.id, quickReflectionDraft.trim(), 'amber');
-                      } else {
-                        onAddNote(book.id, 'reflection-journal', quickReflectionDraft.trim(), {
-                          chapterOrSection: activeChapter.title,
-                          pageNumber: book.currentPage || book.lastPdfPage,
-                        });
-                      }
-                      setQuickReflectionDraft('');
-                      setReflectionMode('saved');
-                    }
-                  }}
-                  style={{
-                    flex: 1,
-                    minInlineSize: '210px',
-                    padding: '0.46rem 0.68rem',
-                    borderRadius: '8px',
-                    border: '1px solid var(--brand-forest)',
-                    background: 'var(--reader-bg)',
-                    color: 'var(--reader-ink)',
-                    fontSize: '0.84rem',
-                  }}
-                />
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={!quickReflectionDraft.trim()}
-                  onClick={() => {
-                    if (reflectionMode === 'highlight') {
-                      onToggleHighlight(book.id, quickReflectionDraft.trim(), 'amber');
-                    } else {
-                      onAddNote(book.id, 'reflection-journal', quickReflectionDraft.trim(), {
-                        chapterOrSection: activeChapter.title,
-                        pageNumber: book.currentPage || book.lastPdfPage,
-                      });
-                    }
-                    setQuickReflectionDraft('');
-                    setReflectionMode('saved');
-                  }}
-                >
-                  Save
-                </button>
-              </div>
-            )}
-
-            {reflectionMode === 'saved' && (
-              <div style={{ fontSize: '0.78rem', color: '#235D46', fontWeight: 600 }}>
-                ✓ Saved to this source’s notes &amp; highlights.
-              </div>
-            )}
           </div>
         </article>
         )}
@@ -3093,19 +2912,15 @@ export function ReaderView({
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.6rem' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem' }}>
               <span className="font-mono-sm" style={{ color: 'var(--brand-coral)', letterSpacing: '0.07em' }}>
-                {voiceState === 'speaking'
-                  ? 'MEMPA IS ASKING · LAST PAGE (100%)'
-                  : voiceState === 'listening'
-                    ? 'MEMPA IS LISTENING · SAY “YES” OR HOW MUCH YOU READ'
-                    : 'REACHED THE LAST PAGE · 100%'}
+                {t('Last page', 'Aakhri page')}
               </span>
               <strong style={{ fontFamily: 'var(--font-serif)', fontSize: '1.08rem', color: 'var(--ink-primary)', lineHeight: 1.3 }}>
                 Finished reading “{book.title}”?
               </strong>
               <span style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
                 {endPromptMode === 'ask'
-                  ? 'Mark it as read so it clears from Continue Reading — or let Mempa know how much you’ve actually read.'
-                  : 'Set how far you’ve genuinely read so Continue Reading picks up at the right spot.'}
+                  ? 'If you skipped ahead, just say how far you really got.'
+                  : 'How far did you really get?'}
               </span>
             </div>
             <button
@@ -3129,14 +2944,14 @@ export function ReaderView({
                   setEndPromptDismissedBookId(book.id);
                 }}
               >
-                <CheckCircle2 size={14} /> Yes, mark as read
+                <CheckCircle2 size={14} /> Yes, I finished it
               </button>
               <button
                 type="button"
                 className="btn btn-soft btn-sm"
                 onClick={() => setEndPromptMode('adjust')}
               >
-                Not yet — set how far I’ve read
+                Not yet
               </button>
               {onStartVoiceAnswer && voiceState !== 'listening' && (
                 <button
@@ -3242,7 +3057,7 @@ export function ReaderView({
                     setEndPromptMode('ask');
                   }}
                 >
-                  Save actual progress
+                  Save
                 </button>
                 <button
                   type="button"
@@ -3298,7 +3113,7 @@ export function ReaderView({
             }}
           >
             <Lightbulb size={15} />
-            <span>Save idea</span>
+            <span>{t('Note', 'Note')}</span>
           </button>
 
           <span className="reader-pill-divider" aria-hidden="true" />
@@ -3312,7 +3127,7 @@ export function ReaderView({
           >
             {voiceActive && <span className="mempa-dot-coral" aria-hidden="true" />}
             <Mic size={14} />
-            <span>{voiceActive ? 'Mempa · Live' : 'Mempa'}</span>
+            <span>{voiceActive ? t('Listening', 'Sun rahi hoon') : t('Ask Mempa', 'Mempa se poochho')}</span>
           </button>
 
           {voiceActive && onSleepVoice && (

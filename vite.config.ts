@@ -19,6 +19,25 @@ function sarvamLocalApiPlugin(mode: string): Plugin {
         attachSarvamSttWebSocketRelay(server.httpServer, { path: '/ws/sarvam-stt' });
       }
 
+      // The voice detector imports its runtime from /public at run time. Vite adds "?import" and then
+      // refuses to serve it, so drop the query and let the file be served as is. Dev only.
+      server.middlewares.use((req: IncomingMessage, _res: ServerResponse, next: () => void) => {
+        if (req.url?.includes('/vad/') || req.url?.includes('/focus/')) req.url = req.url.split('?')[0];
+        next();
+      });
+
+      // The live site has a schedule for this. Here, the dev server checks who is due a phone call.
+      const calls = setInterval(async () => {
+        try {
+          const { callMode, placeDueCalls } = await import(pathToFileURL(path.resolve(process.cwd(), 'api/_lib/phoneCalls.js')).href);
+          if (callMode() !== 'on') return;
+          for (const c of await placeDueCalls()) console.log(`[phone call] ${c.kind}: ${c.status}`);
+        } catch (err) {
+          console.error('[phone call] check failed:', err instanceof Error ? err.message : err);
+        }
+      }, 30_000);
+      server.httpServer?.on('close', () => clearInterval(calls));
+
       server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next) => {
         const urlObj = new URL(req.url || '/', 'http://localhost');
         if (!urlObj.pathname.startsWith('/api/')) {

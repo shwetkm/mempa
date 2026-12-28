@@ -1,4 +1,7 @@
+import { LANGUAGES } from './languages';
+import { findChapterByNumber, getChapterPages } from './chapterNav';
 import type {
+  BookSkipReason,
   AppTheme,
   Book,
   CoachPreferences,
@@ -27,6 +30,16 @@ export type VoiceAgentToolHandlers = {
   memories: StructuredMemoryItem[];
   currentSurface?: string;
   focusBook: Book | null;
+  /** What the reader literally said recently: used to tell their words apart from Mempa's paraphrase */
+  recentUserText?: string;
+  /** Realistic defaults from the reader's own history */
+  getPlanDefaults?: (book: Book) => { minutes: number; timeWindow: string };
+  onStartRecall?: (bookId: string) => void;
+  onScheduleCall?: (inMinutes: number) => void;
+  onEndCall?: () => void;
+  onSkipBook?: (bookId: string, reason: BookSkipReason) => void;
+  /** Starts a sitting, or adds time to the one in progress. Without minutes, Mempa's own plan is used. */
+  onStartReadingSession?: (bookId: string, minutes?: number) => { minutes: number; extended: boolean };
   onOpenBook: (
     bookId: string,
     autoListen?: boolean,
@@ -104,8 +117,46 @@ export type VoiceAgentToolHandlers = {
     appTheme?: AppTheme;
     skipToday?: boolean;
     reminderFrequency?: CoachPreferences['reminderFrequency'];
+    reminderTime?: string;
+    remindersEnabled?: boolean;
   }) => void;
 };
+
+const DAYS_PER_WEEK: Record<CommitmentCadence, number> = {
+  daily: 7,
+  weekdays: 5,
+  three_per_week: 3,
+  weekends: 2,
+  custom: 4,
+};
+
+/** Says plainly when a plan cannot finish the book by the chosen date. */
+export function describePlanFit(
+  book: Pick<Book, 'title' | 'minutesLeft'>,
+  minutes: number,
+  cadence: CommitmentCadence,
+  targetDate: string | null,
+  today: Date = new Date(),
+): string {
+  if (!targetDate) return book.title;
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const days = Math.max(1, Math.round((new Date(`${targetDate}T00:00:00`).getTime() - start) / 86_400_000) + 1);
+  const readingDays = Math.max(1, Math.round((days * DAYS_PER_WEEK[cadence]) / 7));
+  if (minutes * readingDays >= (book.minutesLeft || 0)) {
+    return `${book.title} · by ${formatCommitmentDate(targetDate)}`;
+  }
+  const weeks = Math.max(1, Math.ceil(book.minutesLeft / minutes / DAYS_PER_WEEK[cadence]));
+  return `${book.title} has about ${book.minutesLeft} min left. At this pace it takes about ${weeks} week${weeks === 1 ? '' : 's'}, not by ${formatCommitmentDate(targetDate)}`;
+}
+
+const normWords = (s: string) =>
+  s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+
+/** True only when the text really appears in what the reader said. */
+export function isReadersOwnWords(text: string, recentUserText = ''): boolean {
+  const needle = normWords(text);
+  return needle.length >= 6 && normWords(recentUserText).includes(needle);
+}
 
 const VALID_CADENCES = new Set<CommitmentCadence>([
   'daily',
@@ -123,15 +174,7 @@ const VALID_CATEGORIES = new Set<StructuredMemoryCategory>([
   'applied',
 ]);
 
-const VALID_LANGS = new Set<SupportedLanguageCode>([
-  'en-IN',
-  'hi-IN',
-  'kn-IN',
-  'ta-IN',
-  'te-IN',
-  'bn-IN',
-  'mr-IN',
-]);
+const VALID_LANGS = new Set<SupportedLanguageCode>(LANGUAGES.map((l) => l.code));
 
 function resolveBook(
   books: Book[],
@@ -236,7 +279,7 @@ function snapQuoteToBookText(
     new Set(
       s
         .toLowerCase()
-        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+        .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
         .split(/\s+/)
         .filter((w) => w.length >= 3),
     );
@@ -296,13 +339,84 @@ export function executeVoiceAgentTools(
   // Track collections created mid-batch so a second tool call can reuse them immediately
   const runtimeCollections = [...h.collections];
   const hasExplicitCommitmentCall = toolCalls.some((tc) => tc.tool === 'set_reading_commitment');
+  // Only one thing can be on screen. If Mempa was asked to go somewhere, a stray open_book must not undo it.
+  const goesToScreen = toolCalls.some(
+    (tc) =>
+      (tc.tool === 'navigate_to' && ['today', 'library', 'memory'].includes(String(tc.args?.tab || ''))) ||
+      tc.tool === 'start_recall' ||
+      tc.tool === 'start_reading_session' ||
+      tc.tool === 'skip_book' ||
+      tc.tool === 'schedule_call' ||
+      tc.tool === 'end_call',
+  );
+  const planDefaults = (book: Book) =>
+    h.getPlanDefaults?.(book) || { minutes: 10, timeWindow: 'Evening (8:30 PM)' };
 
   for (let i = 0; i < toolCalls.length; i += 1) {
     const call = toolCalls[i];
     const args = call.args || {};
     const receiptId = `rcpt-${Date.now()}-${i}`;
 
+    if (goesToScreen && call.tool === 'open_book') continue;
+
     switch (call.tool) {
+      case 'start_reading_session': {
+        const book = resolveBook(h.books, h.focusBook, args.bookId, args.title);
+        if (!book || !h.onStartReadingSession) break;
+        const asked = Number(args.minutes);
+        const minutes = asked >= 1 ? Math.min(60, Math.round(asked)) : undefined;
+        const started = h.onStartReadingSession(book.id, minutes);
+        receipts.push({
+          id: receiptId,
+          tool: 'start_reading_session',
+          label: started.extended ? `${started.minutes} more minutes` : `Reading for ${started.minutes} minutes`,
+          detail: book.title,
+          bookId: book.id,
+        });
+        break;
+      }
+
+      case 'schedule_call': {
+        if (!h.onScheduleCall) break;
+        const inMinutes = Math.min(12 * 60, Math.max(0, Math.round(Number(args.inMinutes) || 0)));
+        h.onScheduleCall(inMinutes);
+        receipts.push({
+          id: receiptId,
+          tool: 'schedule_call',
+          label: inMinutes ? `Calling in ${inMinutes} minutes` : 'Calling now',
+        });
+        break;
+      }
+
+      case 'end_call': {
+        h.onEndCall?.();
+        receipts.push({ id: receiptId, tool: 'end_call', label: 'Call ended' });
+        break;
+      }
+
+      case 'skip_book': {
+        const book = resolveBook(h.books, h.focusBook, args.bookId, args.title);
+        if (!book || !h.onSkipBook) break;
+        const reason: BookSkipReason = args.reason === 'boring' || args.reason === 'hard' ? args.reason : 'mood';
+        h.onSkipBook(book.id, reason);
+        receipts.push({ id: receiptId, tool: 'skip_book', label: 'Set aside for now', detail: book.title, bookId: book.id });
+        break;
+      }
+
+      case 'start_recall': {
+        const book = resolveBook(h.books, h.focusBook, args.bookId, args.title);
+        if (!book || !h.onStartRecall) break;
+        h.onStartRecall(book.id);
+        receipts.push({
+          id: receiptId,
+          tool: 'start_recall',
+          label: 'Your turn to explain it',
+          detail: book.title,
+          tab: 'memory',
+        });
+        break;
+      }
+
       case 'open_book': {
         // Require an explicit bookId/title unless we are already in Reader (for page/chapter/viewMode jumps)
         const hasExplicitTarget =
@@ -324,7 +438,7 @@ export function executeVoiceAgentTools(
                   ? Number(args.page.trim())
                   : null;
         const maxPages = book.pdfPageCount || book.totalPages || 0;
-        const targetPage =
+        let targetPage =
           rawPage !== null && Number.isFinite(rawPage) && rawPage >= 1
             ? maxPages > 0
               ? Math.min(maxPages, Math.round(rawPage))
@@ -335,8 +449,24 @@ export function executeVoiceAgentTools(
         let switchedChapterLabel = '';
         if (h.onSelectChapter && book.chapters && book.chapters.length > 0) {
           let targetCh = null;
-          if (typeof args.chapterIndex === 'number' && args.chapterIndex >= 1) {
-            targetCh = book.chapters[Math.min(book.chapters.length - 1, Math.round(args.chapterIndex) - 1)] || null;
+          const chapterNumber = Number(args.chapterNumber ?? args.chapterIndex);
+          if (chapterNumber >= 1) {
+            targetCh = findChapterByNumber(book.chapters, Math.round(chapterNumber));
+            if (!targetCh) {
+              receipts.push({
+                id: receiptId,
+                tool: 'open_book',
+                label: `No Chapter ${Math.round(chapterNumber)} in this book`,
+                detail: book.title,
+                bookId: book.id,
+              });
+              break;
+            }
+            // The chapter wins over a guessed page outside it.
+            const pages = getChapterPages(targetCh);
+            if (pages && (targetPage === null || targetPage < pages.start || targetPage > pages.end)) {
+              targetPage = pages.start;
+            }
           } else if (typeof args.chapterTitle === 'string' && args.chapterTitle.trim()) {
             const q = args.chapterTitle.trim().toLowerCase();
             targetCh = book.chapters.find((c) => c.title.toLowerCase().includes(q)) || null;
@@ -379,8 +509,8 @@ export function executeVoiceAgentTools(
             receipts.push({
               id: receiptId,
               tool: 'open_book',
-              label: `Jumped to Page ${targetPage}`,
-              detail: switchedChapterLabel ? `${book.title} · ${switchedChapterLabel}` : book.title,
+              label: switchedChapterLabel ? `Opened ${switchedChapterLabel}` : `Jumped to Page ${targetPage}`,
+              detail: switchedChapterLabel ? `Page ${targetPage}` : book.title,
               bookId: book.id,
             });
           } else if (switchedChapterLabel) {
@@ -471,7 +601,7 @@ export function executeVoiceAgentTools(
               preferredTimeWindow:
                 typeof args.preferredTimeWindow === 'string' && args.preferredTimeWindow.trim()
                   ? args.preferredTimeWindow.trim()
-                  : 'Evening (8:30 PM)',
+                  : planDefaults(book).timeWindow,
             });
           }
           if (args.openInReader !== false && !(h.currentSurface === 'reader' && h.focusBook?.id === book.id)) {
@@ -480,7 +610,7 @@ export function executeVoiceAgentTools(
           receipts.push({
             id: receiptId,
             tool: 'split_into_sections',
-            label: `Created ${createdCount} checkpoints${minutesPerPart ? ` (~${minutesPerPart}m each)` : ''}`,
+            label: `Created ${createdCount} small parts${minutesPerPart ? ` (about ${minutesPerPart} min each)` : ''}`,
             detail: `${book.title} (chapters kept intact)`,
             bookId: book.id,
           });
@@ -503,7 +633,7 @@ export function executeVoiceAgentTools(
             preferredTimeWindow:
               typeof args.preferredTimeWindow === 'string' && args.preferredTimeWindow.trim()
                 ? args.preferredTimeWindow.trim()
-                : 'Evening (8:30 PM)',
+                : planDefaults(book).timeWindow,
           });
         }
         if (args.openInReader !== false && !(h.currentSurface === 'reader' && h.focusBook?.id === book.id)) {
@@ -512,7 +642,7 @@ export function executeVoiceAgentTools(
         receipts.push({
           id: receiptId,
           tool: 'split_into_sections',
-          label: `Split into ${createdCount} parts${minutesPerPart ? ` (~${minutesPerPart}m each)` : ''}`,
+          label: `Split into ${createdCount} parts${minutesPerPart ? ` (about ${minutesPerPart} min each)` : ''}`,
           detail: book.title,
           bookId: book.id,
         });
@@ -529,8 +659,8 @@ export function executeVoiceAgentTools(
         h.onNavigateTab(validTab);
         const tabLabels: Record<string, string> = {
           today: 'Today',
-          library: 'Library',
-          memory: 'My Memory',
+          library: 'My books',
+          memory: 'What I remember',
           talk: 'Talk to Mempa',
         };
         receipts.push({
@@ -545,7 +675,7 @@ export function executeVoiceAgentTools(
       case 'set_reading_commitment': {
         const book = resolveBook(h.books, h.focusBook, args.bookId, args.title);
         if (!book) break;
-        const mins = Math.max(5, Math.min(60, Number(args.targetMinutesPerSession) || 15));
+        const mins = Math.max(5, Math.min(60, Number(args.targetMinutesPerSession) || planDefaults(book).minutes));
         const rawCadence = args.cadence === 'flexible' ? 'custom' : args.cadence;
         const cadence: CommitmentCadence = VALID_CADENCES.has(rawCadence as CommitmentCadence)
           ? (rawCadence as CommitmentCadence)
@@ -557,7 +687,7 @@ export function executeVoiceAgentTools(
         const preferredTimeWindow =
           typeof args.preferredTimeWindow === 'string' && args.preferredTimeWindow.trim()
             ? args.preferredTimeWindow.trim()
-            : 'Evening (8:30 PM)';
+            : planDefaults(book).timeWindow;
         const obstacle = typeof args.obstacle === 'string' ? args.obstacle.trim() : undefined;
 
         h.onSaveCommitment(book.id, {
@@ -570,8 +700,8 @@ export function executeVoiceAgentTools(
         receipts.push({
           id: receiptId,
           tool: 'set_reading_commitment',
-          label: `Plan set · ${mins}m (${cadence.replace(/_/g, ' ')})`,
-          detail: targetDate ? `${book.title} · by ${formatCommitmentDate(targetDate)}` : book.title,
+          label: `Plan set: ${mins} min, ${cadence.replace(/_/g, ' ')}`,
+          detail: describePlanFit(book, mins, cadence, targetDate),
           bookId: book.id,
         });
         break;
@@ -585,7 +715,7 @@ export function executeVoiceAgentTools(
         if (!existing) {
           // If no existing commitment and user asked to reschedule/ease, create a gentle one
           if (action === 'reschedule' || action === 'resume') {
-            const mins = Math.max(5, Math.min(60, Number(args.targetMinutesPerSession) || 15));
+            const mins = Math.max(5, Math.min(60, Number(args.targetMinutesPerSession) || planDefaults(book).minutes));
             const targetDate =
               typeof args.targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.targetDate)
                 ? args.targetDate
@@ -594,7 +724,7 @@ export function executeVoiceAgentTools(
               targetMinutesPerSession: mins,
               cadence: 'daily',
               targetDate,
-              preferredTimeWindow: 'Evening (8:30 PM)',
+              preferredTimeWindow: planDefaults(book).timeWindow,
             });
             receipts.push({
               id: receiptId,
@@ -793,7 +923,11 @@ export function executeVoiceAgentTools(
         } else if (kind === 'highlight' || rawQuotes.length > 0) {
           const candidates = rawQuotes.length > 0 ? rawQuotes.slice(0, 8) : text ? [text] : [];
           const preferredChapterIndex =
-            typeof args.chapterIndex === 'number' ? args.chapterIndex : undefined;
+            Number(args.chapterNumber ?? args.chapterIndex) >= 1
+              ? book.chapters.indexOf(
+                  findChapterByNumber(book.chapters, Number(args.chapterNumber ?? args.chapterIndex))!,
+                ) + 1 || undefined
+              : undefined;
           let highlightedCount = 0;
           let firstBlockId: string | undefined;
           let firstExcerpt = '';
@@ -934,26 +1068,28 @@ export function executeVoiceAgentTools(
             ? (rawFacet as PersonalMemoryFacet)
             : undefined;
         const srcBook = args.sourceBookId ? resolveBook(h.books, null, args.sourceBookId) : h.focusBook;
+        const quote = typeof args.evidenceQuote === 'string' ? args.evidenceQuote.trim() : '';
+        const said = [content, quote].some((x) => isReadersOwnWords(x, h.recentUserText));
         h.onAddMemory({
           category,
           profileFacet,
-          origin: 'user_said',
+          origin: said ? 'user_said' : 'system_inferred',
           epistemicStage: category === 'applied' ? 'applied' : 'understood',
           content,
-          evidenceQuote: typeof args.evidenceQuote === 'string' ? args.evidenceQuote : content,
+          evidenceQuote: isReadersOwnWords(quote, h.recentUserText) ? quote : undefined,
           sourceBookId: srcBook?.id,
           sourceBookTitle: srcBook?.title,
-          confidence: 1.0,
-          userConfirmed: true,
+          confidence: said ? 1.0 : 0.7,
+          userConfirmed: said,
         });
         const facetLabel =
           profileFacet === 'priority'
-            ? 'Saved to Priorities'
+            ? 'Saved as your goal'
             : profileFacet === 'pattern'
               ? 'Saved reading pattern'
               : profileFacet === 'working_style'
                 ? 'Saved preference'
-                : `Saved to Memory (${category})`;
+                : 'Saved to memory';
         receipts.push({
           id: receiptId,
           tool: 'save_memory',
@@ -1060,6 +1196,14 @@ export function executeVoiceAgentTools(
         ) {
           patch.reminderFrequency = args.reminderFrequency;
           labels.push(`Check-ins: ${args.reminderFrequency}`);
+        }
+        if (typeof args.reminderTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(args.reminderTime)) {
+          patch.reminderTime = args.reminderTime;
+          labels.push(`Reading time ${args.reminderTime}`);
+        }
+        if (typeof args.remindersEnabled === 'boolean') {
+          patch.remindersEnabled = args.remindersEnabled;
+          labels.push(args.remindersEnabled ? 'Daily reading call on' : 'Daily reading call off');
         }
         if (labels.length > 0) {
           h.onUpdatePreferences(patch);

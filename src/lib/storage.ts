@@ -80,7 +80,7 @@ function backfillReviewSchedules(books: Book[], events: ReviewEvent[]): ReviewSc
 }
 
 const STORAGE_KEY = 'mempa_read_sarvam_v3';
-const SARVAM_DEMO_STORAGE_KEY = 'mempa_demo_sarvam_v1';
+const SARVAM_DEMO_STORAGE_KEY = 'mempa_demo_sarvam_v2';
 const LEGACY_KEYS = ['mempa_read_sarvam_v2', 'mempa_read_sarvam_v1'] as const;
 
 export type SaveStateResult = {
@@ -234,6 +234,10 @@ export function loadMempaState(): MempaReadState {
       knowledgeBriefs: Array.isArray(parsed.knowledgeBriefs) ? parsed.knowledgeBriefs : [],
       assistantThreads: Array.isArray(parsed.assistantThreads) ? parsed.assistantThreads : [],
       readingSessions: Array.isArray(parsed.readingSessions) ? parsed.readingSessions : [],
+      guidedSessions: Array.isArray(parsed.guidedSessions) ? parsed.guidedSessions.slice(0, 120) : [],
+      rhythmMemoryOff: Boolean(parsed.rhythmMemoryOff),
+      bookSkips: Array.isArray(parsed.bookSkips) ? parsed.bookSkips : [],
+      goalFits: Array.isArray(parsed.goalFits?.fits) ? parsed.goalFits : undefined,
       readingCommitments: Array.isArray(parsed.readingCommitments)
         ? parsed.readingCommitments.filter(
             (c) => c && typeof c.id === 'string' && evidenceBackedBooks.some((b) => b.id === c.bookId),

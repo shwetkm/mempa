@@ -1,3 +1,4 @@
+import { speakerFor } from '../_lib/voices.js';
 import { getSarvamConfig, handlePreflight, readJsonBody, sarvamFetchJson } from '../_lib/sarvamClient.js';
 
 const SPEECH_UNITS = {
@@ -66,7 +67,7 @@ export default async function handler(req, res) {
   const rawText = String(body.text || '').trim().slice(0, 2400);
   const languageCode = String(body.languageCode || 'en-IN');
   const text = normalizeTextForSpeech(rawText, languageCode).slice(0, 2400);
-  const speaker = String(body.speaker || (languageCode === 'hi-IN' ? 'kavya_hi_conversational' : 'simran_en_customer'));
+  const speaker = speakerFor(languageCode, body.speaker);
   const pace = Math.min(2.0, Math.max(0.5, Number(body.pace || 1.0)));
   const model = String(body.model || cfg.ttsModel || 'bulbul:v4-flash');
   const dictId = body.dictId ? String(body.dictId) : undefined;

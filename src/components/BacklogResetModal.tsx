@@ -236,7 +236,7 @@ export function BacklogResetModal({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', paddingBlockStart: '0.55rem', borderBlockStart: '1px solid var(--border-hairline)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem', fontSize: '0.8rem' }}>
               <span>
-                Backlog clarity: <strong>{reviewedCount} of {backlogItems.length}</strong> reviewed
+                Looked at: <strong>{reviewedCount} of {backlogItems.length}</strong>
               </span>
               <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>
                 {decisionCounts.read_now} read now · {decisionCounts.commit_later} later · {decisionCounts.keep_background} background · {decisionCounts.archive_let_go} let go

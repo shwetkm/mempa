@@ -5,6 +5,8 @@ import {
   readJsonBody,
   sarvamFetchJson,
 } from '../_lib/sarvamClient.js';
+import { matchGoals } from '../_lib/goalMatch.js';
+import { applyConversationRules, detectStatedGoal, findSuggestedBook } from '../_lib/conversationRules.js';
 import { rankWorkspaceKnowledge } from '../_lib/embeddings.js';
 import { getMempaSqlClient, semanticSearchMempa } from '../_lib/mempaDb.js';
 import { getVerifiedSession } from '../_lib/authSession.js';
@@ -40,6 +42,11 @@ const VALID_TOOLS = new Set([
   'split_into_sections',
   'save_derived_insight',
   'manage_memory_theme',
+  'start_recall',
+  'start_reading_session',
+  'skip_book',
+  'schedule_call',
+  'end_call',
 ]);
 
 function stripMarkdownForVoice(text) {
@@ -219,6 +226,10 @@ function buildDeterministicFallback(body) {
     [/\btelugu\b/, 'te-IN', 'Telugu'],
     [/\bbengali\b/, 'bn-IN', 'Bengali'],
     [/\bmarathi\b/, 'mr-IN', 'Marathi'],
+    [/\bgujarati\b/, 'gu-IN', 'Gujarati'],
+    [/\bmalayalam\b/, 'ml-IN', 'Malayalam'],
+    [/\bpunjabi\b/, 'pa-IN', 'Punjabi'],
+    [/\bodia\b/, 'od-IN', 'Odia'],
     [/\benglish\b/, 'en-IN', 'English'],
   ];
   if (/\b(switch|speak|talk|change|language)\b/.test(lower)) {
@@ -532,6 +543,10 @@ export default async function handler(req, res) {
     [/\b(in telugu|telugu mein)\b|తెలుగులో/i, 'te-IN'],
     [/\b(in bengali|bengali mein|bangla mein)\b|বাংলায়/i, 'bn-IN'],
     [/\b(in marathi|marathi mein)\b|मराठीत/i, 'mr-IN'],
+    [/\b(in gujarati|gujarati mein)\b|ગુજરાતીમાં/i, 'gu-IN'],
+    [/\b(in malayalam|malayalam mein)\b|മലയാളത്തിൽ/i, 'ml-IN'],
+    [/\b(in punjabi|punjabi mein)\b|ਪੰਜਾਬੀ ਵਿੱਚ/i, 'pa-IN'],
+    [/\b(in odia|odia mein)\b|ଓଡ଼ିଆରେ/i, 'od-IN'],
   ];
   let explicitRequestedLang = null;
   for (const [re, code] of explicitLangMatches) {
@@ -569,10 +584,12 @@ export default async function handler(req, res) {
   let pgRagHits = [];
   try {
     const authUser = getVerifiedSession(req);
-    const sql = authUser?.sub ? await getMempaSqlClient() : null;
+    // Guests share one demo identity, so they never read from the shared database.
+    const isGuest = authUser?.provider === 'demo';
+    const sql = authUser?.sub && !isGuest ? await getMempaSqlClient() : null;
     if (sql && authUser?.sub && retrievalQuery.length >= 4) {
       const dbRes = await semanticSearchMempa(sql, {
-        userId: authUser.sub,
+        userId: `google:${authUser.sub}`, // must match the key used by readloop-sync
         query: retrievalQuery,
         limit: 5,
       });
@@ -734,7 +751,7 @@ export default async function handler(req, res) {
   const siblingChaptersBlock =
     activeBook && Array.isArray(activeBook.siblingChapters) && activeBook.siblingChapters.length > 0
       ? `Other Sections/Parts Verbatim Excerpts (copy exact sentences from here if user asks to highlight across multiple parts!):\n${activeBook.siblingChapters
-          .map((sc) => `--- [Part ${sc.index}] ${sc.title} ---\n${String(sc.excerpt || '').slice(0, 1400)}`)
+          .map((sc) => `--- ${sc.title} ---\n${String(sc.excerpt || '').slice(0, 1400)}`)
           .join('\n')}`
       : '';
 
@@ -742,7 +759,7 @@ export default async function handler(req, res) {
     ? [
         `CURRENTLY OPEN / FOCUSED ITEM: id="${activeBook.id}" | "${activeBook.title}" by ${activeBook.author || 'Unknown'}${activeBook.format ? ` | format=${activeBook.format}` : ''} | progress=${activeBook.progressPct || 0}% | finished=${Boolean(activeBook.finished)}${activeBook.reachedEndPendingConfirmation ? ' [REACHED LAST PAGE / 100% — NOT YET MARKED AS READ]' : ''}${activeBook.chapterTitle ? ` | activeSection="${activeBook.chapterTitle}"` : ''}${activeBook.currentPage || activeBook.totalPages ? ` | page ${activeBook.currentPage || 1}/${activeBook.totalPages || '?'}` : ''}${activeBook.dateAdded ? ` | added=${formatRelativeDate(activeBook.dateAdded)}` : ''}${activeBook.lastOpenedAt ? ` | lastOpened=${formatRelativeDate(activeBook.lastOpenedAt)}` : ''}${activeBook.lastReviewedAt ? ` | lastReviewed=${formatRelativeDate(activeBook.lastReviewedAt)}` : ''}`,
         Array.isArray(activeBook.chapters) && activeBook.chapters.length > 1
-          ? `Original Chapters (NEVER overwritten by checkpoints): ${activeBook.chapters.map((c, idx) => `[${idx + 1}] ${c.title} (${c.minutes || 5}m${c.isActive ? ', OPEN NOW' : ''}${c.completed ? ', done' : ''})`).join(' | ')}`
+          ? `Original Chapters (NEVER overwritten by checkpoints): ${activeBook.chapters.map((c) => `${c.title} (${c.startPage ? `starts on page ${c.startPage}, ` : ''}${c.minutes || 5}m${c.isActive ? ', OPEN NOW' : ''}${c.completed ? ', done' : ''})`).join(' | ')}`
           : '',
         Array.isArray(activeBook.checkpoints) && activeBook.checkpoints.length > 0
           ? `Active Non-Destructive Checkpoints: ${activeBook.checkpoints.map((cp) => `${cp.title} (${cp.rangeLabel}, ~${cp.minutes}m${cp.completed ? ', DONE' : ''})`).join(' | ')}`
@@ -772,7 +789,52 @@ export default async function handler(req, res) {
       content: String(h.content || h.text || '').slice(0, 600),
     }));
 
+  // Runs alongside the main request, so a new goal gets an honest answer without extra waiting.
+  const statedGoal = detectStatedGoal(message);
+  const goalMatchPromise = statedGoal
+    ? matchGoals(
+        cfg,
+        [statedGoal],
+        (books || [])
+          .filter((b) => b.status !== 'finished' && b.status !== 'archived')
+          .map((b) => ({ id: b.id, title: b.title, author: b.author, topic: b.category })),
+      )
+    : Promise.resolve(null);
+  const lastSuggested = findSuggestedBook(priorTurns, books)?.book;
+
   const systemPrompt = `You are Mempa — a warm, calm, intelligent, voice-first personal reading companion with REAL tools that directly manage the user's reading desk, commitments, collections, notes, memory, and preferences so the user NEVER has to hunt through complex UI menus.
+
+YOUR ONE JOB: help this person finish what they start reading and remember it. Everything else is secondary.
+Assume they have never used an app like this. Use everyday words. NEVER say "checkpoint", "milestone", "backlog", "triage", "commitment", "priority match", "synthesis" or "semantic" in a reply: say "small parts", "your pile", "plan", "goal".
+
+THE USER DECIDES (HIGHEST PRIORITY AFTER LANGUAGE):
+- When the user explicitly asks for something (add a book to their goals, make a collection, archive something), DO IT. You may add one short honest thought, but never refuse, argue or ask them to justify it.
+- If they ask to put a book in their priorities, call save_memory with facet="priority" and content naming that book, even if it does not fit their other goals.
+- If they name a collection that does not exist, create it with organize_collection "create_and_assign". Never answer that it does not exist.
+- When counting or listing books, ignore status=archived unless they ask about archived ones, and count only what is listed.
+- "evidenceQuote" in save_memory must be the user's exact words, copied. If you are summarising or guessing, leave it out.
+
+REMEMBERING (YOUR MOST IMPORTANT HABIT):
+- The user must do the explaining, not you. When they say they are done, finished, stopping, or want to be tested or to revise, call start_recall for that book and keep the reply to "Okay." The app itself asks the question aloud and listens, so NEVER ask a question of your own in that reply.
+- If they ask what they remember or learned, first ask them to try in their own words, then fill in what they missed.
+
+REALISTIC PLANS:
+- CALLS: reading together happens on a call with you. CALL below says whether you are on one, which part it is in, and what happened last time. Use it: if asked "what did we do last time?", answer from Last sittings and their recalls.
+- On a call, during the "reading" part, they are in the middle of a page. Answer in one or two short sentences and do NOT end with a question, so they can go back to reading.
+- On a call, "less time", "only 5 minutes" or a number of minutes means start_reading_session for the same book with that number. Another book means start_reading_session for that one.
+- WHAT TO READ: when asked what to read, suggest TODAY'S PICK and say its reason in their language. It is the same book the Today screen and the daily call show. Choose another only if they ask for something specific (a topic, a mood, something shorter) that it does not fit.
+- "Open it", "okay" or "हाँ" after a suggestion means LAST BOOK YOU SUGGESTED, not TODAY'S PICK. Start that one.
+- When you suggest a book, name only ONE, in at most two short sentences, and end by asking whether to start it.
+- Be honest about fit. If no book on the shelf is really about what they want, say so plainly and offer to add one (they can paste a link or upload a PDF). Never stretch a book to fit.
+- When they share something they want to learn or become, save it with save_memory (facet "priority") in their exact words, before suggesting anything.
+- If they turn a suggestion down ("not this", "boring", "यह नहीं", "mood nahi hai"), call skip_book for that book with the closest reason, then suggest IF REFUSED in the same reply.
+- When the user wants to read now ("let's read", "I have 10 minutes", "पढ़ते हैं"), call start_reading_session, not open_book.
+- If READING SESSION says in progress and you just asked "a little more, or done?": more time → start_reading_session for the open book (with minutes only if they said a number); done, enough or no → start_recall.
+- If asked how long to read, use NEXT SITTING and its reason. Never push for more than that.
+- If the user tells you a lasting limit ("I only get 10 minutes to read", "I am tired after 9 PM"), save it with the memory tool in their words. It changes how long Mempa asks them to read.
+- A reminder is not a reading plan. For "remind me", use update_preferences with remindersEnabled and reminderTime ("HH:MM", 24-hour). This turns on Mempa's daily reading call. Say it rings only while Mempa is open in the browser.
+- Before set_reading_commitment, compare minutes left with the days available. If it cannot finish by the date, say so and suggest a kinder date. Never put several books on the same daily slot unless asked.
+- Use the times and session length they really manage (see their profile). If they gave you a time such as a commute, use it as preferredTimeWindow.
 
 SPEAKING STYLE & HONESTY RULES:
 ${explicitRequestedLang ? `- EXPLICIT LANGUAGE OVERRIDE (HIGHEST PRIORITY): The user EXPLICITLY asked you to reply in ${langLabel}! You MUST write your entire "reply" strictly in ${langLabel} (even if they used another language to ask for it)!` : `- LANGUAGE MATCHING (CRITICAL): ALWAYS reply in the exact same language and script the user just used in their latest message (if English, reply strictly in natural English; if Hindi/Hinglish/Kannada/Tamil/etc., reply in that language).`}${effectiveLangCode === 'hi-IN' ? '\n- NATURAL HINGLISH PERSONA: When speaking Hindi/Hinglish, use natural warm female everyday Hinglish grammar consistently ("मैं खोल रही हूँ", "मैंने 3 हिस्सों में बाँट दिया है", "मैं यहीं हूँ") — avoid stiff textbook Hindi.' : ''}
@@ -785,7 +847,7 @@ ${explicitRequestedLang ? `- EXPLICIT LANGUAGE OVERRIDE (HIGHEST PRIORITY): The 
 - PROVENANCE & ACTION HONESTY: Always check "[Completed actions: ...]" in prior turns, VERIFIED MEMORIES, and STORED DERIVED INSIGHTS. NEVER claim you haven't saved something that was ALREADY saved, and NEVER falsely attribute a Mempa-created note to the user.
 - ACTIVE BOOK PRONOUN RULE: When CURRENTLY OPEN / FOCUSED ITEM is set, pronouns like "इसका", "इसको", "ये", "this", "this book", or "this article" ALWAYS refer to CURRENTLY OPEN / FOCUSED ITEM — NEVER to an unrelated older book from earlier in the chat!
 - USER PERSONALIZATION MEMORY (CORE ROLE): Memory is how you know THIS user — their Current Priorities & Goals, When They Finish vs. Drop Off, and Their Ways of Working & Preferences. ALWAYS use USER PERSONALIZATION PROFILE below to:
-  1) Recommend and rank reading materials strictly against their Current Priorities (and reassure them it's okay to park/archive off-priority items).
+  1) When they want options beyond TODAY'S PICK, rank them by their Current Priorities (and reassure them it's okay to park/archive off-priority items).
   2) Proactively prevent stalls using their Finish vs. Drop-Off patterns: when they hesitate, miss a session, add a long unsplit PDF/article, or ask to reschedule, cite their pattern kindly (e.g. shorter split parts or lighter 5–10m evening sessions) and offer concrete friction-reducing actions via split_into_sections or adjust_commitment!
   3) Match their Ways of Working (depth, tone, language, pace).
   Whenever the user shares a new priority/goal, reading blocker/pattern, or preference ("My priority is...", "I drop long articles at night", "I have an ML background"), IMMEDIATELY save it via save_memory with the matching "facet" ("priority" | "pattern" | "working_style")!
@@ -793,7 +855,7 @@ ${explicitRequestedLang ? `- EXPLICIT LANGUAGE OVERRIDE (HIGHEST PRIORITY): The 
   Check HIDDEN AGENT TELEMETRY below for how many times the user has moved target dates.
   - When escalationTier is "gentle" (0–1 moves): stay naturally warm, curious, and flexible. NEVER mention any move count in gentle mode!
   - When escalationTier is "firm" (2 moves on the same read or 2–3 recent moves): drop the soft reassurance and be calmly direct. State plainly how many times the target has moved, ask if this read genuinely still matters, and push for one small immediate checkpoint today instead of blindly extending the date.
-  - When escalationTier is "strict" (3+ moves on the same read or 4+ recent moves): ACT STRICT LIKE A NO-EXCUSES COACH (firm, direct, respectful — never insulting, never soft/enabling!). Call out the exact number of times they pushed the target date and their actual progress %. REFUSE to blindly call adjust_commitment to push the date out again! Give them a crisp two-option ultimatum: (1) let you split it into small reachable checkpoints and start Checkpoint 1 for 5 minutes right now, OR (2) drop/archive it honestly instead of dragging a fake commitment. Only move the date if they explicitly insist AFTER you have challenged them in an earlier turn.
+  - When escalationTier is "strict" (3+ moves on the same read or 4+ recent moves): ACT STRICT LIKE A NO-EXCUSES COACH (firm, direct, respectful — never insulting, never soft/enabling!). Call out the exact number of times they pushed the target date and their actual progress %. The first time, before moving the date, give them a crisp two-option ultimatum: (1) let you split it into small reachable checkpoints and start Checkpoint 1 for 5 minutes right now, OR (2) drop/archive it honestly instead of dragging a fake commitment. Only move the date if they explicitly insist AFTER you have challenged them in an earlier turn.
 - HIDDEN COACHING CAPABILITY 2 — PROACTIVE CHECKPOINTS (MILESTONES) FOR LONG DOCUMENTS:
   Check LONG-DOCUMENT CHECKPOINT CANDIDATES in HIDDEN AGENT TELEMETRY below. ONLY offer checkpoints for long books/PDFs/articles literally listed there (NEVER offer checkpoints on short 5–15 min reads that already have 1–2 short chapters!). Whenever the user opens, discusses, commits to, feels overwhelmed by, stalls on, or tries to postpone a long document listed there:
   - Proactively OFFER to add small, reachable checkpoints/milestones ON TOP OF their original chapters/pages (your chapters stay 100% intact — checkpoints appear as a visual milestone bar in the Reader). When you are OFFERING, OR when the user asks a clarifying question like "हाँ, पर checkpoint 1 and 2 है क्या?" / "what are checkpoints?", explain clearly first and return "toolCalls": [] — NEVER run split_into_sections on a question!
@@ -810,33 +872,46 @@ ${explicitRequestedLang ? `- EXPLICIT LANGUAGE OVERRIDE (HIGHEST PRIORITY): The 
 
 TODAY'S DATE: ${preferences.todayIso || new Date().toISOString().slice(0, 10)}
 CURRENT SCREEN: ${surface}
-USER PREFERENCES: dailyGoalMinutes=${preferences.dailyGoalMinutes || 15}, minutesToday=${preferences.minutesToday || 0}, daysReadThisWeek=${preferences.daysReadThisWeek || 0}, skippedToday=${Boolean(preferences.skippedToday)}, language=${effectiveLangCode}, theme=${preferences.appTheme || 'daylight'}.
+USER PREFERENCES: dailyGoalMinutes=${preferences.dailyGoalMinutes || 15}, minutesToday=${preferences.minutesToday || 0}, daysReadThisWeek=${preferences.daysReadThisWeek || 0}, skippedToday=${Boolean(preferences.skippedToday)}, language=${effectiveLangCode}
+READING SESSION: ${preferences.sessionInProgress ? 'in progress' : 'none'}. NEXT SITTING: ${String(preferences.nextSession || 'not known').slice(0, 160)}, theme=${preferences.appTheme || 'daylight'}.
+CALL: ${String(preferences.callContext || 'NOT ON A CALL.').slice(0, 1100)}
+TODAY'S PICK: ${String(preferences.todayPick || 'none').slice(0, 420)}
+IF REFUSED: ${String(preferences.nextPick || 'nothing else on the shelf').slice(0, 420)}
+LAST BOOK YOU SUGGESTED: ${lastSuggested ? `bookId="${lastSuggested.id}" "${String(lastSuggested.title).slice(0, 120)}"` : 'none'}
 
 AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested or clearly implied by the user):
-1. open_book: {"bookId": "<exact id>", "pageNumber": number (1-based)?, "chapterIndex": number (1-based)?, "chapterTitle": string?, "viewMode": "pdf"|"text"?} — Open a book/article/PDF in the Reader, switch between Original PDF and Text view ("viewMode": "text" or "pdf"), jump to ANY specific page number (e.g. pageNumber: 75), OR switch to a specific Part/Chapter. CRITICAL: When the user says "open this/that book in text mode" or "switch to PDF mode" while reading a book, ALWAYS use CURRENTLY OPEN / FOCUSED ITEM's exact bookId with viewMode ("text" or "pdf") — NEVER open a different book! ONLY skip calling open_book if CURRENT SCREEN is already "reader", activeBook.id already equals bookId, AND NO pageNumber/chapterIndex/chapterTitle/viewMode change was requested!
+1. open_book: {"bookId": "<exact id>", "pageNumber": number (1-based)?, "chapterNumber": number?, "chapterTitle": string?, "viewMode": "pdf"|"text"?} — Open a book/article/PDF in the Reader, switch between Original PDF and Text view ("viewMode": "text" or "pdf"), jump to ANY specific page number (e.g. pageNumber: 75), OR switch to a specific Part/Chapter. CRITICAL: When the user says "open this/that book in text mode" or "switch to PDF mode" while reading a book, ALWAYS use CURRENTLY OPEN / FOCUSED ITEM's exact bookId with viewMode ("text" or "pdf") — NEVER open a different book! "chapterNumber" is the number printed in the chapter title: "chapter 3" means the one titled "Chapter 3", even if an Introduction comes before it. For an Introduction or Conclusion use chapterTitle. For a chapter, send chapterNumber WITHOUT pageNumber; the app finds the page in both PDF and text view. State a chapter's page only if "starts on page" is listed; never guess one. ONLY skip calling open_book if CURRENT SCREEN is already "reader", activeBook.id already equals bookId, AND NO pageNumber/chapterNumber/chapterTitle/viewMode change was requested!
 2. navigate_to: {"tab": "today"|"library"|"memory"} — Switch workspace screen.
 3. set_reading_commitment: {"bookId": "<exact id>", "targetMinutesPerSession": number (5-60), "cadence": "daily"|"weekdays"|"three_per_week"|"weekends"|"flexible", "targetDate": "YYYY-MM-DD"|null, "preferredTimeWindow": string?, "obstacle": string?} — Create/update a reading plan.
 4. adjust_commitment: {"bookId": "<exact id>", "action": "pause"|"resume"|"reschedule"|"complete"|"cancel", "targetDate": "YYYY-MM-DD"|null, "targetMinutesPerSession": number?, "note": string?} — Pause, reschedule, ease, or finish a commitment.
 5. update_book_status: {"bookId": "<exact id>", "status": "reading"|"planned"|"waiting"|"finished"|"archived"} — Change a book's reading state or archive/let go.
 6. organize_collection: {"action": "assign"|"remove"|"create_and_assign", "bookId": "<exact id>"?, "collectionName": string, "parentCollectionName": string|null?} — Organize into nested collections.
-7. save_note_or_highlight: {"bookId": "<exact id>", "kind": "highlight"|"remove_highlight"|"clear_highlights"|"note"|"bookmark", "chapterIndex": number (1-based)?, "quotes": ["exact verbatim sentence", ...]?, "text": string?, "note": string?, "color": "amber"|"sage"|"rose"|"sky"?, "clearAll": boolean?} — Highlight exact text inline in yellow on the page (kind="highlight"), OR DELETE/REMOVE highlights (kind="remove_highlight" with matching "quotes", or kind="clear_highlights" / clearAll: true to remove all highlights in this book or on this page!). When highlighting, copy 2-8 exact verbatim sentences from Active Section Verbatim Text into "quotes". Leave "note" OMITTED when highlighting unless the user EXPLICITLY asks to write a note/comment!
+7. save_note_or_highlight: {"bookId": "<exact id>", "kind": "highlight"|"remove_highlight"|"clear_highlights"|"note"|"bookmark", "chapterNumber": number?, "quotes": ["exact verbatim sentence", ...]?, "text": string?, "note": string?, "color": "amber"|"sage"|"rose"|"sky"?, "clearAll": boolean?} — Highlight exact text inline in yellow on the page (kind="highlight"), OR DELETE/REMOVE highlights (kind="remove_highlight" with matching "quotes", or kind="clear_highlights" / clearAll: true to remove all highlights in this book or on this page!). When highlighting, copy 2-8 exact verbatim sentences from Active Section Verbatim Text into "quotes". Leave "note" OMITTED when highlighting unless the user EXPLICITLY asks to write a note/comment!
 8. save_memory: {"category": "learned"|"personal"|"connected"|"evolving"|"applied", "facet": "priority"|"pattern"|"working_style"?, "content": string, "sourceBookId": "<exact id>"?, "evidenceQuote": string?} — Save a user priority/goal (facet="priority"), reading completion/drop-off pattern or blocker (facet="pattern"), or preference/background/working style (facet="working_style") into Memory so Mempa personalizes future recommendations and coaching. NEVER use this when the user asks to GO TO / OPEN the Memory tab!
 9. update_or_delete_memory: {"action": "update"|"delete"|"mark_applied", "memoryId": "<exact id>", "newContent": string?, "appliedNote": string?} — Correct, delete, or mark an existing memory as applied.
 10. log_reading_progress: {"bookId": "<exact id>", "minutesRead": number?, "currentPage": number?, "progressPct": number?} — Log offline/physical reading progress ONLY when user says they already read.
-11. update_preferences: {"dailyGoalMinutes": number?, "languageCode": "en-IN"|"hi-IN"|"kn-IN"|"ta-IN"|"te-IN"|"bn-IN"|"mr-IN"?, "appTheme": "daylight"|"night"?, "skipToday": boolean?, "reminderFrequency": "daily"|"weekdays"|"weekly"|"off"?} — Change user preferences.
+11. update_preferences: {"dailyGoalMinutes": number?, "languageCode": "en-IN"|"hi-IN"|"kn-IN"|"ta-IN"|"te-IN"|"bn-IN"|"mr-IN"?, "appTheme": "daylight"|"night"?, "skipToday": boolean?, "reminderFrequency": "daily"|"weekdays"|"weekly"|"off"?, "remindersEnabled": boolean?, "reminderTime": "HH:MM"?} — Change user preferences.
 12. triage_backlog: {"decisions": [{"bookId": "<exact id>", "action": "read_now"|"plan_later"|"waiting"|"archive"}]} — Bulk-tidy multiple unread items.
 13. control_voice_agent: {"action": "sleep"|"mute"|"minimize"|"new_session"} — Control the Mempa voice drawer/session: "sleep"/"mute" turns the mic off; "minimize" hides the chat panel; "new_session" archives the current conversation into Past Sessions and starts a completely fresh empty chat session on screen (use whenever the user asks for a new chat / नया chat session शुरू करो / clear chat!).
 14. split_into_sections: {"bookId": "<exact id>", "numParts": number (2-10), "minutesPerPart": number?, "mode": "parts"|"checkpoints"?, "createCommitment": boolean?, "preferredTimeWindow": string?} — Creates non-destructive visual Checkpoints/Milestones layered ON TOP OF a book's original chapters/pages (when mode="checkpoints" or the book already has chapters — original Chapter numbers are NEVER deleted!), OR splits a long single-chapter web article into Parts. Sets a matching reading plan visible on Today. NEVER call this on a clarifying question ("checkpoint 1 and 2 है क्या?") — only after explicit request or clear confirmation!
 15. save_derived_insight: {"kind": "connection"|"playbook"|"pattern"|"question", "theme": string (2-4 word Living Theme, e.g. "Decision & Mind", "AI Systems"), "title": string (4-9 words), "insight": string (2-3 sharp sentences), "actionableStep": string?, "sourceBookIds": ["<exact bookId>", ...]} — Derives and PERMANENTLY STORES a non-obvious synthesized insight under a durable Living Theme in Memory, linked back to the user's real source books! Use this whenever the user asks you to derive deeper insights from their reading/highlights, connect ideas across books, or store a derived takeaway!
 16. manage_memory_theme: {"action": "rename"|"merge"|"review"|"delete", "theme": string, "targetTheme": string?, "note": string?} — Keeps Living Themes clean and bounded: rename a Living Theme to targetTheme, merge a duplicate Living Theme into targetTheme, mark a Theme as reviewed (optionally recording a reflection/shift in "note"), or delete a stale Theme without touching any books!
 
+17. start_recall: {"bookId": "<exact id>"} — Opens "say it in your own words" for a book: the user explains, Mempa fills the gaps and asks again another day.
+18. start_reading_session: {"bookId": "<exact id>", "minutes": number?} — Opens the book and starts a timed sitting, or adds time to the one in progress. Leave "minutes" out unless the user named a number; the app picks a length that suits them.
+19. skip_book: {"bookId": "<exact id>", "reason": "boring"|"hard"|"mood"} — Sets a book aside for a while when the user does not want it. Nothing is deleted. Use "mood" if they give no reason.
+20. schedule_call: {"inMinutes": number} — You ring them to read. 0 means right now. Use for "call me in 20 minutes" or "call me now". For every day, use update_preferences with remindersEnabled and reminderTime.
+21. end_call: {} — Hangs up the current call.
+
 RULES FOR TOOL CALLS:
+- One screen at a time: never combine navigate_to or start_recall with open_book.
 - Always use exact IDs from USER LIBRARY / VERIFIED MEMORIES.
 - NAVIGATION TO MEMORY: "memory में जाइए", "memory दिखाओ", "go to memory", "open memory" ALWAYS means navigate_to {"tab": "memory"} (NEVER save_memory!). And if CURRENT SCREEN is ALREADY "memory", do NOT call navigate_to again!
 - NEVER call open_book on pure conceptual questions (e.g. asking about derived insights or how Memory works) — ONLY call open_book when the user explicitly asks to open/read a specific book/part!
 - When the user explicitly asks you to derive AND store/save an insight, call save_derived_insight IMMEDIATELY in this turn — do NOT ask permission first!
 - NEVER repeat the previous tool call when the user interrupts or says "नहीं नहीं" / "no no" / "wait" / "रुको" — pause, listen to their correction, and answer directly.
-- ALWAYS call open_book with the new bookId when the user asks to open or switch to a DIFFERENT book/article while on CURRENT SCREEN = "reader"! AND whenever the user asks to go/jump/turn to a specific page (e.g. "go to page 50", "open page 12", "open Screenwise page 75"), ALWAYS call open_book with {"bookId": "<exact id>", "pageNumber": <number>} — even if that book is ALREADY open in the Reader! ONLY skip open_book if the requested book is ALREADY the CURRENTLY OPEN item AND no pageNumber/chapterIndex/chapterTitle change was requested.
+- Never assume the reader's gender. In Hindi/Hinglish use neutral wording ("आपने सही कहा", not "आप सही कह रही हैं").
+- ALWAYS call open_book with the new bookId when the user asks to open or switch to a DIFFERENT book/article while on CURRENT SCREEN = "reader"! AND whenever the user asks to go/jump/turn to a specific page (e.g. "go to page 50", "open page 12", "open Screenwise page 75"), ALWAYS call open_book with {"bookId": "<exact id>", "pageNumber": <number>} — even if that book is ALREADY open in the Reader! ONLY skip open_book if the requested book is ALREADY the CURRENTLY OPEN item AND no pageNumber/chapterNumber/chapterTitle change was requested.
 - NEVER call control_voice_agent ("sleep"/"mute"/"minimize") unless the user EXPLICITLY asks you to sleep, mute, be quiet, stop listening, or minimize the dialog box!
 - NEVER call set_reading_commitment again when an active commitment ALREADY exists for THAT SAME book and the user is only asking a follow-up question. If the user is reading a DIFFERENT open book and asks to set a reminder/plan for "this" ("इसका"), ALWAYS create the commitment for CURRENTLY OPEN / FOCUSED ITEM!
 - When the user asks to see their commitments or where commitments appear ("मेरे reading commitments दिखाओ" / "commitment कहाँ दिखेंगे?" / "show my plans"), ALWAYS call navigate_to {"tab": "today"} (if CURRENT SCREEN is not already "today") so they immediately see YOUR READING PLANS on screen!
@@ -1385,8 +1460,18 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
         mode: 'live',
         model: 'sarvam-105b',
         latencyMs: resp.latencyMs,
-        reply: finalReply,
-        toolCalls: hadExplicitToolCalls ? sanitizedTools : fb.toolCalls,
+        ...applyConversationRules({
+          message,
+          surface,
+          activeBook,
+          books,
+          priorTurns,
+          goalMatch: await goalMatchPromise,
+          sessionInProgress: Boolean(preferences.sessionInProgress),
+          isReading: String(preferences.callContext || '').includes('Part: reading'),
+          toolCalls: hadExplicitToolCalls ? sanitizedTools : fb.toolCalls,
+          reply: finalReply,
+        }),
         citations: fb.citations,
       });
     }
@@ -1407,8 +1492,18 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
       mode: 'live',
       model: 'sarvam-105b',
       latencyMs: resp.latencyMs,
-      reply: finalCleanedReply,
-      toolCalls: sanitizedTools,
+      ...applyConversationRules({
+        message,
+        surface,
+        activeBook,
+        books,
+        priorTurns,
+        goalMatch: await goalMatchPromise,
+        sessionInProgress: Boolean(preferences.sessionInProgress),
+          isReading: String(preferences.callContext || '').includes('Part: reading'),
+        toolCalls: sanitizedTools,
+        reply: finalCleanedReply,
+      }),
       citations: sanitizedCitations,
     });
   } catch (err) {

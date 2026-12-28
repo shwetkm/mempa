@@ -48,9 +48,9 @@
   --radius-md: 8px;
   --radius-lg: 12px;
   --motion-state: 120ms ease-out;
-  --font-sans: 'Commissioner', -apple-system, BlinkMacSystemFont, 'Noto Sans Devanagari', sans-serif;
-  --font-serif: 'Crimson Pro', Georgia, serif;
-  --font-display: 'Crimson Pro', Georgia, serif;
+  --font-sans: 'Commissioner', -apple-system, BlinkMacSystemFont, 'Noto Sans Devanagari', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Oriya', 'Noto Sans Tamil', 'Noto Sans Telugu', sans-serif;
+  --font-serif: 'Crimson Pro', 'Noto Sans Devanagari', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Oriya', 'Noto Sans Tamil', 'Noto Sans Telugu', Georgia, serif;
+  --font-display: 'Crimson Pro', 'Noto Sans Devanagari', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Oriya', 'Noto Sans Tamil', 'Noto Sans Telugu', Georgia, serif;
   --font-mono: 'Spline Sans Mono', ui-monospace, SFMono-Regular, monospace;
   color-scheme: light;
   accent-color: #032517;

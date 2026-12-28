@@ -1,10 +1,27 @@
 {
-  "regions": ["bom1"],
+  "regions": [
+    "bom1"
+  ],
   "framework": "vite",
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|brand/|demo/|favicon\\.svg).*)",
+      "source": "/((?!api/|assets/|brand/|demo/|vad/|landing/|focus/|favicon\\.svg).*)",
       "destination": "/index.html"
     }
-  ]
+  ],
+  "functions": {
+    "api/calls/due.js": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    }
+  },
+  "schedules": {
+    "phone-calls": {
+      "schedule": "*/15 * * * *",
+      "function": "api/calls/due"
+    }
+  }
 }

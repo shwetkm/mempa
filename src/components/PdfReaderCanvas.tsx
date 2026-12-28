@@ -343,7 +343,8 @@ export function PdfReaderCanvas({
   }, [isFullscreen, currentPage, pageCount]);
 
   // Render active page on 2x Retina canvas + aligned TextLayer
-  const baseWidth = isFullscreen ? Math.min(1040, Math.max(760, window.innerWidth - 110)) : 760;
+  // On phones the page fits the screen; on larger screens it keeps a comfortable reading width.
+  const baseWidth = Math.min(isFullscreen ? 1040 : 760, Math.max(280, window.innerWidth - (window.innerWidth < 860 ? 68 : 110)));
 
   useEffect(() => {
     if (!pdfDoc) return;

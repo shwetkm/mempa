@@ -1,4 +1,6 @@
+import { getChapterPages } from './chapterNav';
 import type {
+  GoalFit,
   AssistantMessage,
   AssistantScope,
   AssistantSourceGrounding,
@@ -264,11 +266,15 @@ export function buildMemoryContextSummary(memories?: UserMemory[]): string {
     .join('\n');
 }
 
+/** `unsure` means it could not be checked; it must never be shown as praise. */
+export type RecallVerdict = 'correct' | 'partly' | 'incorrect' | 'no_answer' | 'unsure';
+
 export async function evaluateRecallWithPrismAndCompanion(params: {
   bookTitle: string;
   chapterTitle: string;
   sourcePassage: string;
   highlights: string[];
+  question: string;
   userRecall: string;
   preferredLanguage: string;
   audioLanguage?: string;
@@ -278,6 +284,7 @@ export async function evaluateRecallWithPrismAndCompanion(params: {
 }) {
   const data = await callGateway<{
     mode: 'live' | 'preview';
+    verdict: RecallVerdict;
     prism: {
       model: string;
       endpoint: string;
@@ -1598,6 +1605,23 @@ export async function refreshPersonalizationMemory(params: {
   return data;
 }
 
+/** Null means "no live answer", so the caller keeps its own matching. */
+export async function matchGoalsToBooks(goals: string[], books: Book[]): Promise<GoalFit[] | null> {
+  const sent = goals.slice(0, 8);
+  const { fits } = await callGateway<{
+    fits: Array<{ bookId: string; goalIndex: number; strength: number }> | null;
+  }>('match-goals', {
+    goals: sent,
+    books: books.slice(0, 40).map((b) => ({
+      id: b.id,
+      title: b.title,
+      author: b.author,
+      topic: [b.category, ...(b.tags || [])].filter(Boolean).join(', '),
+    })),
+  });
+  return fits && fits.map((f) => ({ bookId: f.bookId, goal: sent[f.goalIndex], strength: f.strength }));
+}
+
 export async function runVoiceAgentTurn(params: {
   message: string;
   history: Array<{ role: 'user' | 'mempa'; text: string }>;
@@ -1624,6 +1648,11 @@ export async function runVoiceAgentTurn(params: {
     daysReadThisWeek: number;
     skippedToday: boolean;
     appTheme: 'daylight' | 'candlelight';
+    nextSession?: string;
+    todayPick?: string;
+    nextPick?: string;
+    sessionInProgress?: boolean;
+    callContext?: string;
     todayIso: string;
   };
   responseLanguage: SupportedLanguageCode;
@@ -1719,6 +1748,7 @@ export async function runVoiceAgentTurn(params: {
             chapters: chapters.slice(0, 14).map((c) => ({
               id: c.id,
               title: c.title,
+              startPage: getChapterPages(c)?.start,
               minutes: c.minutes,
               completed: Boolean(c.completed),
               isActive: c.id === activeCh?.id,
@@ -1857,4 +1887,19 @@ export async function runVoiceAgentTurn(params: {
     payloadPreview: { toolCalls: data.toolCalls },
   });
   return data;
+}
+
+/** What a short reply on a call means, in any language. "other" when unsure or offline. */
+export async function readCallIntent(text: string, line: string): Promise<string> {
+  try {
+    const resp = await fetch('/api/sarvam/call-intent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, line }),
+      signal: AbortSignal.timeout(5000),
+    });
+    return resp.ok ? String((await resp.json()).intent || 'other') : 'other';
+  } catch {
+    return 'other';
+  }
 }

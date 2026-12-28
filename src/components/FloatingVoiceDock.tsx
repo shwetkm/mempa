@@ -25,6 +25,7 @@ import type {
 } from '../types/mempa';
 import { MempaPresenceRibbon, type CompanionVoiceState } from './MempaCompanionVisuals';
 import { formatTimestamp } from '../lib/srs';
+import { useT } from '../lib/uiText';
 
 type MempaAgentBarProps = {
   /** 'workspace' = bottom-center unified command bar (Today / Library / Memory). 'reader' = quiet on-demand side sheet only when opened from Reader pill. */
@@ -52,6 +53,8 @@ type MempaAgentBarProps = {
   errorMsg: string | null;
   audioOutputEnabled: boolean;
   onToggleAudioOutput: () => void;
+  handsFree: boolean;
+  onToggleHandsFree: () => void;
   onToggleMute: () => void;
   onSleep: () => void;
   onInterrupt: () => void;
@@ -60,70 +63,56 @@ type MempaAgentBarProps = {
   onNavigateTab: (tab: NavTab) => void;
 };
 
+type T = (en: string, hinglish: string) => string;
+
+/** Three things to say, never more. */
 function getContextualPrompts(
   surface: VoiceCompanionSurface,
   focusBook: Book | null,
   justAddedBook: Book | null | undefined,
+  t: T,
 ): string[] {
   if (justAddedBook) {
     return [
-      `Set a 15-minute daily plan for ${justAddedBook.title}`,
-      `Open ${justAddedBook.title} now`,
-      `Park ${justAddedBook.title} in Saved`,
+      t(`Open ${justAddedBook.title}`, `${justAddedBook.title} kholo`),
+      t(`Make an easy plan for ${justAddedBook.title}`, `${justAddedBook.title} ka aasaan plan banao`),
     ];
   }
   if (surface === 'reader' && focusBook) {
     return [
-      'Highlight the key ideas in this section',
-      'Explain the main idea here simply',
-      'Split this into 3 five-minute parts',
+      t('Explain this simply', 'Yeh simple bhasha mein samjhao'),
+      t('Highlight the main ideas here', 'Yahan ki main baatein highlight karo'),
+      t('I am done for today, test me', 'Aaj ke liye ho gaya, mujhse poochho'),
     ];
   }
   if (surface === 'library') {
     return [
-      'Pick one thing I can read in 10 minutes',
-      'Organize my unshelved items into collections',
-      'Archive items I have not started',
+      t('Pick something I can read in 10 minutes', 'Kuch batao jo 10 minute mein padh sakun'),
+      t('Which books should I let go of?', 'Kaunsi books hata deni chahiye?'),
     ];
   }
   if (surface === 'memory') {
     return [
-      'Prioritize my top 3 reads based on my current goals',
-      'Remember that I read best in short 10-minute sessions',
-      'What makes me drop off on longer reads?',
+      t('Test me on something I read', 'Jo padha hai, usse kuch poochho'),
+      t('What makes me stop reading?', 'Meri padhai kyun ruk jaati hai?'),
     ];
   }
   return [
-    'Open my current read',
-    'Make today a lighter 10-minute session',
-    'Go to Library',
-    'Go to Memory',
+    t('What should I read today?', 'Aaj kya padhun?'),
+    t('I only have 10 minutes', 'Mere paas sirf 10 minute hain'),
+    t('Test me on something I read', 'Jo padha hai, usse kuch poochho'),
   ];
 }
 
-function getBarPlaceholder(
-  surface: VoiceCompanionSurface,
-  isLive: boolean,
-  voiceState: CompanionVoiceState,
-): string {
-  if (voiceState === 'thinking') return 'Working on it…';
-  if (voiceState === 'speaking') return 'Mempa is speaking — interrupt anytime…';
-  if (isLive) return 'Listening — speak naturally, or say “go to sleep” / “so jao” to mute…';
-  if (surface === 'library') return 'Or type to find a read, organize, or tidy…';
-  if (surface === 'memory') return 'Or type a priority, pattern, or preference…';
-  return 'Or type a request — open, plan, or split…';
+function getBarPlaceholder(t: T, isLive: boolean, voiceState: CompanionVoiceState): string {
+  if (voiceState === 'thinking') return t('One moment…', 'Ek second…');
+  if (voiceState === 'speaking') return t('Mempa is speaking', 'Mempa bol rahi hai');
+  if (isLive) return t('Go ahead, Mempa is listening', 'Boliye, Mempa sun rahi hai');
+  return t('Or type: “What should I read today?”', 'Ya type karo: “Aaj kya padhun?”');
 }
 
-function getContextSubtitle(
-  surface: VoiceCompanionSurface,
-  focusBook: Book | null,
-  justAddedBook?: Book | null,
-): string {
-  if (justAddedBook) return `Added · ${justAddedBook.title}`;
-  if (focusBook) return focusBook.title;
-  if (surface === 'library') return 'Library · collections & shelf';
-  if (surface === 'memory') return 'Memory · priorities & preferences';
-  return 'Today · reading desk';
+function getContextSubtitle(focusBook: Book | null, justAddedBook?: Book | null): string {
+  return justAddedBook?.title || focusBook?.title || '';
 }
 
 export function FloatingVoiceDock({
@@ -151,6 +140,8 @@ export function FloatingVoiceDock({
   errorMsg,
   audioOutputEnabled,
   onToggleAudioOutput,
+  handsFree,
+  onToggleHandsFree,
   onToggleMute,
   onSleep,
   onInterrupt,
@@ -158,13 +149,14 @@ export function FloatingVoiceDock({
   onOpenBook,
   onNavigateTab,
 }: MempaAgentBarProps) {
+  const t = useT();
   const [draft, setDraft] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const isLive = alwaysOnActive && !micMuted;
   const recentTurns = turns.slice(-12);
   const pastSessions = sessions.filter((s) => s.turns.length > 0);
-  const prompts = getContextualPrompts(surface, focusBook, justAddedBook);
+  const prompts = getContextualPrompts(surface, focusBook, justAddedBook, t);
 
   useEffect(() => {
     if (open && scrollRef.current) {
@@ -207,7 +199,7 @@ export function FloatingVoiceDock({
       {historyOpen && pastSessions.length > 0 && onSelectSession && (
         <div className="floating-voice-history-panel">
           <span className="font-mono-sm" style={{ color: 'var(--brand-forest)' }}>
-            PAST SESSIONS (MEMPA REMEMBERS ALL)
+            {t('Earlier chats', 'Pehle ki baatein')}
           </span>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', maxBlockSize: '140px', overflowY: 'auto' }}>
             {pastSessions.map((s) => (
@@ -268,8 +260,7 @@ export function FloatingVoiceDock({
       {justAddedBook && (
         <div className="floating-voice-bubble mempa">
           <p style={{ margin: 0 }}>
-            Added <strong>{justAddedBook.title}</strong>. Want to jump in now, set a light daily
-            plan, or park it in Saved?
+            <strong>{justAddedBook.title}</strong> {t('is on your shelf. Shall we start?', 'shelf par aa gayi. Shuru karein?')}
           </p>
         </div>
       )}
@@ -277,9 +268,7 @@ export function FloatingVoiceDock({
       {recentTurns.length === 0 && !justAddedBook ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
           <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-            {mode === 'reader'
-              ? 'Speak or type to highlight passages inline, explain an idea, bookmark your spot, or split into smaller parts.'
-              : 'Your single voice companion across Mempa — open reads, split long articles, organize collections, derive Memory insights, or switch views hands-free.'}
+            {t('Ask in any language. Try one of these:', 'Kisi bhi bhasha mein poochho. Jaise:')}
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
             {prompts.map((p) => (
@@ -350,6 +339,10 @@ export function FloatingVoiceDock({
           {errorMsg}
         </div>
       )}
+      <label className="dock-handsfree">
+        <input type="checkbox" checked={handsFree} onChange={onToggleHandsFree} />
+        {t('Keep listening after each reply', 'Har jawab ke baad sunte raho')}
+      </label>
     </div>
   );
 
@@ -373,7 +366,7 @@ export function FloatingVoiceDock({
                   textOverflow: 'ellipsis',
                 }}
               >
-                {getContextSubtitle(surface, focusBook, justAddedBook)}
+                {getContextSubtitle(focusBook, justAddedBook)}
               </span>
             </div>
           </div>
@@ -433,8 +426,8 @@ export function FloatingVoiceDock({
             type="button"
             className={`floating-voice-mic ${isLive ? 'live' : ''}`}
             onClick={handlePrimaryMicClick}
-            title={isLive ? 'Tap to sleep — or say “go to sleep” / “so jao”' : 'Tap to wake Mempa'}
-            aria-label={isLive ? 'Put Mempa to sleep' : 'Wake Mempa'}
+            
+            aria-label={isLive ? 'Turn the mic off' : 'Talk to Mempa'}
             style={{
               boxShadow: isLive
                 ? `0 0 0 ${Math.round(4 + micLevel * 12)}px rgba(253, 111, 73, 0.3)`
@@ -454,14 +447,14 @@ export function FloatingVoiceDock({
             <MempaPresenceRibbon state={voiceState} compact />
             <span style={{ fontSize: '0.73rem', color: '#d5fae2' }}>
               {voiceState === 'speaking'
-                ? 'Speaking · tap stop to interrupt'
+                ? t('Tap to stop Mempa', 'Rokne ke liye tap karo')
                 : voiceState === 'thinking'
-                  ? 'Working on it…'
+                  ? t('One moment…', 'Ek second…')
                   : !isLive
-                    ? 'Asleep · Tap mic to wake'
+                    ? t('Tap the mic and speak', 'Mic dabao aur bolo')
                     : vadSpeechActive
-                      ? 'Hearing you…'
-                      : 'Listening · say “go to sleep” or “so jao” to mute'}
+                      ? t('Listening…', 'Sun rahi hoon…')
+                      : t('Go ahead, Mempa is listening', 'Boliye, Mempa sun rahi hai')}
             </span>
           </div>
 
@@ -472,7 +465,7 @@ export function FloatingVoiceDock({
               style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
               onClick={onSleep}
             >
-              <MicOff size={11} /> Sleep
+              <MicOff size={11} /> {t('Stop', 'Band')}
             </button>
           )}
         </div>
@@ -501,6 +494,15 @@ export function FloatingVoiceDock({
     );
   }
 
+  // Reading starts from Today, so out here Mempa is one small button until someone needs it.
+  if (!open && !isLive && voiceState === 'idle') {
+    return (
+      <button type="button" className="ask-mempa" onClick={handlePrimaryMicClick} aria-label={t('Ask Mempa', 'Mempa se poochho')}>
+        <Mic size={20} aria-hidden="true" /> <span>{t('Ask Mempa', 'Mempa se poochho')}</span>
+      </button>
+    );
+  }
+
   // WORKSPACE AGENT-CENTRIC MODE: ONE persistent bottom-center Command Bar + upward Drawer
   return (
     <div className="mempa-agent-dock-wrap" aria-label="Mempa Agent">
@@ -521,7 +523,7 @@ export function FloatingVoiceDock({
                   textOverflow: 'ellipsis',
                 }}
               >
-                · {getContextSubtitle(surface, focusBook, justAddedBook)}
+                {getContextSubtitle(focusBook, justAddedBook)}
               </span>
             </div>
 
@@ -589,10 +591,10 @@ export function FloatingVoiceDock({
             voiceState === 'speaking' || voiceState === 'thinking'
               ? 'Stop Mempa'
               : isLive
-                ? 'Put Mempa to sleep and mute mic'
+                ? 'Turn the mic off'
                 : 'Talk to Mempa'
           }
-          title={isLive ? 'Tap to put Mempa to sleep' : 'Tap to speak with Mempa'}
+          
           style={{
             boxShadow: isLive
               ? `0 0 0 ${Math.round(4 + micLevel * 12)}px rgba(253, 111, 73, 0.36)`
@@ -608,12 +610,12 @@ export function FloatingVoiceDock({
           </span>
           <span className="mempa-agent-mic-label">
             {voiceState === 'speaking'
-              ? 'Stop'
+              ? t('Stop', 'Roko')
               : voiceState === 'thinking'
-                ? 'Thinking…'
+                ? t('Thinking…', 'Soch rahi hoon…')
                 : isLive
-                  ? 'Listening'
-                  : 'Talk to Mempa'}
+                  ? t('Listening', 'Sun rahi hoon')
+                  : t('Talk to Mempa', 'Mempa se bolo')}
           </span>
         </button>
 
@@ -624,11 +626,10 @@ export function FloatingVoiceDock({
               type="button"
               className="mempa-agent-sleep-chip"
               onClick={onSleep}
-              aria-label="Put Mempa to sleep"
-              title="Put Mempa to sleep (or say 'sleep' / 'chup')"
+              aria-label="Turn the mic off"
             >
               <MicOff size={12} />
-              <span>Sleep</span>
+              <span>{t('Mic off', 'Mic band')}</span>
             </button>
           </div>
         )}
@@ -646,7 +647,7 @@ export function FloatingVoiceDock({
                   // Let the user type cleanly without forcefully covering the view unless they expand or submit
                 }
               }}
-              placeholder={getBarPlaceholder(surface, isLive, voiceState)}
+              placeholder={getBarPlaceholder(t, isLive, voiceState)}
               aria-label="Ask Mempa"
             />
           )}
@@ -669,11 +670,8 @@ export function FloatingVoiceDock({
             aria-label={open ? 'Collapse Mempa conversation' : 'Open Mempa conversation'}
             title={open ? 'Collapse conversation' : 'Open conversation & history'}
           >
-            <span className="mempa-agent-expand-label">{open ? 'Hide' : 'Chat'}</span>
-            {!open && turns.length > 0 && (
-              <span className="mempa-agent-count">{turns.length}</span>
-            )}
-            {open ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+            <span className="mempa-agent-expand-label">{open ? t('Hide', 'Chhupao') : t('Chat', 'Chat')}</span>
+                        {open ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
           </button>
         )}
       </form>

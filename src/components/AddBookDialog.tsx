@@ -1,3 +1,4 @@
+import { LANGUAGE_CHOICES } from '../lib/languages';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   BookMarked,
@@ -40,6 +41,8 @@ export type ImportSourceTab = 'pdf' | 'physical' | 'kindle' | 'epub' | 'url' | '
 type AddBookDialogProps = {
   open: boolean;
   initialMode?: ImportSourceTab;
+  /** A title the reader already told Mempa */
+  initialTitle?: string;
   defaultReadingMode?: ReadingMode;
   collections: Collection[];
   defaultCollectionId?: string | null;
@@ -79,13 +82,7 @@ const GENRE_PRESETS = [
 
 const EXPLAIN_LANG_OPTIONS: Array<{ code: '' | SupportedLanguageCode; label: string }> = [
   { code: '', label: 'Use global default' },
-  { code: 'en-IN', label: 'English' },
-  { code: 'hi-IN', label: 'Hindi (हिन्दी)' },
-  { code: 'kn-IN', label: 'Kannada (ಕನ್ನಡ)' },
-  { code: 'ta-IN', label: 'Tamil (தமிழ்)' },
-  { code: 'te-IN', label: 'Telugu (తెలుగు)' },
-  { code: 'bn-IN', label: 'Bengali (বাংলা)' },
-  { code: 'mr-IN', label: 'Marathi (मराठी)' },
+  ...LANGUAGE_CHOICES,
 ];
 
 function normalizeUrlForCompare(raw: string): string {
@@ -133,6 +130,7 @@ function extractKeyterms(title: string, blocks: ReaderBlock[]): string[] {
 export function AddBookDialog({
   open,
   initialMode = 'pdf',
+  initialTitle = '',
   defaultReadingMode = 'remember',
   collections,
   defaultCollectionId = null,
@@ -243,6 +241,7 @@ export function AddBookDialog({
     if (!dialog) return;
     if (open && !dialog.open) {
       const startTab = initialMode === 'epub' ? 'kindle' : initialMode;
+      if (initialTitle) setBookTitleInput(initialTitle);
       setTab(startTab);
       setSourceType(
         startTab === 'physical'
@@ -275,7 +274,7 @@ export function AddBookDialog({
     } else if (!open && dialog.open) {
       dialog.close();
     }
-  }, [open, initialMode, defaultTargetBookId, defaultCollectionId, defaultReadingMode, collections, books.length]);
+  }, [open, initialMode, initialTitle, defaultTargetBookId, defaultCollectionId, defaultReadingMode, collections, books.length]);
 
   // Sync reading style automatically when the chosen collection carries its own default style
   useEffect(() => {

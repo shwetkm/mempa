@@ -1,0 +1,85 @@
+import { getVerifiedSession } from '../_lib/authSession.js';
+import { cleanDevice, publicPushKey } from '../_lib/push.js';
+import { readJsonBody } from '../_lib/sarvamClient.js';
+import { callMode, callStore, cleanDetails, cleanNumber, isAllowedNumber, isCallableTime, localNow, placeCall, ringPerson, settleCall } from '../_lib/phoneCalls.js';
+
+/** A time that has already passed today starts tomorrow, instead of ringing the moment it is saved. */
+function calledOnFor(time, zone) {
+  const now = localNow(zone);
+  const [h, m] = time.split(':').map(Number);
+  return now.minute >= h * 60 + m ? now.date : null;
+}
+
+const describe = (row) =>
+  row && {
+    ending: row.number.slice(-4),
+    time: row.time,
+    daily: row.daily !== false,
+    lastStatus: row.lastStatus || null,
+    lastReply: row.lastReply || null,
+    lastAt: row.lastAt ? new Date(row.lastAt).toISOString() : null,
+    nextCallAt: row.nextCallAt ? new Date(row.nextCallAt).toISOString() : null,
+  };
+
+/** GET: is a call set up, and how did the last one go? POST: ring now, save the daily call, or update today's page. DELETE: stop and forget the number. */
+export default async function handler(req, res) {
+  const session = getVerifiedSession(req);
+  if (!session) return res.status(401).json({ error: 'Please sign in first.' });
+  const mode = callMode();
+  if (mode === 'off') return res.status(200).json({ mode, canSave: false, saved: null });
+
+  // Everyone on the live demo shares one account, so a number saved there would be seen by the next visitor.
+  const canSave = session.provider !== 'demo' || !process.env.VERCEL;
+  const userId = String(session.sub);
+  try {
+    const store = canSave ? await callStore() : null;
+    const status = async (extra = {}) =>
+      res.status(200).json({ mode, canSave: Boolean(store), saved: store ? describe(await settleCall(store, await store.get(userId))) : null, pushKey: store ? await publicPushKey() : null, ...extra });
+    if (req.method === 'GET') return await status();
+    if (req.method === 'DELETE') {
+      if (store) await store.remove(userId);
+      return await status();
+    }
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+    const body = readJsonBody(req);
+    const details = cleanDetails(body);
+    const row = store ? await store.get(userId) : null;
+    if (body.action === 'update') {
+      if (row) {
+        const time = details.time || row.time;
+        await store.save(userId, { ...details, time, ...(time !== row.time ? { calledOn: calledOnFor(time, details.zone) } : {}) });
+      }
+      return await status();
+    }
+
+    if (body.action === 'device') {
+      const device = cleanDevice(body.device);
+      if (!device || !row) return res.status(400).json({ error: 'device' });
+      await store.save(userId, { devices: [device, ...(row.devices || []).filter((d) => d.endpoint !== device.endpoint)].slice(0, 4) });
+      return await status();
+    }
+
+    // Someone already set up does not have to type the number again.
+    const number = body.phone ? cleanNumber(body.phone) : row?.number;
+    if (!number) return res.status(400).json({ error: 'number' });
+    if (!row && body.agreed !== true) return res.status(400).json({ error: 'agree' });
+    if (mode === 'on' && !isAllowedNumber(number)) return res.status(403).json({ error: 'not_listed' });
+    if (body.action === 'now') {
+      if (!store) return await status({ call: await placeCall({ userId, number, details }) });
+      if (row?.lastStatus === 'ringing' && (await settleCall(store, row))?.lastStatus === 'ringing') return await status();
+      await store.save(userId, { ...details, time: details.time || row?.time || '21:00', number, daily: row ? row.daily !== false : false, nextCallAt: null, tries: 0 });
+      return await status({ call: await ringPerson(store, await store.get(userId)) });
+    }
+    if (body.action === 'save') {
+      if (!store) return res.status(403).json({ error: 'account' });
+      if (!details.time || !isCallableTime(details.time)) return res.status(400).json({ error: 'time' });
+      await store.save(userId, { ...details, number, daily: true, calledOn: calledOnFor(details.time, details.zone) });
+      return await status();
+    }
+    return res.status(400).json({ error: 'Unknown action.' });
+  } catch (err) {
+    console.error('[phone call]', err instanceof Error ? err.message : err);
+    return res.status(500).json({ error: 'failed' });
+  }
+}

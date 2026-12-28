@@ -112,6 +112,21 @@ export async function signInWithDemoCredentials(
   return data.user as AuthUser;
 }
 
+/** One-click visit with ready-made sample books. Nothing to type, nothing to remember. */
+export async function signInAsGuest(): Promise<AuthUser> {
+  const res = await fetch(`${apiBase()}/api/auth/demo`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ guest: true }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.authenticated || !data.user) {
+    throw new Error(data.error || 'The demo could not open. Please try again.');
+  }
+  return data.user as AuthUser;
+}
+
 export function enterLocalPreviewSession(): AuthUser {
   const user: AuthUser = {
     id: 'local-preview-reader',

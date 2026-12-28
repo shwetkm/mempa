@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Mempa Read — AI reading companion that helps you read more books and actually remember them, powered end-to-end by Sarvam AI.",
   "scripts": {
+    "translate": "node scripts/translate.mjs",
     "dev": "vite",
     "ws-relay": "node ws-relay/server.mjs",
     "build": "tsc --noEmit && vite build",
@@ -13,16 +14,22 @@
     "db:rollback": "node db/migrate.mjs down"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "0.10.32",
     "@neondatabase/serverless": "^1.2.2",
+    "@ricky0123/vad-web": "^0.0.31",
     "@types/katex": "^0.16.8",
+    "@vercel/schedules": "^0.1.0",
     "fflate": "^0.8.4",
     "katex": "^0.19.1",
     "lucide-react": "^0.511.0",
+    "onnxruntime-web": "^1.31.1",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^22.15.3",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",

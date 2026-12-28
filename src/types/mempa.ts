@@ -111,7 +111,12 @@ export type VoiceAgentToolCall = {
     | 'control_voice_agent'
     | 'split_into_sections'
     | 'save_derived_insight'
-    | 'manage_memory_theme';
+    | 'manage_memory_theme'
+    | 'start_recall'
+    | 'start_reading_session'
+    | 'skip_book'
+    | 'schedule_call'
+    | 'end_call';
   args: Record<string, unknown>;
 };
 
@@ -269,6 +274,26 @@ export type ReadingSessionRecord = {
   format?: BookFormat;
 };
 
+/** One real sitting: what was planned and what actually happened. Sets the length of the next one. */
+export type GuidedSession = {
+  id: string;
+  bookId: string;
+  localDate: string;
+  startedAt: string;
+  plannedMinutes: number;
+  readMinutes: number;
+  pagesRead: number;
+  outcome: 'finished' | 'extended' | 'stopped';
+  viaCall: boolean;
+};
+
+export type BookSkipReason = 'boring' | 'hard' | 'mood';
+
+/** "Not this one", and why. At most one per book. */
+export type BookSkip = { bookId: string; reason: BookSkipReason; at: string };
+
+export type GoalFit = { bookId: string; goal: string; strength: number };
+
 export type AppFeedbackEntry = {
   id: string;
   rating: 'helpful' | 'okay' | 'friction';
@@ -294,7 +319,8 @@ export type UserMemory = {
   updatedAt: string;
 };
 export type ReaderType = 'deep-learner' | 'essay-collector' | 'researcher' | 'leisure' | 'bilingual';
-export type SupportedLanguageCode = 'en-IN' | 'hi-IN' | 'kn-IN' | 'ta-IN' | 'te-IN' | 'bn-IN' | 'mr-IN';
+export type SupportedLanguageCode =
+  | 'en-IN' | 'hi-IN' | 'bn-IN' | 'gu-IN' | 'kn-IN' | 'ml-IN' | 'mr-IN' | 'od-IN' | 'pa-IN' | 'ta-IN' | 'te-IN';
 export type ExplanationStyle = 'code-mixed' | 'modern-colloquial' | 'formal';
 
 export type BookFormat =
@@ -417,6 +443,8 @@ export type LanguagePreferences = {
   preferredExplanationStyle: ExplanationStyle;
   preferredAudioLanguage: SupportedLanguageCode;
   preferredTtsSpeaker: string;
+  /** The screen language these were last matched to */
+  screenLang?: string;
 };
 
 export type ReviewSurface =
@@ -702,6 +730,9 @@ export type Book = {
   lastOpenedAt?: string;
   firstEncounteredAt?: string;
   lastPdfPage?: number;
+  /** Pages already read when page-by-page tracking began, and the pages read since (see pdfProgress.ts) */
+  pdfReadBase?: number;
+  pdfReadPages?: number[];
   lastScrollPct?: number;
   lastBlockId?: string;
   finished?: boolean;
@@ -838,6 +869,12 @@ export type MempaReadState = {
   knowledgeBriefs?: KnowledgeBrief[];
   assistantThreads?: AssistantConversation[];
   readingSessions?: ReadingSessionRecord[];
+  guidedSessions?: GuidedSession[];
+  bookSkips?: BookSkip[];
+  /** Sarvam's matches, kept until the goals or the shelf change */
+  goalFits?: { key: string; fits: GoalFit[] };
+  /** The reader deleted the learned rhythm, so Mempa stops writing it down */
+  rhythmMemoryOff?: boolean;
   readingCommitments?: ReadingCommitment[];
   voiceCompanionTurns?: VoiceCompanionTurn[];
   voiceChatSessions?: VoiceChatSession[];

@@ -13,7 +13,6 @@ import {
   MoreHorizontal,
   Plus,
   Search,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import type {
@@ -48,6 +47,7 @@ import {
   assessBookWithPersonalization,
   type PersonalizationProfile,
 } from '../lib/personalizationMemory';
+import { useT } from '../lib/uiText';
 import { MarginTickRuler, type CompanionVoiceState } from './MempaCompanionVisuals';
 
 type BookshelfViewProps = {
@@ -137,6 +137,7 @@ export function BookshelfView({
   onToggleFinishBook,
   onDeleteBook,
 }: BookshelfViewProps) {
+  const t = useT();
   const [statusFilter, setStatusFilter] = useState<SimpleStatusFilter>('all');
   const [query, setQuery] = useState('');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -277,7 +278,7 @@ export function BookshelfView({
         <aside className="library-collections-rail" aria-label="Collections">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBlockEnd: '0.45rem' }}>
             <span className="font-mono-sm" style={{ color: 'var(--ink-muted)', letterSpacing: '0.07em' }}>
-              COLLECTIONS
+              {t('Shelves', 'Shelves')}
             </span>
             <button
               type="button"
@@ -313,7 +314,7 @@ export function BookshelfView({
             onClick={() => onSelectCollection('all')}
           >
             <Layers size={13} aria-hidden="true" />
-            <span className="rail-col-name">All items</span>
+            <span className="rail-col-name">{t('All books', 'Sab books')}</span>
             <span className="rail-col-count">{activeBooks.length}</span>
           </button>
 
@@ -324,7 +325,7 @@ export function BookshelfView({
               onClick={() => onSelectCollection('__unsorted__')}
             >
               <Inbox size={13} aria-hidden="true" />
-              <span className="rail-col-name">Uncategorized</span>
+              <span className="rail-col-name">{t('No shelf', 'Bina shelf')}</span>
               <span className="rail-col-count">{unsortedCount}</span>
             </button>
           )}
@@ -334,7 +335,7 @@ export function BookshelfView({
           </div>
 
           <p style={{ margin: '0.85rem 0 0', fontSize: '0.74rem', color: 'var(--ink-muted)', lineHeight: 1.45 }}>
-            Tip: You can also ask Mempa by voice to create folders or file books for you.
+            {t('You can also ask Mempa to sort your books.', 'Mempa se bhi books lagwa sakte ho.')}
           </p>
         </aside>
 
@@ -343,7 +344,7 @@ export function BookshelfView({
           {/* Clean Header Row */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
             <h1 className="today-display-h1" style={{ margin: 0, fontFamily: 'var(--font-serif)', fontWeight: 600 }}>
-              Library
+              {t('My books', 'Meri books')}
             </h1>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -363,7 +364,7 @@ export function BookshelfView({
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search library…"
+                  placeholder={t('Find a book', 'Book dhoondho')}
                   aria-label="Search library"
                   className="commitment-date-input"
                   style={{ paddingInlineStart: '2rem', inlineSize: '200px' }}
@@ -372,12 +373,12 @@ export function BookshelfView({
 
               {onOpenBacklogReset && counts.saved >= 4 && (
                 <button type="button" className="btn btn-soft btn-sm" onClick={onOpenBacklogReset}>
-                  <Sparkles size={13} /> Tidy backlog
+                  {t('Clear the pile', 'Dher saaf karo')}
                 </button>
               )}
 
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenAddBook('url')}>
-                <Plus size={14} /> Add
+              <button type="button" className="btn btn-primary btn-sm shelf-add" onClick={() => onOpenAddBook('url')}>
+                <Plus size={14} /> {t('Add', 'Daalo')}
               </button>
             </div>
           </div>
@@ -389,7 +390,7 @@ export function BookshelfView({
               className={`commitment-chip ${selectedCollectionId === 'all' ? 'selected' : ''}`}
               onClick={() => onSelectCollection('all')}
             >
-              All ({activeBooks.length})
+              {t('All shelves', 'Sab shelves')}
             </button>
             {collectionOptions.map((opt) => (
               <button
@@ -408,10 +409,10 @@ export function BookshelfView({
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }} role="tablist" aria-label="Reading state">
               {(
                 [
-                  ['all', `All · ${activeBooks.length}`],
-                  ['reading', `Reading · ${counts.reading}`],
-                  ['saved', `Saved · ${counts.saved}`],
-                  ['done', `Done · ${counts.done}`],
+                  ['all', `${t('All', 'Sab')} ${activeBooks.length}`],
+                  ['reading', `${t('Reading', 'Padh rahe')} ${counts.reading}`],
+                  ['saved', `${t('Not started', 'Shuru nahi')} ${counts.saved}`],
+                  ['done', `${t('Finished', 'Poori')} ${counts.done}`],
                 ] as const
               ).map(([key, label]) => (
                 <button
@@ -450,7 +451,7 @@ export function BookshelfView({
                 Nothing here yet
               </strong>
               <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-secondary)', maxInlineSize: '360px' }}>
-                Add a link, PDF, or book — or ask Mempa to move items into this collection.
+                {t('Add a link, a PDF or a paper book.', 'Link, PDF ya kaagaz wali book daalo.')}
               </p>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenAddBook('url')}>
                 <Plus size={14} /> Add something to read
@@ -485,20 +486,20 @@ export function BookshelfView({
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
                         <span className="font-mono-sm" style={{ color: commitment ? 'var(--brand-coral)' : 'var(--ink-muted)', textTransform: 'uppercase' }}>
                           {commitment
-                            ? `${commitment.targetMinutesPerSession}m plan`
+                            ? `${commitment.targetMinutesPerSession} min plan`
                             : SOURCE_TYPE_META[inferSourceType(book)].shortLabel}
                         </span>
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
                           {priorityMatch && (
                             <span
                               className="library-priority-pill"
-                              title={`Matches priority: ${priorityMatch}`}
+                              title={priorityMatch}
                             >
-                              Priority match
+                              {t('For your goal', 'Aapke goal ke liye')}
                             </span>
                           )}
                           <span className="font-mono-sm" style={{ color: 'var(--ink-muted)' }}>
-                            {status === 'finished' ? 'Done' : book.progressPct > 0 ? `${book.progressPct}%` : 'Saved'}
+                            {status === 'finished' ? t('Finished', 'Poori') : book.progressPct > 0 ? `${book.progressPct}%` : t('Not started', 'Shuru nahi')}
                           </span>
                         </div>
                       </div>
@@ -534,7 +535,7 @@ export function BookshelfView({
                         style={{ padding: '0.15rem 0.35rem', color: 'var(--brand-forest)', fontWeight: 600, fontSize: '0.78rem' }}
                         onClick={() => onOpenBook(book.id, false)}
                       >
-                        {book.progressPct > 0 && !book.finished ? 'Continue →' : 'Read →'}
+                        {book.progressPct > 0 && !book.finished ? t('Continue', 'Aage padho') : t('Read', 'Padho')}
                       </button>
 
                       <div style={{ position: 'relative' }}>
@@ -564,7 +565,7 @@ export function BookshelfView({
                                   onOpenCommitment(book);
                                 }}
                               >
-                                <Calendar size={13} /> {commitment ? 'Adjust plan' : 'Commit to finish'}
+                                <Calendar size={13} /> {commitment ? 'Change plan' : 'Make a plan'}
                               </button>
                             )}
 
@@ -601,7 +602,7 @@ export function BookshelfView({
                                 onToggleFinishBook(book.id);
                               }}
                             >
-                              <CheckCircle2 size={13} /> {book.finished ? 'Mark reading' : 'Mark done'}
+                              <CheckCircle2 size={13} /> {book.finished ? 'Not finished yet' : 'I finished it'}
                             </button>
 
                             <button

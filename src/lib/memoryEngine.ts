@@ -98,11 +98,12 @@ export function collectUnifiedStructuredMemories(params: {
       derived.push({
         id: recallMemId,
         category: hasApplied ? 'applied' : 'learned',
-        origin: 'user_said',
+        // The reader's own words are the memory. Mempa's one-line summary is only a fallback, and labelled as ours.
+        origin: r.transcript?.trim() ? 'user_said' : 'system_inferred',
         epistemicStage: hasApplied ? 'applied' : 'recalled',
         content: hasApplied
-          ? `${r.memoryCrystal || r.transcript} — Applied: ${r.userApplicationExample}`
-          : r.memoryCrystal || r.transcript,
+          ? `${r.transcript?.trim() || r.memoryCrystal} — Applied: ${r.userApplicationExample}`
+          : r.transcript?.trim() || r.memoryCrystal,
         evidenceQuote: r.sourceQuote || r.transcript.slice(0, 180),
         sourceBookId: r.bookId,
         sourceBookTitle: r.bookTitle,

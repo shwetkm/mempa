@@ -52,10 +52,12 @@ export default async function handler(req, res) {
   let usedPgVector = false;
   try {
     const authUser = getVerifiedSession(req);
-    const sql = authUser?.sub ? await getMempaSqlClient() : null;
+    // Guests share one demo identity, so they never read from the shared database.
+    const isGuest = authUser?.provider === 'demo';
+    const sql = authUser?.sub && !isGuest ? await getMempaSqlClient() : null;
     if (sql && authUser?.sub) {
       const dbRes = await semanticSearchMempa(sql, {
-        userId: authUser.sub,
+        userId: `google:${authUser.sub}`, // must match the key used by readloop-sync
         query,
         limit: Math.min(8, limit),
       });

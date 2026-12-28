@@ -117,7 +117,7 @@ export function computeWordOverlap(sourceText, recallText) {
     new Set(
       String(value || '')
         .toLowerCase()
-        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+        .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
         .split(/\s+/)
         .filter((w) => w.length >= 3 && !stop.has(w)),
     );

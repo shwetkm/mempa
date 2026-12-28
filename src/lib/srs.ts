@@ -93,7 +93,9 @@ export function computePrismSrsSchedule(
  */
 export function isBookDueNow(book: Book, nowMs = Date.now()): boolean {
   if (book.archived) return false;
-  if (book.readingMode === 'leisure' || book.readingMode === 'reflect') return false;
+  if (book.readingMode === 'leisure') return false;
+  // Light-reflection books are only asked about once the reader has chosen to explain them.
+  if (book.readingMode === 'reflect' && !book.dueAt) return false;
   if (book.snoozedUntil) {
     const snoozeMs = Date.parse(book.snoozedUntil);
     if (!Number.isNaN(snoozeMs) && nowMs < snoozeMs) return false;

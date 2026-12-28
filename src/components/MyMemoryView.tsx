@@ -1,3 +1,4 @@
+import { LANGUAGE_CHOICES } from '../lib/languages';
 import { useMemo, useState } from 'react';
 import {
   BookOpen,
@@ -42,6 +43,8 @@ import {
 import { collectUnifiedStructuredMemories } from '../lib/memoryEngine';
 import { buildLivingThemes, exportMemoryAsMarkdown } from '../lib/memoryThemes';
 import { formatTimestamp } from '../lib/srs';
+import { useT } from '../lib/uiText';
+import { RememberedIdeas } from './RememberedIdeas';
 
 type MyMemoryViewProps = {
   books: Book[];
@@ -59,6 +62,7 @@ type MyMemoryViewProps = {
   derivedInsights: DerivedInsight[];
   livingThemeSyntheses?: Record<string, LivingThemeSynthesis>;
   refreshingPersonalization?: boolean;
+  onSayAgain: (book: Book, chapterId?: string) => void;
   onRefreshPersonalization?: () => void;
   onAskMempaPrioritize?: (prompt: string) => void;
   onOpenSettings?: () => void;
@@ -77,15 +81,7 @@ type MyMemoryViewProps = {
   onOpenBook: (bookId: string) => void;
 };
 
-const LANG_DISPLAY: Record<string, string> = {
-  'en-IN': 'English',
-  'hi-IN': 'English · हिन्दी',
-  'kn-IN': 'ಕನ್ನಡ · English',
-  'ta-IN': 'தமிழ் · English',
-  'te-IN': 'తెలుగు · English',
-  'bn-IN': 'বাংলা · English',
-  'mr-IN': 'मराठी · English',
-};
+const LANG_DISPLAY: Record<string, string> = Object.fromEntries(LANGUAGE_CHOICES.map((l) => [l.code, l.label]));
 
 const OBS_TONE: Record<ObservedReadingPattern['kind'], string> = {
   finish_driver: 'forest',
@@ -95,6 +91,7 @@ const OBS_TONE: Record<ObservedReadingPattern['kind'], string> = {
 };
 
 export function MyMemoryView({
+  onSayAgain,
   books,
   collections,
   recalls,
@@ -119,6 +116,7 @@ export function MyMemoryView({
   onDeleteUserMemory,
   onOpenBook,
 }: MyMemoryViewProps) {
+  const t = useT();
   const [priorityDraft, setPriorityDraft] = useState('');
   const [patternDraft, setPatternDraft] = useState('');
   const [styleDraft, setStyleDraft] = useState('');
@@ -302,17 +300,20 @@ export function MyMemoryView({
 
   return (
     <div className="page-container memory-simple-shell">
-      {/* Clean Header — One Unmistakable Purpose */}
-      <section style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
-        <div style={{ maxInlineSize: '580px' }}>
-          <h1 className="today-display-h1" style={{ margin: 0, fontFamily: 'var(--font-serif)', fontWeight: 600 }}>
-            Memory
-          </h1>
-          <p style={{ margin: '0.28rem 0 0', fontSize: '0.92rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-            What Mempa knows about you — your current priorities, when you finish vs. drop off, and how you like to work — so it can prioritize your reading and help you follow through.
-          </p>
-        </div>
+      <header className="memory-head">
+        <h1>{t('What I remember', 'Mujhe kya yaad hai')}</h1>
+        <p>{t('Ideas you explained yourself, in your own words.', 'Woh baatein jo aapne khud samjhayi, apne shabdon mein.')}</p>
+      </header>
+      <RememberedIdeas recalls={recalls} books={books} onSayAgain={onSayAgain} onOpenBook={onOpenBook} />
 
+      <details className="memory-about">
+        <summary>{t('What Mempa knows about you', 'Mempa aapke baare mein kya jaanti hai')}</summary>
+        <p>
+          {t(
+            'Mempa uses this to suggest what to read. Change or delete anything.',
+            'Isi se Mempa batati hai kya padhna hai. Kuch bhi badlo ya hatao.',
+          )}
+        </p>
         {onRefreshPersonalization && (
           <button
             type="button"
@@ -326,22 +327,20 @@ export function MyMemoryView({
               </>
             ) : (
               <>
-                <RefreshCw size={13} /> Refresh from activity
+                <RefreshCw size={13} /> {t('Update from my reading', 'Meri padhai se update karo')}
               </>
             )}
           </button>
         )}
-      </section>
-
       {/* 1. Current Priorities & Goals */}
       <section className="memory-pillar-card" aria-label="Current priorities and goals">
         <div className="memory-pillar-head">
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.55rem' }}>
             <Target size={17} style={{ color: 'var(--brand-coral)', marginBlockStart: '0.15rem', flexShrink: 0 }} />
             <div>
-              <h2 className="memory-pillar-title">Current priorities &amp; goals</h2>
+              <h2 className="memory-pillar-title">{t('Your goals', 'Aapke goals')}</h2>
               <p className="memory-pillar-sub">
-                Mempa uses these to rank which books and articles deserve your time right now.
+                {t('What you want from your reading right now.', 'Abhi padhai se kya chahiye.')}
               </p>
             </div>
           </div>
@@ -353,14 +352,14 @@ export function MyMemoryView({
               style={{ flexShrink: 0 }}
               onClick={handlePrioritizeWithMempa}
             >
-              <Compass size={13} /> Prioritize my reads
+              <Compass size={13} /> {t('What should I read next?', 'Ab kya padhun?')}
             </button>
           )}
         </div>
 
         {profile.priorities.length === 0 ? (
           <p className="memory-pillar-empty">
-            No priorities set yet. Add what you’re focusing on this month — or tell Mempa below by voice.
+            {t('Nothing yet. Add a goal, or just tell Mempa.', 'Abhi kuch nahi. Goal likho, ya Mempa ko bol do.')}
           </p>
         ) : (
           <div className="memory-pref-list">
@@ -379,7 +378,7 @@ export function MyMemoryView({
             type="text"
             value={priorityDraft}
             onChange={(e) => setPriorityDraft(e.target.value)}
-            placeholder="Add a current priority (e.g., Build AI agent intuition, ship product roadmap)…"
+            placeholder={t('For example: be a calmer parent', 'Jaise: English behtar karni hai')}
             aria-label="Add a current priority"
           />
           <button type="submit" className="btn btn-soft btn-sm" disabled={!priorityDraft.trim()}>
@@ -394,9 +393,9 @@ export function MyMemoryView({
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.55rem' }}>
             <TrendingUp size={17} style={{ color: 'var(--brand-forest)', marginBlockStart: '0.15rem', flexShrink: 0 }} />
             <div>
-              <h2 className="memory-pillar-title">When you finish vs. drop off</h2>
+              <h2 className="memory-pillar-title">{t('How you read', 'Aap kaise padhte ho')}</h2>
               <p className="memory-pillar-sub">
-                Honest patterns observed from your real reading activity, plus blockers you’ve shared.
+                {t('What helps you finish, and what gets in the way.', 'Kisse poora hota hai, aur kya beech mein aata hai.')}
               </p>
             </div>
           </div>
@@ -439,7 +438,7 @@ export function MyMemoryView({
             type="text"
             value={patternDraft}
             onChange={(e) => setPatternDraft(e.target.value)}
-            placeholder="Add a reading pattern or blocker (e.g., I drop long PDFs after 9 PM)…"
+            placeholder={t('For example: I am too tired after 9 PM', 'Jaise: raat 9 ke baad thakaan hoti hai')}
             aria-label="Add a reading pattern or blocker"
           />
           <button type="submit" className="btn btn-soft btn-sm" disabled={!patternDraft.trim()}>
@@ -454,9 +453,9 @@ export function MyMemoryView({
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.55rem' }}>
             <SlidersHorizontal size={17} style={{ color: 'var(--brand-forest)', marginBlockStart: '0.15rem', flexShrink: 0 }} />
             <div>
-              <h2 className="memory-pillar-title">Ways of working &amp; preferences</h2>
+              <h2 className="memory-pillar-title">{t('How you like things explained', 'Kaise samjhana pasand hai')}</h2>
               <p className="memory-pillar-sub">
-                Your background, pace, and how you want Mempa to explain ideas and check in.
+                {t('Language, pace and style.', 'Bhasha, speed aur style.')}
               </p>
             </div>
           </div>
@@ -480,7 +479,7 @@ export function MyMemoryView({
 
         {profile.workingStyles.length === 0 ? (
           <p className="memory-pillar-empty">
-            Tell Mempa about your background or how you like to learn — e.g., “Engineering background, skip basics” or “Split long articles into 5-minute parts”.
+            {t('For example: “Explain simply, with everyday examples.”', 'Jaise: “Simple bhasha mein, rozmarra ke example ke saath.”')}
           </p>
         ) : (
           <div className="memory-pref-list">
@@ -499,7 +498,7 @@ export function MyMemoryView({
             type="text"
             value={styleDraft}
             onChange={(e) => setStyleDraft(e.target.value)}
-            placeholder="Add a preference (e.g., ML background — focus on trade-offs, keep replies concise)…"
+            placeholder={t('For example: keep it short', 'Jaise: chhota rakho')}
             aria-label="Add a way of working or preference"
           />
           <button type="submit" className="btn btn-soft btn-sm" disabled={!styleDraft.trim()}>
@@ -507,6 +506,8 @@ export function MyMemoryView({
           </button>
         </form>
       </section>
+
+      </details>
 
       {/* Quiet Collapsible Footer: Raw Book Notes & Highlights Archive (out of the way by default) */}
       <section className="memory-notes-footer" aria-label="Reading notes and highlights">
@@ -519,7 +520,7 @@ export function MyMemoryView({
           >
             {notesDrawerOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
             <span className="font-mono-sm" style={{ color: 'var(--ink-secondary)', letterSpacing: '0.07em' }}>
-              READING NOTES &amp; HIGHLIGHTS · {readingNotes.length}
+              {t('Notes and highlights', 'Notes aur highlights')} · {readingNotes.length}
             </span>
           </button>
 
@@ -530,7 +531,7 @@ export function MyMemoryView({
               style={{ fontSize: '0.74rem' }}
               onClick={handleExportMarkdown}
             >
-              <Download size={12} /> Export .md
+              <Download size={12} /> {t('Download', 'Download')}
             </button>
           )}
         </div>
