@@ -167,7 +167,9 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
     return () => document.removeEventListener('visibilitychange', check);
   }, []);
 
-  const [intro, setIntro] = useState<'due' | 'said' | 'done'>(() => (hasMetCamera() || call.isTry ? 'done' : 'due'));
+  const [intro, setIntro] = useState<'due' | 'said' | 'done'>(() => 
+    // The first visit's ringing screen has already said what the camera is for.
+    (hasMetCamera() || call.isTry ? 'done' : 'due'));
   const [cameraNote, setCameraNote] = useState<'blocked' | 'failed' | null>(null);
   const isAskingCamera = call.camera === 'asking';
   const cameraWanted = call.camera === 'on';
@@ -175,7 +177,7 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
     // Those seconds were counted before the camera was sure.
     props.secondsRef.current = Math.max(0, props.secondsRef.current - lostSeconds);
     // Someone testing it on purpose should hear it every time.
-    if (nudge || call.isTry) props.onNudge(focus);
+    if (nudge || call.isTesting) props.onNudge(focus);
   });
   const { onCamera } = props;
   useEffect(() => {
@@ -228,9 +230,9 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
       setIsLingering(true);
       return;
     }
-    const timer = window.setTimeout(() => setIsLingering(false), call.isTry && call.camera === 'on' ? 1500 : 8000);
+    const timer = window.setTimeout(() => setIsLingering(false), call.isTesting ? 1500 : 8000);
     return () => window.clearTimeout(timer);
-  }, [isMempaBusy, call.isTry, call.camera]);
+  }, [isMempaBusy, call.isTesting]);
   const canIntroduce = isReading && props.isBookOpen && cameraWanted && !isMempaBusy;
   const { onCameraIntro } = props;
   useEffect(() => {

@@ -81,8 +81,13 @@ export function TryGuide({
   }, [isWatching]);
   const isReady = isWatching && (camera.isSettled || isWaitOver || caught.length > 0);
   const toAsk = () => {
-    if (call.camera === 'on') onTestCamera(false);
+    onTestCamera(false);
     setPart('ask');
+  };
+
+  const toDistract = () => {
+    if (call.camera === 'on') onTestCamera(true);
+    setPart('distract');
   };
 
   const step = call.phase === 'opening' ? 1 : call.phase === 'recall' ? 5 : part === 'read' ? 2 : part === 'distract' ? 3 : 4;
@@ -162,10 +167,17 @@ export function TryGuide({
       </p>
       {step === 2 && (
         <div className="try-guide-actions">
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setPart('distract')}>
+          <button type="button" className="btn btn-primary btn-sm" onClick={toDistract}>
             {t('I have read it', 'Padh liya')} <ArrowRight size={15} aria-hidden="true" />
           </button>
         </div>
+      )}
+      {step === 2 && call.camera === 'on' && (
+        <p className="try-private">
+          {camera?.status !== 'on'
+            ? t('Starting the camera. Your browser may ask you to allow it.', 'Camera shuru ho raha hai. Browser allow karne ko pooch sakta hai.')
+            : t('The camera is on so Mempa can notice if you get distracted. The video stays on this device. You can turn it off any time.', 'Camera on hai, taaki dhyan bhatke toh Mempa pehchaan le. Video isi device par rehta hai. Kabhi bhi band kar sakte ho.')}
+        </p>
       )}
       {step === 3 && (
         <>

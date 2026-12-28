@@ -36,6 +36,8 @@ export type MempaCall = {
   offeredTime?: string;
   /** A first visit being walked through its steps */
   isTry?: boolean;
+  /** They are getting distracted on purpose, so every catch is said aloud */
+  isTesting?: boolean;
   /** 'asking': it is already off, and Mempa is asking for how long */
   camera: CameraState;
 };

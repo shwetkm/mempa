@@ -128,8 +128,7 @@ export function useMempaCall(deps: Deps) {
     if (!book) return;
     const minutes = ref.current.beginSitting(bookId, tryMinutes, true);
     if (tryMinutes) {
-      // The camera waits for someone who knows Mempa a little; its button is still there.
-      open({ bookId, phase: 'opening', voice: true, rang: true, isTry: true, camera: 'off' });
+      open({ bookId, phase: 'opening', voice: true, rang: true, isTry: true });
       ask(say('Hello! This is Mempa. I have a very short story for you. Shall we read it together?', 'नमस्ते! मैं Mempa हूँ। आपके लिए एक बहुत छोटी कहानी है। साथ में पढ़ें?'));
       return;
     }
@@ -471,10 +470,10 @@ export function useMempaCall(deps: Deps) {
     void ref.current.voice.speakPrompt(line);
   };
 
-  /** The first visit's own test. It lasts for that step only, so no lasting choice is saved. */
+  /** The first visit's own test. Afterwards the camera goes back to what they had chosen before, which is on by default. */
   const testCamera = (isOn: boolean) => {
     if (!callRef.current) return;
-    update({ camera: isOn ? 'on' : 'off' });
+    update({ isTesting: isOn, camera: isOn ? 'on' : savedCameraState() });
     if (isOn)
       void ref.current.voice.stopAlwaysOn().then(() =>
         ref.current.voice.speakPrompt(say('Now try to get distracted. I will notice.', 'अब ध्यान भटकाकर देखिए। मुझे पता चल जाएगा।')),

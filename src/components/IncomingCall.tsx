@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Clock, Phone } from 'lucide-react';
 import type { Book } from '../types/mempa';
+import { savedCameraState } from '../lib/cameraChoice';
 import { startRinging } from '../lib/ringtone';
 import { useT } from '../lib/uiText';
 import { TryStep } from './TryGuide';
@@ -65,6 +66,9 @@ export function IncomingCall({
         {page ? ` · page ${page}` : ''}
       </p>
       <p className="call-reason">{reason}</p>
+      {isTry && savedCameraState() === 'on' && (
+        <p className="call-reason">{t('It uses your camera to notice when you get distracted. The video never leaves this device.', 'Dhyan bhatke toh camera se pehchaan leti hai. Video isi device par rehta hai.')}</p>
+      )}
       <button type="button" className="call-answer" onClick={onAnswer} autoFocus>
         <Phone size={22} aria-hidden="true" /> {t('Answer', 'Uthao')}
       </button>
