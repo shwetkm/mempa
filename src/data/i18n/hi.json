@@ -114,15 +114,15 @@
  "Sepia": "Sepia",
  "Night": "Night",
  "Only the page": "सिर्फ page",
+ "Go full screen and everything else disappears. No feed, no ads.": "Full screen कीजिए, बाकी सब गायब हो जाता है। न feed, न ads।",
  "Your place is kept": "आपका page याद रहता है",
  "Your book opens where you stopped. PDFs, articles and paper books sit on one shelf.": "आपकी book वहीं खुलती है जहाँ आपने छोड़ा था। PDFs, articles और paper books एक ही shelf पर रहते हैं।",
  "Eyes tired? Listen": "आँखें थक गई हैं? सुनें",
  "Mempa reads the page aloud, in your language if you like.": "Mempa पेज को आवाज़ में पढ़ती है, चाहें तो आपकी भाषा में।",
- "Mark what matters": "ज़रूरी चीज़ों को मार्क करें",
- "Highlight a line or add a note. Both stay with the book.": "किसी लाइन को highlight करें या note जोड़ें। दोनों book के साथ रहते हैं।",
  "A quiet place to read": "पढ़ने के लिए एक शांत जगह",
  "This is how a page feels in Mempa. Change it until it suits your eyes.": "Mempa में पेज ऐसा दिखता है। इसे तब तक बदलें जब तक यह आपकी आँखों को सही लगे।",
  "Page colour": "पेज कलर",
+ "Text size": "टेक्स्ट साइज़",
  "Nobody finishes a book in one evening. They finish a page, and then they come back.": "कोई भी एक शाम में book खत्म नहीं करता। एक पेज पूरा करता है, और फिर वापस आता है।",
  "Coming back is the skill.": "वापस आना ही असली हुनर है।",
  "The pages take care of themselves.": "पेज अपना ख्याल खुद रख लेते हैं।",
@@ -412,6 +412,6 @@
  "Shorter, because you said you get tired at this hour.": "छोटा, क्योंकि आपने कहा था कि इस समय थकान होती है।",
  "Kept to {0}, as you told Mempa.": "{0} ही रखा है, जैसा आपने Mempa को बताया था।",
  "This is enough to finish it.": "इतना काफी है इसे खत्म करने के लिए।",
- "Go full screen and everything else disappears. No feed, no ads.": "Full screen कीजिए, बाकी सब गायब हो जाता है। न feed, न ads।",
- "Text size": "टेक्स्ट साइज़"
+ "Mark it by voice": "बोलकर mark कीजिए",
+ "Say “highlight this line” or “add a note”, and Mempa does it. Both stay with the book.": "“यह line highlight करो” या “note लिखो” कहिए, Mempa कर देती है। दोनों book के साथ रहते हैं।"
 }

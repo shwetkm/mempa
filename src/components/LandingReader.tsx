@@ -22,7 +22,7 @@ export function LandingReader() {
     [t('Only the page', 'Sirf page'), t('Go full screen and everything else disappears. No feed, no ads.', 'Full screen karo, baaki sab gayab. Na feed, na ads.')],
     [t('Your place is kept', 'Page yaad rehta hai'), t('Your book opens where you stopped. PDFs, articles and paper books sit on one shelf.', 'Book wahin khulti hai jahan chhodi thi. PDF, article aur paper book, sab ek shelf par.')],
     [t('Eyes tired? Listen', 'Aankhein thak gayi? Suno'), t('Mempa reads the page aloud, in your language if you like.', 'Mempa page padh kar sunati hai, chaho toh aapki bhasha mein.')],
-    [t('Mark what matters', 'Zaroori baat mark karo'), t('Highlight a line or add a note. Both stay with the book.', 'Line highlight karo ya note likho. Dono book ke saath rehte hain.')],
+    [t('Mark it by voice', 'Bol kar mark karo'), t('Say “highlight this line” or “add a note”, and Mempa does it. Both stay with the book.', '“Yeh line highlight karo” ya “note likho” bolo, Mempa kar deti hai. Dono book ke saath rehte hain.')],
   ];
 
   return (

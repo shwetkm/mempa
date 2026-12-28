@@ -1,3 +1,4 @@
+import { HIGHLIGHT_EVENT } from '../lib/voiceAgentTools';
 import { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import {
@@ -423,6 +424,23 @@ export function PdfReaderCanvas({
     });
     return () => window.cancelAnimationFrame(raf);
   }, [book.highlights, currentPage, dims.width, dims.height, textLayerReadyKey]);
+
+  // A line marked by voice: bring it into view once it is drawn. Never turns the page.
+  const [justMarked, setJustMarked] = useState('');
+  useEffect(() => {
+    const onMarked = (e: Event) => setJustMarked(String((e as CustomEvent).detail || ''));
+    window.addEventListener(HIGHLIGHT_EVENT, onMarked);
+    return () => window.removeEventListener(HIGHLIGHT_EVENT, onMarked);
+  }, []);
+  useEffect(() => {
+    if (!justMarked || !autoTextHighlights.some((hl) => hl.text === justMarked)) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    wrapRef.current
+      ?.querySelector('[data-just-marked]')
+      ?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' });
+    const timer = window.setTimeout(() => setJustMarked(''), 2500);
+    return () => window.clearTimeout(timer);
+  }, [justMarked, autoTextHighlights]);
 
   const handleMouseUp = () => {
     const sel = window.getSelection();
@@ -935,6 +953,7 @@ export function PdfReaderCanvas({
                   hl.rects.map((r, idx) => (
                     <div
                       key={`${hl.id}-${idx}`}
+                      data-just-marked={(justMarked && hl.text === justMarked) || undefined}
                       className="pdf-highlight-rect"
                       style={{
                         left: `${r.left * 100}%`,

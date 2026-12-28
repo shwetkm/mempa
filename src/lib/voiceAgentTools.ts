@@ -210,6 +210,12 @@ function findCollectionByName(collections: Collection[], name: string): Collecti
   );
 }
 
+/** Lets the open page bring a line marked by voice into view, and the call panel step out of its way. */
+export const HIGHLIGHT_EVENT = 'mempa:highlighted';
+function showHighlight(text: string) {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(HIGHLIGHT_EVENT, { detail: text }));
+}
+
 const VALID_HIGHLIGHT_COLORS = new Set<HighlightColor>(['amber', 'sage', 'rose', 'sky']);
 const VALID_INSIGHT_KINDS = new Set<DerivedInsightKind>([
   'pattern',
@@ -964,6 +970,7 @@ export function executeVoiceAgentTools(
             }, 140);
           }
           if (highlightedCount > 0) {
+            showHighlight(firstExcerpt);
             receipts.push({
               id: receiptId,
               tool: 'save_note_or_highlight',

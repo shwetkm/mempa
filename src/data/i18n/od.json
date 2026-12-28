@@ -114,12 +114,11 @@
  "Sepia": "ସେପିଆ",
  "Night": "ନାଇଟ୍",
  "Only the page": "କେବଳ ପେଜ୍",
+ "Go full screen and everything else disappears. No feed, no ads.": "ଫୁଲ୍ ସ୍କ୍ରିନ୍ କରନ୍ତୁ ଆଉ ବାକି ସବୁ ଗାୟବ ହୋଇଯିବ। ନା ଫିଡ୍, ନା ଆଡ୍ସ।",
  "Your place is kept": "ଆପଣଙ୍କ ସ୍ଥାନ ସେଭ୍ ହୋଇ ରହିଛି",
  "Your book opens where you stopped. PDFs, articles and paper books sit on one shelf.": "ଆପଣ ଯେଉଁଠି ଅଟକିଥିଲେ, ଆପଣଙ୍କ ବୁକ୍ ସେଇଠୁ ଖୋଲେ। PDF, ଆର୍ଟିକିଲ୍ ଏବଂ ପେପର ବୁକ୍ ସବୁ ଗୋଟିଏ ସେଲ୍ଫରେ ରହେ।",
  "Eyes tired? Listen": "ଆଖି ଥକିଗଲାଣି କି? ଶୁଣନ୍ତୁ",
  "Mempa reads the page aloud, in your language if you like.": "Mempa ପେଜଟିକୁ ଜୋରରେ ପଢ଼େ, ଆପଣ ଚାହିଁଲେ ନିଜ ଭାଷାରେ।",
- "Mark what matters": "ଯାହା ଜରୁରୀ ତାହାକୁ ମାର୍କ କରନ୍ତୁ",
- "Highlight a line or add a note. Both stay with the book.": "ଗୋଟିଏ ଲାଇନକୁ ହାଇଲାଇଟ୍ କରନ୍ତୁ କିମ୍ବା ନୋଟ୍ ଆଡ୍ କରନ୍ତୁ। ଦୁଇଟିଯାକ ବୁକ୍ ସହିତ ରହିବ।",
  "A quiet place to read": "ପଢ଼ିବା ପାଇଁ ଏକ ଶାନ୍ତ ସ୍ଥାନ",
  "This is how a page feels in Mempa. Change it until it suits your eyes.": "Mempa ରେ ଗୋଟିଏ ପେଜ୍ ଏମିତି ଦେଖାଯାଏ। ଆପଣଙ୍କ ଆଖି ପାଇଁ ସୁଟ୍ କଲା ଯାଏଁ ଏହାକୁ ବଦଳାନ୍ତୁ।",
  "Page colour": "ପେଜ୍ କଲର୍",
@@ -413,5 +412,6 @@
  "Shorter, because you said you get tired at this hour.": "ଛୋଟ, କାରଣ ଆପଣ କହିଥିଲେ ଯେ ଏହି ସମୟରେ ଆପଣଙ୍କୁ ଥକା ଲାଗେ।",
  "Kept to {0}, as you told Mempa.": "{0} ରେ ରଖାଯାଇଛି, ଯେପରି ଆପଣ Mempa ଙ୍କୁ କହିଥିଲେ।",
  "This is enough to finish it.": "ଏହାକୁ ଶେଷ କରିବା ପାଇଁ ଏତିକି ଯଥେଷ୍ଟ।",
- "Go full screen and everything else disappears. No feed, no ads.": "ଫୁଲ୍ ସ୍କ୍ରିନ୍ କରନ୍ତୁ ଆଉ ବାକି ସବୁ ଗାୟବ ହୋଇଯିବ। ନା ଫିଡ୍, ନା ଆଡ୍ସ।"
+ "Mark it by voice": "ଭଏସ୍‌ରେ ମାର୍କ କରନ୍ତୁ",
+ "Say “highlight this line” or “add a note”, and Mempa does it. Both stay with the book.": "\"ଏହି ଲାଇନ୍ ହାଇଲାଇଟ୍ କରନ୍ତୁ\" କିମ୍ବା \"ଗୋଟିଏ ନୋଟ୍ ଯୋଡ଼ନ୍ତୁ\" କୁହନ୍ତୁ, ଆଉ Mempa ଏହା କରିଦେବ। ଦୁଇଟିଯାକ ବୁକ୍ ସହିତ ରହିବ।"
 }

@@ -114,12 +114,11 @@
  "Sepia": "Sepia",
  "Night": "Night",
  "Only the page": "শুধু পেজ",
+ "Go full screen and everything else disappears. No feed, no ads.": "ফুল স্ক্রিন করলে বাকি সবকিছু গায়েব হয়ে যায়। কোনো ফিড নেই, কোনো বিজ্ঞাপন নেই।",
  "Your place is kept": "আপনার জায়গা সেভ করা থাকে",
  "Your book opens where you stopped. PDFs, articles and paper books sit on one shelf.": "আপনি যেখানে থামিয়েছিলেন সেখান থেকেই আপনার বই খোলে। PDF, article আর paper book সব এক shelf-এ থাকে।",
  "Eyes tired? Listen": "চোখে ক্লান্ত? শুনুন",
  "Mempa reads the page aloud, in your language if you like.": "Mempa পাতাটা জোরে পড়ে শোনায়, চাইলে আপনার নিজের ভাষাতেই।",
- "Mark what matters": "জরুরি জিনিস মার্ক করুন",
- "Highlight a line or add a note. Both stay with the book.": "একটা লাইন হাইলাইট করুন বা নোট যোগ করুন। দুটোই বইয়ের সাথে থেকে যায়।",
  "A quiet place to read": "পড়ার জন্য একটা শান্ত জায়গা",
  "This is how a page feels in Mempa. Change it until it suits your eyes.": "Mempa-তে একটা পাতা দেখতে এমনই। আপনার চোখের সুবিধে মতো এটা বদলে নিন।",
  "Page colour": "পেজের রঙ",
@@ -413,5 +412,6 @@
  "Shorter, because you said you get tired at this hour.": "ছোট, কারণ আপনি বলেছিলেন এই সময়ে ক্লান্ত লাগে।",
  "Kept to {0}, as you told Mempa.": "Mempa-কে আপনার কথা অনুযায়ী, {0} হিসেবে রাখা হয়েছে।",
  "This is enough to finish it.": "এটা শেষ করার জন্য এটাই যথেষ্ট।",
- "Go full screen and everything else disappears. No feed, no ads.": "ফুল স্ক্রিন করলে বাকি সবকিছু গায়েব হয়ে যায়। কোনো ফিড নেই, কোনো বিজ্ঞাপন নেই।"
+ "Mark it by voice": "ভয়েস দিয়ে মার্ক করুন",
+ "Say “highlight this line” or “add a note”, and Mempa does it. Both stay with the book.": "বলবেন “এই লাইনটা হাইলাইট করুন” বা “একটা নোট যোগ করুন”, আর Mempa সেটা করে দেবে। দুটোই book-এর সাথে থাকবে।"
 }

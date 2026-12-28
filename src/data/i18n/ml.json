@@ -114,12 +114,11 @@
  "Sepia": "Sepia",
  "Night": "Night",
  "Only the page": "പേജ് മാത്രം",
+ "Go full screen and everything else disappears. No feed, no ads.": "ഫുൾ സ്ക്രീൻ ആക്കുമ്പോൾ ബാക്കിയെല്ലാം അപ്രത്യക്ഷമാകും. ഫീഡും ഇല്ല, പരസ്യങ്ങളും ഇല്ല.",
  "Your place is kept": "നിങ്ങളുടെ സ്ഥലം സൂക്ഷിച്ചു വെച്ചിട്ടുണ്ട്",
  "Your book opens where you stopped. PDFs, articles and paper books sit on one shelf.": "നിങ്ങൾ നിർത്തിയ സ്ഥലത്ത് നിന്ന് തന്നെ നിങ്ങളുടെ book തുറക്കും. PDFs, articles, paper books എല്ലാം ഒരു shelf-ൽ ഉണ്ടാകും.",
  "Eyes tired? Listen": "കണ്ണുകൾക്ക് ക്ഷീണമോ? കേൾക്കൂ",
  "Mempa reads the page aloud, in your language if you like.": "Mempa പേജുകൾ ഉറക്കെ വായിച്ചു കേൾപ്പിക്കും, നിങ്ങൾക്ക് ഇഷ്ടമുള്ള ഭാഷയിൽ.",
- "Mark what matters": "പ്രധാനപ്പെട്ടവ mark ചെയ്യുക",
- "Highlight a line or add a note. Both stay with the book.": "ഒരു വരി highlight ചെയ്യുകയോ അല്ലെങ്കിൽ ഒരു note ചേർക്കുകയോ ചെയ്യാം. രണ്ടും book-നൊപ്പം തന്നെ ഉണ്ടാകും.",
  "A quiet place to read": "വായിക്കാൻ ശാന്തമായ ഒരു സ്ഥലം",
  "This is how a page feels in Mempa. Change it until it suits your eyes.": "Mempa-യിൽ ഒരു പേജ് ഇങ്ങനെയാണ് കാണുക. നിങ്ങളുടെ കണ്ണുകൾക്ക് അനുയോജ്യമാകുന്നത് വരെ ഇത് മാറ്റാം.",
  "Page colour": "പേജ് കളർ",
@@ -413,5 +412,6 @@
  "Shorter, because you said you get tired at this hour.": "കുറഞ്ഞ സമയം, കാരണം ഈ സമയത്ത് നിങ്ങൾക്ക് ക്ഷീണം ഉണ്ടാകാറുണ്ടെന്ന് പറഞ്ഞിരുന്നല്ലോ.",
  "Kept to {0}, as you told Mempa.": "നിങ്ങൾ പറഞ്ഞതുപോലെ Mempa, {0} ആയി നിലനിർത്തി.",
  "This is enough to finish it.": "ഇത് തീർക്കാൻ ഇത് മതി.",
- "Go full screen and everything else disappears. No feed, no ads.": "ഫുൾ സ്ക്രീൻ ആക്കുമ്പോൾ ബാക്കിയെല്ലാം അപ്രത്യക്ഷമാകും. ഫീഡും ഇല്ല, പരസ്യങ്ങളും ഇല്ല."
+ "Mark it by voice": "വോയ്‌സ് വഴി മാർക്ക് ചെയ്യുക",
+ "Say “highlight this line” or “add a note”, and Mempa does it. Both stay with the book.": "“ഈ വരി ഹൈലൈറ്റ് ചെയ്യുക” അല്ലെങ്കിൽ “ഒരു നോട്ട് ചേർക്കുക” എന്ന് പറയുക, Mempa അത് ചെയ്തു തരും. രണ്ടും book-നൊപ്പം തന്നെ ഉണ്ടാകും."
 }

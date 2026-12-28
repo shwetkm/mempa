@@ -114,12 +114,11 @@
  "Sepia": "Sepia",
  "Night": "Night",
  "Only the page": "பக்கத்தை மட்டும்",
+ "Go full screen and everything else disappears. No feed, no ads.": "ஃபுல் ஸ்கிரீனுக்குப் போனா, மத்த எல்லாமே மறைஞ்சிடும். ஃபீட் இல்லை, ஆட்ஸ் இல்லை.",
  "Your place is kept": "உங்க இடம் பாதுகாப்பா இருக்கும்",
  "Your book opens where you stopped. PDFs, articles and paper books sit on one shelf.": "நீங்க நிறுத்துன இடத்துல இருந்தே உங்க book ஓபன் ஆகும். PDF, articles அப்புறம் paper books எல்லாம் ஒரே shelf-ல இருக்கும்.",
  "Eyes tired? Listen": "கண் சோர்வா இருக்கா? கேளுங்க",
  "Mempa reads the page aloud, in your language if you like.": "Mempa அந்தப் பக்கத்தை சத்தமா படிச்சு காட்டும், உங்களுக்குப் பிடிச்ச மொழியில கூட கேட்கலாம்.",
- "Mark what matters": "முக்கியமானதை mark பண்ணுங்க",
- "Highlight a line or add a note. Both stay with the book.": "ஒரு வரியை highlight பண்ணலாம் அல்லது note சேர்க்கலாம். ரெண்டுமே book-ஓடவே இருக்கும்.",
  "A quiet place to read": "படிக்க ஒரு அமைதியான இடம்",
  "This is how a page feels in Mempa. Change it until it suits your eyes.": "Mempa-ல ஒரு பக்கம் இப்படித்தான் இருக்கும். உங்க கண்களுக்கு ஏத்த மாதிரி இதை மாத்திக்கோங்க.",
  "Page colour": "பக்கத்தின் நிறம்",
@@ -413,5 +412,6 @@
  "Shorter, because you said you get tired at this hour.": "சீக்கிரம் முடிச்சிடுறீங்க, ஏன்னா இந்த நேரத்துல சீக்கிரம் டயர்ட் ஆகிடுவீங்கன்னு சொன்னீங்க.",
  "Kept to {0}, as you told Mempa.": "நீங்க Mempa-கிட்ட சொன்ன மாதிரி, {0}-க்குள்ள முடிச்சிட்டோம்.",
  "This is enough to finish it.": "இதை முடிக்க இதுவே போதும்.",
- "Go full screen and everything else disappears. No feed, no ads.": "ஃபுல் ஸ்கிரீனுக்குப் போனா, மத்த எல்லாமே மறைஞ்சிடும். ஃபீட் இல்லை, ஆட்ஸ் இல்லை."
+ "Mark it by voice": "குரல் மூலம் mark பண்ணுங்க",
+ "Say “highlight this line” or “add a note”, and Mempa does it. Both stay with the book.": "“இந்த வரியை highlight பண்ணு” அல்லது “note add பண்ணு” என்று சொல்லுங்கள், Mempa அதைச் செய்துவிடும். இரண்டுமே book-உடன் இருக்கும்."
 }

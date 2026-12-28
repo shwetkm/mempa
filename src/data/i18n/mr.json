@@ -114,12 +114,11 @@
  "Sepia": "Sepia",
  "Night": "Night",
  "Only the page": "फक्त पेज",
+ "Go full screen and everything else disappears. No feed, no ads.": "फुल स्क्रीन करा आणि बाकी सगळं गायब होईल. ना फीड, ना जाहिराती.",
  "Your place is kept": "तुमची जागा सेव्ह राहते",
  "Your book opens where you stopped. PDFs, articles and paper books sit on one shelf.": "तुम्ही जिथे थांबलात तिथे तुमची book उघडते. PDFs, articles आणि paper books एकाच shelf वर असतात.",
  "Eyes tired? Listen": "डोळे थकलेत? ऐका",
  "Mempa reads the page aloud, in your language if you like.": "Mempa पेज मोठ्याने वाचून दाखवते, तुम्हाला हवं असल्यास तुमच्या भाषेत.",
- "Mark what matters": "महत्त्वाच्या गोष्टी मार्क करा",
- "Highlight a line or add a note. Both stay with the book.": "एखादी लाईन highlight करा किंवा note ॲड करा. दोन्ही book सोबत राहतात.",
  "A quiet place to read": "वाचण्यासाठी एक शांत जागा",
  "This is how a page feels in Mempa. Change it until it suits your eyes.": "Mempa मध्ये पेज असा दिसतो. तुमच्या डोळ्यांना सोयीस्कर वाटेपर्यंत तो बदलत राहा.",
  "Page colour": "पेज कलर",
@@ -413,5 +412,6 @@
  "Shorter, because you said you get tired at this hour.": "लहान, कारण तुम्ही म्हणालात की या वेळी तुम्हाला थकवा येतो.",
  "Kept to {0}, as you told Mempa.": "तुम्ही Mempa ला सांगितल्याप्रमाणे {0} ठेवलं आहे.",
  "This is enough to finish it.": "हे पूर्ण करण्यासाठी एवढं पुरेसं आहे.",
- "Go full screen and everything else disappears. No feed, no ads.": "फुल स्क्रीन करा आणि बाकी सगळं गायब होईल. ना फीड, ना जाहिराती."
+ "Mark it by voice": "बोलून मार्क करा",
+ "Say “highlight this line” or “add a note”, and Mempa does it. Both stay with the book.": "\"ही लाईन हायलाइट करा\" किंवा \"नोट ॲड करा\" म्हणा, आणि Mempa ते करते. दोन्ही book सोबत राहतात."
 }

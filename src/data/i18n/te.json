@@ -114,12 +114,11 @@
  "Sepia": "Sepia",
  "Night": "Night",
  "Only the page": "ఓన్లీ ది పేజ్",
+ "Go full screen and everything else disappears. No feed, no ads.": "ఫుల్ స్క్రీన్ చేస్తే మిగతాదంతా మాయమైపోతుంది. ఫీడ్ ఉండదు, యాడ్స్ కూడా ఉండవు.",
  "Your place is kept": "మీ ప్లేస్ సేవ్ అవుతుంది",
  "Your book opens where you stopped. PDFs, articles and paper books sit on one shelf.": "మీరు ఎక్కడ ఆపారో అక్కడే మీ బుక్ ఓపెన్ అవుతుంది. PDFs, articles మరియు paper books అన్నీ ఒకే shelf లో ఉంటాయి.",
  "Eyes tired? Listen": "కళ్లు అలసిపోయాయా? వినండి",
  "Mempa reads the page aloud, in your language if you like.": "Mempa పేజీని బిగ్గరగా చదువుతుంది, మీకు ఇష్టమైతే మీ భాషలోనే చదువుతుంది.",
- "Mark what matters": "ముఖ్యమైన వాటిని మార్క్ చేయండి",
- "Highlight a line or add a note. Both stay with the book.": "ఒక లైన్‌ను హైలైట్ చేయండి లేదా ఒక నోట్ యాడ్ చేయండి. రెండూ బుక్‌తో పాటే ఉంటాయి.",
  "A quiet place to read": "చదవడానికి ఒక ప్రశాంతమైన చోటు",
  "This is how a page feels in Mempa. Change it until it suits your eyes.": "Mempa లో ఒక పేజీ ఇలా కనిపిస్తుంది. మీ కళ్లకు కంఫర్ట్‌గా అనిపించే వరకు దీన్ని మార్చుకోండి.",
  "Page colour": "పేజ్ కలర్",
@@ -413,5 +412,6 @@
  "Shorter, because you said you get tired at this hour.": "చిన్నది, ఎందుకంటే ఈ సమయానికి మీకు అలసటగా ఉంటుందని చెప్పారు.",
  "Kept to {0}, as you told Mempa.": "మీరు Mempa కి చెప్పినట్లుగా {0} కి పరిమితం చేశాం.",
  "This is enough to finish it.": "దీన్ని పూర్తి చేయడానికి ఇంత సరిపోతుంది.",
- "Go full screen and everything else disappears. No feed, no ads.": "ఫుల్ స్క్రీన్ చేస్తే మిగతాదంతా మాయమైపోతుంది. ఫీడ్ ఉండదు, యాడ్స్ కూడా ఉండవు."
+ "Mark it by voice": "వాయిస్ ద్వారా మార్క్ చేయండి",
+ "Say “highlight this line” or “add a note”, and Mempa does it. Both stay with the book.": "\"ఈ లైన్ హైలైట్ చేయండి\" లేదా \"నోట్ యాడ్ చేయండి\" అని చెప్పండి, Mempa చేస్తుంది. రెండూ book తో పాటే ఉంటాయి."
 }

@@ -11,6 +11,7 @@ import { useT } from '../lib/uiText';
 import { useFocusCamera } from '../hooks/useFocusCamera';
 import { MempaBookmarkLogo, type CompanionVoiceState } from './MempaCompanionVisuals';
 import { CameraTile } from './CameraTile';
+import { HIGHLIGHT_EVENT } from '../lib/voiceAgentTools';
 import { DailyCall, type DailyCallProps } from './DailyCall';
 
 export type ActiveSession = {
@@ -269,6 +270,15 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
   const isWaitingForReply = /[?？]\s*["”’)]*\s*$/.test([...turns].reverse().find((x) => x.role === 'mempa')?.text.trim() || '');
   const isTalking = isMempaBusy || isLingering || (isMicOn && isWaitingForReply);
 
+  // After marking a line by voice, step aside so the reader can see it. The next thing said opens the panel again.
+  const [markedAt, setMarkedAt] = useState(0);
+  useEffect(() => {
+    const onMarked = () => setMarkedAt(Date.now());
+    window.addEventListener(HIGHLIGHT_EVENT, onMarked);
+    return () => window.removeEventListener(HIGHLIGHT_EVENT, onMarked);
+  }, []);
+  const isShowingMark = markedAt > 0 && !turns.some((x) => x.role !== 'mempa' && Date.parse(x.createdAt) > markedAt);
+
   const isAway = isReading && (isHidden || clock.idle || isLongGone || !props.isBookOpen);
   const wasAwayRef = useRef(false);
   useEffect(() => {
@@ -276,7 +286,7 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
     wasAwayRef.current = isAway;
     props.onAway(isAway);
   }, [isAway, props]);
-  const isOpen = !isReading || isTalking || clock.isUp || Boolean(passage) || isAskingCamera || (intro === 'said' && cameraWanted) || Boolean(cameraProblem);
+  const isOpen = !isReading || (isTalking && !isShowingMark) || clock.isUp || Boolean(passage) || isAskingCamera || (intro === 'said' && cameraWanted) || Boolean(cameraProblem);
   const callTurns = turns.filter((turn) => turn.createdAt >= call.openedAt).slice(call.phase === 'done' ? -2 : -4);
   const lastId = callTurns[callTurns.length - 1]?.id;
 
