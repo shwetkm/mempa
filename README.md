@@ -1,133 +1,120 @@
-# Mempa — Voice-First AI Reading Agent
+# Mempa
 
-> **Powered end-to-end by Sarvam AI** · Live at [https://www.mempa.online/readloop](https://www.mempa.online/readloop)
+**Mempa calls. You read. The book gets finished.**
 
-**Mempa** (*Memory Personal Assistant*) is a voice-first AI reading agent designed to change reading habits: **less collecting, more finishing, real memory.**
+Live at **[www.mempa.online](https://www.mempa.online)** · Voice and language by [Sarvam AI](https://www.sarvam.ai)
 
-Instead of summarizing articles you never read or burying you in passive bookmarks and note graphs, Mempa operates your reading desk by voice, catches procrastination early, breaks long books into reachable checkpoints, and learns how you actually finish what you start.
+Most of us have a book we keep meaning to finish. Mempa rings your phone at the time you chose, opens your page in the
+browser, keeps you company while you read, and asks what you remember. It works in English, Hinglish and 10 Indian languages.
 
----
+## How it works
 
-## What Makes Mempa Different
+1. **Pick a time.** Add a book, article or PDF, then choose when you want to read.
+2. **Your phone rings.** Mempa names your book and page. Say yes, "call me in 20 minutes", or not today.
+3. **Open Mempa in your browser.** Your page is ready. Mempa stays quiet unless you ask it something.
+4. **Say what you remember.** Mempa checks your answer against the book and tells you kindly if it is wrong.
+5. **It asks again later,** so the idea stays with you.
 
-- **Voice-First AI Agent (16 Live Workspace Tools):** Not a sidebar chatbot. Mempa stays live across **Today**, **Library**, **Reader**, and **Memory** with <100ms natural **barge-in** (interrupt mid-sentence anytime). Ask it by voice to open a book, highlight an exact sentence verbatim, create checkpoints, reschedule a target, navigate pages, or start a fresh chat session.
-- **Hidden Procrastination Detector & Non-Destructive Checkpoints:** Silently tracks repeated deadline slips (`gentle → firm → strict`) and pushes back kindly when you stall—offering to split long books into **non-destructive Checkpoints** (`CP 1..N`) without altering or overwriting your original chapters.
-- **Proactive Honest Completion (100% Check-In):** Reaching the last page never fakes "finished." Mempa speaks aloud via Bulbul TTS to ask whether you truly read the book (clearing it from *Continue Reading*) or logs honest partial progress.
-- **3-Pillar Personalization Memory:** Replaces confusing knowledge graphs with a transparent, user-editable profile:
-  1. **Current Priorities & Goals** — ranks matching reads #1 on Today.
-  2. **When You Finish vs. Drop Off** — learns your empirical session patterns and offers checkpoints before you stall.
-  3. **Ways of Working & Preferences** — adapts language, tone, check-in timing, and accountability style.
-- **Priority-Ranked Backlog Reset & Nested Collections:** Triage overdue books, PDFs, papers, and web links with `Priority match` / `High drop-off risk` signals (*Read Now*, *Commit to Later*, *Keep in Background*, *Archive & Let Go*), while organizing your library into nested collections and subcollections.
-- **Built for English, Hinglish & 7 Indian Languages:** Speak naturally and code-mix across English, Hindi, Kannada, Tamil, Telugu, Bengali, and Malayalam.
+> Phone calls reach invited numbers only for now. Everyone else can use a daily calendar reminder with a link that opens
+> their book.
 
----
+## What it does
 
-## Sarvam AI Stack Used in Mempa
+- **Calls you to read.** It rings once more, about 5 minutes later, if you miss the call, and skips days you have already read. You can stop the calls at any time.
+- **Fits the session to you.** The first is 8 minutes. After that, Mempa makes them longer or shorter based on how your reading goes.
+- **Suggests what to read.** It looks at your goals, plans, progress and the books you keep stopping. It always gives a reason, and you can say "not this one".
+- **Works by voice.** Ask it to open a chapter, save a highlight, explain a line or change a plan.
+- **Ignores background noise.** Speech is detected in your browser, so silence and a distant TV should not be sent anywhere.
+- **Keeps you company on camera, if you want.** It pauses the timer when you leave or pick up your phone. The video stays on your device and is never saved.
+- **Remembers in your words.** See what you have said about each book, try to recall it, and edit or delete anything Mempa knows about you.
 
-Mempa orchestrates **6 native Sarvam AI APIs** in production (`bom1` region):
+## Try it
 
-| Sarvam Model / API | Role in Mempa | Backend Route |
-|---|---|---|
-| **`sarvam-105b`** *(+ `sarvam-105b-conversations`)* | Voice agent reasoning, 16-tool orchestration, Personalization Memory synthesis, and conversational recall | `/api/sarvam/agent`, `/api/sarvam/personalize-memory`, `/api/sarvam/recall` |
-| **`saaras:v4`** | Live multilingual speech-to-text, Hinglish code-mixing, and real-time barge-in (WebSocket VAD + REST fallback) | `/api/sarvam/stt`, `/ws/sarvam-stt` |
-| **`bulbul:v4-flash`** *(+ `bulbul:v3`)* | Low-latency conversational voice synthesis across English and Indian languages | `/api/sarvam/tts` |
-| **`sarvam-prism`** | Structured recall grading and reading-state classification (`output_tokens: 0`) | `/api/sarvam/prism`, `/api/sarvam/recall` |
-| **`sarvam-vision`** | Document AI for PDF & scanned page extraction with layout/figure preservation | `/api/sarvam/vision` |
-| **`mayura:v1`** *(+ `sarvam-translate:v1`)* | Multilingual & Indic reading translation | `/api/sarvam/translate` |
+Open [www.mempa.online](https://www.mempa.online) and tap **Try it now, no sign-up**. Guests get a sample shelf that stays
+in their browser. Sign in with Google to back up your library and set up daily calls.
 
----
+## Run it on your computer
 
-## Architecture
+You need Node.js 22 or later and a Sarvam API key.
 
-```text
-Browser (React 19 + TypeScript + Vite + Web Audio 16kHz VAD)
-   │
-   ├── Auth: Google OAuth (/api/auth/google) + Demo Account (/api/auth/demo)
-   ├── Voice Streaming: WebSocket STT Relay (/ws/sarvam-stt) ──► Saaras v4
-   └── API Layer (/api/*)
-         ├── /api/sarvam/agent              ──► sarvam-105b (16 live tools)
-         ├── /api/sarvam/stt                ──► saaras:v4
-         ├── /api/sarvam/tts                ──► bulbul:v4-flash / v3
-         ├── /api/sarvam/personalize-memory ──► sarvam-105b (3-pillar profile)
-         ├── /api/sarvam/prism              ──► sarvam-prism
-         ├── /api/sarvam/recall             ──► sarvam-prism + sarvam-105b + bulbul
-         ├── /api/sarvam/vision             ──► sarvam-vision (Document AI)
-         ├── /api/sarvam/translate          ──► mayura:v1 / sarvam-translate:v1
-         ├── /api/readloop-sync             ──► Neon PostgreSQL persistence
-         └── /api/readloop-fetch-page       ──► Web article & URL importer
-```
-
----
-
-## Local Setup & Installation
-
-### Prerequisites
-- **Node.js 20+** (tested on Node 22)
-- **Sarvam AI API Key** (`SARVAM_API_KEY`)
-- *(Optional)* **Neon PostgreSQL** database (`DATABASE_URL`) for cross-device cloud sync
-- *(Optional)* **Google OAuth Client ID** (`GOOGLE_CLIENT_ID`) for Google Sign-In
-
-### 1. Clone & Install
 ```bash
 git clone https://github.com/shwetkm/mempa.git
 cd mempa
 npm install
+cp .env.example .env    # then add your SARVAM_API_KEY
+npm run dev             # opens on http://localhost:5175
 ```
 
-### 2. Configure Environment Variables
-```bash
-cp .env.example .env
-```
+The `/api` functions run inside the dev server, so there is no separate backend to start.
 
-Edit `.env` and add your keys:
-```env
-# Required for live Sarvam AI voice, agent, PDF, and translation features
-SARVAM_API_KEY=your_sarvam_api_key
+### Settings
 
-# Optional overrides
-SARVAM_TTS_MODEL=bulbul:v4-flash
-SARVAM_API_BASE=https://api.sarvam.ai
+Only `SARVAM_API_KEY` is needed to start.
 
-# Optional: Neon PostgreSQL for persistent user library, commitments & memory
-DATABASE_URL=postgresql://user:pass@host/db?sslmode=require
+| Name | What it is for |
+|---|---|
+| `SARVAM_API_KEY` | Voice, answers and translation |
+| `DATABASE_URL` | Postgres (Neon), for cloud backup and daily calls on a live site |
+| `AUTH_SESSION_SECRET` | A long random value that protects sign-in. **Always set this on a live site** |
+| `GOOGLE_CLIENT_ID` | Google sign-in with your own Google project |
+| `MEMPA_SITE_URL` | The live address, starting with `https` |
+| `MEMPA_PUSH_PUBLIC_KEY`, `MEMPA_PUSH_PRIVATE_KEY` | "Your page is ready" notifications on a live site |
+| `MEMPA_PHONE_CALLS`, `MEMPA_CALL_NUMBERS`, `SARVAM_CALLS_*` | Real phone calls. See [Phone calls](docs/PHONE_CALLS.md) |
+| `MEMPA_GUEST_DEMO`, `MEMPA_LANDING_CALL` | Set to `off` to turn off guest visits or the homepage call |
 
-# Optional: Google OAuth for sign-in
-GOOGLE_CLIENT_ID=your_google_oauth_client_id
-```
+Without the phone settings, calls run in practice mode: Mempa shows what it would say and no phone rings.
 
-### 3. Run Database Migrations *(only if using `DATABASE_URL`)*
+### Database
+
 ```bash
 npm run db:migrate
 ```
-*(Incremental, reversible migrations live in `db/migrations/`. Roll back with `npm run db:rollback`.)*
 
-### 4. Start the Local Dev Server
+This creates the tables in `DATABASE_URL` and is safe to run again. Without `DATABASE_URL`, libraries stay in the browser,
+and the dev server keeps phone calls in a small local database in `.data/`.
+
+`npm run db:rollback` **deletes Mempa's tables and everything in them.**
+
+## How it is built
+
+React 19, TypeScript and Vite in the browser, Vercel Functions for the API, and Neon Postgres for storage.
+
+| Sarvam service | What Mempa uses it for |
+|---|---|
+| `sarvam-105b` | Conversation, choosing actions, matching goals to books |
+| `saaras:v4` | Speech to text |
+| `bulbul:v4-flash` | Mempa's voice |
+| `sarvam-prism` | Checking what you remember |
+| `sarvam-vision` | Reading scanned pages |
+| `mayura:v1`, `sarvam-translate:v1` | Translation |
+| Voice Agents | Phone calls |
+
+| Folder | What is inside |
+|---|---|
+| `src/` | The web app. Translations are in `src/data/i18n/` |
+| `api/` | Server functions: `sarvam/` (voice and answers), `calls/` (phone calls), `auth/`, `landing/` (homepage call) |
+| `db/` | Database migrations |
+| `public/` | Icons, notifications, and the speech and camera models that run in the browser |
+| `docs/` | [Phone calls](docs/PHONE_CALLS.md) and the [voice guide](docs/VOICE_GUIDE.md) |
+
+After changing text in the app, run `npm run translate` to fill in the other languages, then have someone who speaks them
+check the result.
+
+## Deploy
+
 ```bash
-npm run dev
-```
-Open **`http://localhost:3000/`**. Vite automatically mounts all `/api/*` serverless handlers locally—no separate backend server is required.
-
-*(Optional)* For live streaming WebSocket STT locally, run the relay in a second terminal:
-```bash
-npm run ws-relay
+npm run build
 ```
 
----
+Set the settings above in Vercel, run the migrations, then deploy a preview before production. `vercel.json` includes a
+schedule that looks for due calls every 15 minutes. On Vercel's Hobby plan each run can also start up to 15 minutes late.
 
-## Trying the Demo Account
+`www.mempa.online` is **not** deployed by pushing to this repository. It is built with `VITE_BASE_PATH=/readloop/` and
+published from a separate folder with the Vercel CLI.
 
-On the homepage (locally or at [https://www.mempa.online/readloop](https://www.mempa.online/readloop)):
-1. Click **`Have Username/Password?`**
-2. Sign in with username **`sarvam`** and password **`ai4india`**
-3. To reset the demo workspace back to its clean initial state at any time, click the **`S`** avatar in the top-right corner → **`Reset Sarvam demo`**.
+## Privacy
 
----
-
-## Production Build & Deployment
-
-```bash
-# Type-check and build for /readloop/
-VITE_BASE_PATH=/readloop/ npm run build
-```
-
-When deploying on Vercel Hobby (12-function limit), all `/api/sarvam/*` and `/api/auth/*` handlers can be routed through dynamic catch-all functions (`api/sarvam/[route].js` and `api/auth/[route].js`) with `SARVAM_API_KEY`, `DATABASE_URL`, and `GOOGLE_CLIENT_ID` configured in Vercel Environment Variables.
+- Guest libraries stay in the browser. Signed-in libraries are backed up, and only their owner can open them.
+- What you say, and the text needed to answer you, is sent to Sarvam.
+- For phone calls, Mempa keeps your number, reading time, book, page and answer, but not what was said. Sarvam keeps its own record of each call.
+- PDF files are stored only on the device where you added them. Scanned pages are sent to Sarvam to be read.
