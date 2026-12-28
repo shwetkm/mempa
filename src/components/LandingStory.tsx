@@ -65,7 +65,7 @@ export function LandingStory() {
             </span>
             <span className="story-ring-name">
               <b>{t('Mempa is calling', 'Mempa ka call')}</b>
-              <span>{t('Page 12 is waiting. Shall we read for 8 minutes?', 'Page 12 wait kar raha hai. 8 minute padhein?')}</span>
+              <span>{t('Your page is waiting. Shall we read for 8 minutes?', 'Aapka page wait kar raha hai. 8 minute padhein?')}</span>
             </span>
             <span className="story-ring-buttons">
               <i>
@@ -88,7 +88,7 @@ export function LandingStory() {
             <span className="story-browser">
               <MempaBookmarkLogo size={16} /> Mempa
             </span>
-            <b>Introduction</b>
+            <b>{t('The frog in the well', 'Kuen ka mendhak')}</b>
             {[96, 100, 92, 98, 64, 100, 94, 97, 90].map((width, i) => (
               <i key={i} style={{ inlineSize: `${width}%` }} />
             ))}
@@ -147,8 +147,8 @@ export function LandingStory() {
           {say('mempa', t('That is 8 minutes. A little more, or done for today?', '8 minute ho gaye. Thoda aur, ya aaj ke liye bas?'))}
           {say('you', t('Done for today.', 'Aaj ke liye bas.'))}
           {say('mempa', t('What is one thing you remember?', 'Ek baat batao jo yaad rahi?'))}
-          {say('you', t('It says to keep children away from screens.', 'Bachchon ko screen se door rakho.'))}
-          {say('mempa', t('Not quite. It says to guide them, not only stop them.', 'Poora sahi nahi. Book kehti hai raasta dikhao, sirf roko mat.'))}
+          {say('you', t('The frog knew the sea was bigger than his well.', 'Mendhak jaanta tha ki samundar uske kuen se bada hai.'))}
+          {say('mempa', t('Not quite. He thought nothing could be bigger than his well.', 'Poora sahi nahi. Usse lagta tha ki uske kuen se bada kuch ho hi nahi sakta.'))}
         </Scene>
 
         <Scene
@@ -157,8 +157,8 @@ export function LandingStory() {
           title={t('It asks once more, so it stays', 'Phir poochhti hai, taaki yaad rahe')}
           body={t('What you remember is kept in your own words.', 'Jo yaad raha, woh aapke hi shabdon mein rehta hai.')}
         >
-          {say('mempa', t('What did the book say about children and screens?', 'Bachchon aur screen ke baare mein book ne kya kaha tha?'))}
-          {say('you', t('Guide them. Do not only stop them.', 'Raasta dikhao, sirf roko mat.'))}
+          {say('mempa', t('What did the frog in the well believe?', 'Kuen ka mendhak kya maanta tha?'))}
+          {say('you', t('That nothing is bigger than his well.', 'Ki uske kuen se bada kuch nahi hai.'))}
           <p className="story-saved">
             <Check size={16} aria-hidden="true" /> {t('Saved in your own words', 'Aapke shabdon mein save')}
           </p>

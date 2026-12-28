@@ -1,6 +1,6 @@
 import { LANGUAGES } from '../lib/languages';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Loader2 } from 'lucide-react';
+import { ChevronDown, ArrowRight, Loader2 } from 'lucide-react';
 import {
   loadGoogleIdentityScript,
   signInAsGuest,
@@ -189,8 +189,8 @@ export function LandingPageView({
             </div>
             <p className="lp-note">
               {t(
-                'Sample books are ready for you. You can speak or type.',
-                'Sample books ready hain. Bol sakte ho ya type kar sakte ho.',
+                'Vivekananda’s famous Chicago speech is ready for you. You can speak or type.',
+                'Vivekananda ki mashhoor Chicago speech ready hai. Bol sakte ho ya type kar sakte ho.',
               )}{' '}
               {t('Phone calls reach invited numbers for now. More soon.', 'Phone call abhi chune hue numbers par hi aate hain. Jaldi sabke liye.')}
             </p>
@@ -216,15 +216,18 @@ export function LandingPageView({
         <LandingFeatures />
 
         <section className="lp-answers" aria-labelledby="lp-answers">
-          <h2 id="lp-answers">{t('Good to know', 'Jaan lo')}</h2>
-          <dl>
+          <h2 id="lp-answers">{t('Common questions', 'Aksar pooche jaane wale sawaal')}</h2>
+          <div>
             {answers.map(([question, answer]) => (
-              <div key={question}>
-                <dt>{question}</dt>
-                <dd>{answer}</dd>
-              </div>
+              <details key={question}>
+                <summary>
+                  {question}
+                  <ChevronDown size={20} aria-hidden="true" />
+                </summary>
+                <p>{answer}</p>
+              </details>
             ))}
-          </dl>
+          </div>
         </section>
 
         <section className="lp-close">

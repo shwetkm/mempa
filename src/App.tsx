@@ -397,7 +397,7 @@ export default function App() {
     setState(fresh);
     setActiveTab('today');
     setSelectedCollectionId('all');
-    setActiveBookId(fresh.books[0]?.id || 'sarvam-forgetting');
+    setActiveBookId(fresh.books[0].id);
     enqueueNotice('Demo reset', 'Everything is back to how it started');
   };
 

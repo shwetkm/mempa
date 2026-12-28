@@ -1,6 +1,6 @@
 import type { Book, MempaReadState, RecallSession, ReviewEvent, ReviewSchedule, UserMemory } from '../types/mempa';
 import { createDemoState } from '../data/demoLibrary';
-import { createSarvamDemoState } from '../data/sarvamDemoLibrary';
+import { createSarvamDemoState, DEMO_BOOK_ID } from '../data/sarvamDemoLibrary';
 import { DEFAULT_COACH_PREFERENCES, getBookCollectionIds, inferSourceType } from './coach';
 import { createFreshDailyQuests, syncStreakAndQuests, todayKey } from './gamification';
 import { RECALL_PASS_THRESHOLD } from './srs';
@@ -83,6 +83,7 @@ const STORAGE_KEY = 'mempa_read_sarvam_v3';
 /** Each account keeps its own library. Before this, everyone on a browser shared STORAGE_KEY. */
 let account: string | null = null;
 const libraryKey = () => `${STORAGE_KEY}:${account}`;
+const isOldSample = (id: string) => /^(sarvam|demo)-/.test(id);
 const SARVAM_DEMO_STORAGE_KEY = 'mempa_demo_sarvam_v2';
 const LEGACY_KEYS = ['mempa_read_sarvam_v2', 'mempa_read_sarvam_v1'] as const;
 
@@ -148,7 +149,7 @@ export function loadMempaState(): MempaReadState {
     }
     const parsed = JSON.parse(raw) as Partial<MempaReadState>;
     if (!parsed || !Array.isArray(parsed.books)) {
-      return createDemoState();
+      return createBlankState();
     }
     const base = createDemoState();
     const seenIds = new Set<string>();
@@ -312,7 +313,7 @@ export function loadMempaState(): MempaReadState {
     };
     return syncStreakAndQuests(merged);
   } catch {
-    return createDemoState();
+    return createBlankState();
   }
 }
 
@@ -353,52 +354,19 @@ export function loadSarvamDemoState(): MempaReadState {
     if (raw) {
       const parsed = JSON.parse(raw) as MempaReadState;
       if (parsed && Array.isArray(parsed.books) && parsed.books.length > 0) {
-        const freshSeed = createSarvamDemoState();
-        let upgradedBooks = [...parsed.books];
-        let didUpgrade = false;
-
-        // Upgrade legacy 1-chapter Chanakya stub to full multi-chapter edition
-        const seedChanakya = freshSeed.books.find((b) => b.id === 'sarvam-chanakya');
-        if (seedChanakya) {
-          const idx = upgradedBooks.findIndex((b) => b.id === 'sarvam-chanakya');
-          if (idx >= 0 && (upgradedBooks[idx].chapters?.length || 0) < seedChanakya.chapters.length) {
-            upgradedBooks[idx] = {
-              ...seedChanakya,
-              highlights: upgradedBooks[idx].highlights?.length
-                ? upgradedBooks[idx].highlights
-                : seedChanakya.highlights,
-              notes: upgradedBooks[idx].notes || [],
-              bookmarks: upgradedBooks[idx].bookmarks || [],
-            };
-            didUpgrade = true;
-          }
-        }
-
-        // Inject Screenwise original PDF book if missing from cached demo state
-        const seedScreenwise = freshSeed.books.find((b) => b.id === 'sarvam-screenwise');
-        if (seedScreenwise && !upgradedBooks.some((b) => b.id === 'sarvam-screenwise')) {
-          const chanakyaIdx = upgradedBooks.findIndex((b) => b.id === 'sarvam-chanakya');
-          if (chanakyaIdx >= 0) {
-            upgradedBooks.splice(chanakyaIdx + 1, 0, seedScreenwise);
-          } else {
-            upgradedBooks.unshift(seedScreenwise);
-          }
-          didUpgrade = true;
-        }
-
-        // Backfill missing date-added (`firstEncounteredAt`) timestamps from demo seed or `lastOpenedAt`
-        const seedById = new Map(freshSeed.books.map((b) => [b.id, b]));
-        upgradedBooks = upgradedBooks.map((b) => {
-          if (b.firstEncounteredAt) return b;
-          const seedMatch = seedById.get(b.id);
-          const fallbackAdded =
-            seedMatch?.firstEncounteredAt || b.lastOpenedAt || new Date().toISOString();
-          didUpgrade = true;
-          return {
-            ...b,
-            firstEncounteredAt: fallbackAdded,
+        // The demo once came with a shelf of samples. Visitors from then get today's one book and keep what they added.
+        if (!parsed.books.some((b) => b.id === DEMO_BOOK_ID) && parsed.books.some((b) => isOldSample(b.id))) {
+          const own = parsed.books.filter((b) => !isOldSample(b.id));
+          const ownIds = new Set(own.map((b) => b.id));
+          const fresh = createSarvamDemoState();
+          const renewed: MempaReadState = {
+            ...fresh,
+            books: [...fresh.books, ...own],
+            recalls: [...fresh.recalls, ...(parsed.recalls || []).filter((r) => ownIds.has(r.bookId))],
           };
-        });
+          saveSarvamDemoState(renewed);
+          return renewed;
+        }
 
         const hydrated = hydrateVoiceSessions({
           rawSessions: parsed.voiceChatSessions,
@@ -407,18 +375,10 @@ export function loadSarvamDemoState(): MempaReadState {
         });
         const mergedState: MempaReadState = {
           ...parsed,
-          books: upgradedBooks,
           voiceChatSessions: hydrated.voiceChatSessions,
           activeVoiceSessionId: hydrated.activeVoiceSessionId,
           voiceCompanionTurns: hydrated.activeTurns,
         };
-        if (didUpgrade) {
-          try {
-            window.localStorage.setItem(SARVAM_DEMO_STORAGE_KEY, JSON.stringify(mergedState));
-          } catch {
-            // ignore quota
-          }
-        }
         return mergedState;
       }
     }

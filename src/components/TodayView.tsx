@@ -254,9 +254,11 @@ export function TodayView({
                 <Headphones size={16} aria-hidden="true" /> {t('Listen instead', 'Sunna hai')}
               </button>
             )}
-            <button type="button" onClick={() => onSkipBook(book.id)}>
-              {t('Not this one', 'Yeh nahi')}
-            </button>
+            {books.some((b) => b.id !== book.id && !b.finished && !b.archived) && (
+              <button type="button" onClick={() => onSkipBook(book.id)}>
+                {t('Not this one', 'Yeh nahi')}
+              </button>
+            )}
             {splitOffer && onSplitBookIntoParts && (
               <button
                 type="button"

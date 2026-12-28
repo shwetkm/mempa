@@ -30,7 +30,7 @@ browser, keeps you company while you read, and asks what you remember. It works 
 
 ## Try it
 
-Open [www.mempa.online](https://www.mempa.online) and tap **Try it now, no sign-up**. Guests get a sample shelf that stays
+Open [www.mempa.online](https://www.mempa.online) and tap **Try it now, no sign-up**. Guests get Swami Vivekananda's 1893 Chicago speech, and everything they do stays
 in their browser. Sign in with Google to back up your library and set up daily calls.
 
 ## Run it on your computer
