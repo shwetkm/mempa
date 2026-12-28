@@ -17,6 +17,7 @@ export function useFocusCamera(
   const videoRef = useRef<HTMLVideoElement>(null);
   const [status, setStatus] = useState<CameraStatus>('off');
   const [focus, setFocus] = useState<FocusState>('here');
+  const [isSettled, setIsSettled] = useState(false);
   const onLostRef = useRef(onLost);
   onLostRef.current = onLost;
   const isPaperRef = useRef(isPaper);
@@ -67,6 +68,7 @@ export function useFocusCamera(
                 isPaper: isPaperRef.current,
                 isTouching: now - touchedAt < TOUCH_MEMORY_MS,
               });
+              setIsSettled(watch.isSettled);
               if (changed) {
                 setFocus(watch.state);
                 if (watch.state !== 'here') onLostRef.current({ nudge, lostSeconds: lostMs / 1000, focus: watch.state });
@@ -91,8 +93,9 @@ export function useFocusCamera(
       looker?.close();
       setStatus('off');
       setFocus('here');
+      setIsSettled(false);
     };
   }, [isWanted]);
 
-  return { videoRef, status, focus };
+  return { videoRef, status, focus, isSettled };
 }

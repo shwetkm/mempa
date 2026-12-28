@@ -471,6 +471,16 @@ export function useMempaCall(deps: Deps) {
     void ref.current.voice.speakPrompt(line);
   };
 
+  /** The first visit's own test. It lasts for that step only, so no lasting choice is saved. */
+  const testCamera = (isOn: boolean) => {
+    if (!callRef.current) return;
+    update({ camera: isOn ? 'on' : 'off' });
+    if (isOn)
+      void ref.current.voice.stopAlwaysOn().then(() =>
+        ref.current.voice.speakPrompt(say('Now try to get distracted. I will notice.', 'अब ध्यान भटकाकर देखिए। मुझे पता चल जाएगा।')),
+      );
+  };
+
   const claims = async (text: string): Promise<boolean> => {
     if (!callRef.current || callRef.current.phase === 'chat') return false;
     if (cameraReply(text)) return true;
@@ -635,5 +645,5 @@ export function useMempaCall(deps: Deps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, voiceState]);
 
-  return { answer, chat, start, startOrExtend, beginRecall, finishReading, hangUp, next, nudge, addTime, timeUp, switchBook, askAnother, ask, askAboutCamera, chooseCamera, introduceCamera };
+  return { answer, chat, start, startOrExtend, beginRecall, finishReading, hangUp, next, nudge, addTime, timeUp, switchBook, askAnother, ask, askAboutCamera, chooseCamera, introduceCamera, testCamera };
 }

@@ -9,7 +9,7 @@ import type { SessionPlan } from '../lib/sessionPlan';
 import { playChime } from '../lib/ringtone';
 import { hasMetCamera, markCameraMet, type CameraAnswer } from '../lib/cameraChoice';
 import { useT } from '../lib/uiText';
-import { useFocusCamera } from '../hooks/useFocusCamera';
+import { useFocusCamera, type CameraStatus } from '../hooks/useFocusCamera';
 import { MempaBookmarkLogo, type CompanionVoiceState } from './MempaCompanionVisuals';
 import type { FocusState } from '../lib/focusWatch';
 import { CameraTile } from './CameraTile';
@@ -106,6 +106,8 @@ function useReadingClock(
   return { seconds, left: Math.max(0, Math.ceil(target - seconds)), idle, isUp };
 }
 
+export type CameraSeen = { status: CameraStatus; focus: FocusState; isSettled: boolean };
+
 type MempaCallPanelProps = {
   call: MempaCall;
   book: Book | null;
@@ -132,6 +134,8 @@ type MempaCallPanelProps = {
   onTimeUp: (readMinutes: number) => void;
   /** The camera noticed they drifted off */
   onNudge: (focus: FocusState) => void;
+  /** What the camera is doing, for the first visit's own steps */
+  onCamera?: (seen: CameraSeen) => void;
   /** First time only: say what the camera is for before it starts */
   onCameraIntro: () => void;
   onCameraOff: () => void;
@@ -163,15 +167,20 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
     return () => document.removeEventListener('visibilitychange', check);
   }, []);
 
-  const [intro, setIntro] = useState<'due' | 'said' | 'done'>(() => (hasMetCamera() ? 'done' : 'due'));
+  const [intro, setIntro] = useState<'due' | 'said' | 'done'>(() => (hasMetCamera() || call.isTry ? 'done' : 'due'));
   const [cameraNote, setCameraNote] = useState<'blocked' | 'failed' | null>(null);
   const isAskingCamera = call.camera === 'asking';
   const cameraWanted = call.camera === 'on';
   const camera = useFocusCamera(cameraWanted && intro === 'done' && isReading && props.isBookOpen && !isHidden, props.book?.format === 'physical_book', ({ nudge, lostSeconds, focus }) => {
     // Those seconds were counted before the camera was sure.
     props.secondsRef.current = Math.max(0, props.secondsRef.current - lostSeconds);
-    if (nudge) props.onNudge(focus);
+    // Someone testing it on purpose should hear it every time.
+    if (nudge || call.isTry) props.onNudge(focus);
   });
+  const { onCamera } = props;
+  useEffect(() => {
+    onCamera?.({ status: camera.status, focus: camera.focus, isSettled: camera.isSettled });
+  }, [onCamera, camera.status, camera.focus, camera.isSettled]);
   const isDistracted = camera.status === 'on' && camera.focus !== 'here';
   const [isLongGone, setIsLongGone] = useState(false);
   useEffect(() => {
@@ -185,7 +194,7 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
     if (camera.status !== 'blocked' && camera.status !== 'failed') return;
     setCameraNote(camera.status);
     // Saying no to the browser is a no. Asking again every session would be nagging.
-    onCameraChoice(camera.status === 'blocked' ? 'always' : 'session');
+    onCameraChoice(camera.status === 'blocked' && !call.isTry ? 'always' : 'session');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camera.status]);
   useEffect(() => {
@@ -219,9 +228,9 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
       setIsLingering(true);
       return;
     }
-    const timer = window.setTimeout(() => setIsLingering(false), 8000);
+    const timer = window.setTimeout(() => setIsLingering(false), call.isTry && call.camera === 'on' ? 1500 : 8000);
     return () => window.clearTimeout(timer);
-  }, [isMempaBusy]);
+  }, [isMempaBusy, call.isTry, call.camera]);
   const canIntroduce = isReading && props.isBookOpen && cameraWanted && !isMempaBusy;
   const { onCameraIntro } = props;
   useEffect(() => {
@@ -287,7 +296,7 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
     wasAwayRef.current = isAway;
     props.onAway(isAway);
   }, [isAway, props]);
-  const isOpen = !isReading || (isTalking && !isShowingMark) || clock.isUp || Boolean(passage) || isAskingCamera || (intro === 'said' && cameraWanted) || Boolean(cameraProblem);
+  const isOpen = !isReading || (isTalking && !isShowingMark) || (clock.isUp && !call.isTry) || Boolean(passage) || isAskingCamera || (intro === 'said' && cameraWanted) || Boolean(cameraProblem);
   const callTurns = turns.filter((turn) => turn.createdAt >= call.openedAt).slice(call.phase === 'done' ? -2 : -4);
   const lastId = callTurns[callTurns.length - 1]?.id;
 
@@ -545,7 +554,7 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
             </div>
           )}
 
-          {isReading && clock.isUp && !isTalking && !isAskingCamera && (
+          {isReading && clock.isUp && !call.isTry && !isTalking && !isAskingCamera && (
             <div className="call-panel-choices">
               <button type="button" className="btn" onClick={props.onMore}>
                 <Plus size={15} aria-hidden="true" /> {t(`${props.extraStep} more minutes`, `${props.extraStep} minute aur`)}

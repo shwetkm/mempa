@@ -48,6 +48,11 @@ export class FocusWatch {
   private nudges = 0;
   private lastNudge = -Infinity;
 
+  /** It knows how this reader sits, so small turns count too */
+  get isSettled() {
+    return this.usual !== null;
+  }
+
   /** True while something looks off but it is too early to say so */
   get isUnsure() {
     return this.state === 'here' && (this.lostSince !== null || this.phoneSeen.length > 0);

@@ -94,7 +94,7 @@ import { useT, useUiLang, voiceLangOf } from './lib/uiText';
 import { getGoalFitKey, getStatedGoals, pickBook, skipMemoryId } from './lib/bookPick';
 import { matchGoalsToBooks } from './lib/sarvamApi';
 import { NotThisOneDialog } from './components/NotThisOneDialog';
-import { ACTIVE_SESSION_KEY, MempaCallPanel, type ActiveSession } from './components/MempaCallPanel';
+import { ACTIVE_SESSION_KEY, MempaCallPanel, type CameraSeen, type ActiveSession } from './components/MempaCallPanel';
 import { SNOOZE_MINUTES, useMempaCall } from './hooks/useMempaCall';
 import type { VoiceConversation } from './hooks/useMempaVoiceCompanion';
 import { shortTitle, type MempaCall } from './lib/mempaCall';
@@ -278,6 +278,7 @@ export default function App() {
   landingWishRef.current = landingWish;
   /** A guest's first visit: 'ring' until they answer, then the steps follow the call */
   const [tryOut, setTryOut] = useState<'ring' | 'on' | null>(null);
+  const [tryCamera, setTryCamera] = useState<CameraSeen | null>(null);
   // The link in a calendar reading date. It survives signing in, then becomes a ringing call.
   const [joinRequested, setJoinRequested] = useState(() => typeof window !== 'undefined' && /^#\/?call$/.test(window.location.hash));
   // Tapped "your page is ready" during a phone call: they already said yes, so reading starts without ringing again.
@@ -4417,6 +4418,8 @@ export default function App() {
             turns={activeVoiceTurns}
             isBusy={voiceCompanion.voiceState === 'thinking'}
             googleClientId={authSession.googleClientId}
+            camera={tryCamera}
+            onTestCamera={mempaCall.testCamera}
             onAsk={(question) => void voiceCompanion.sendTextTurn(question, 'text', callVoiceContext)}
             onRemember={mempaCall.next}
             onAddOwn={() => {
@@ -4903,7 +4906,7 @@ export default function App() {
         book={ringingBook}
         isTry={tryOut === 'ring'}
         minutes={tryOut === 'ring' ? TRY_MINUTES : ringingBook ? getPlan(ringingBook).minutes : 0}
-        reason={tryOut === 'ring' ? t('Answer, and Mempa opens a very short story for you.', 'Uthao, Mempa aapke liye ek bahut chhoti kahani kholegi.') : t(...todayPick.reason)}
+        reason={tryOut === 'ring' ? t('In 3 minutes: read a short story, get distracted on purpose, ask a question, and say what you remember.', '3 minute mein: ek chhoti kahani padho, jaan-boojhkar dhyan bhatkao, ek sawaal poochho, aur bolo kya yaad raha.') : t(...todayPick.reason)}
         onAnswer={() => {
           if (!ringingBook) return;
           markCalledToday();
@@ -5043,6 +5046,7 @@ export default function App() {
           }}
           onTimeUp={mempaCall.timeUp}
           onNudge={mempaCall.nudge}
+          onCamera={call.isTry ? setTryCamera : undefined}
           onCameraIntro={mempaCall.introduceCamera}
           onCameraOff={mempaCall.askAboutCamera}
           onCameraChoice={mempaCall.chooseCamera}

@@ -492,3 +492,11 @@ html:is([lang='hi'], [lang='bn'], [lang='gu'], [lang='kn'], [lang='ml'], [lang='
   .today-next .call-answer { inline-size: 100%; }
   .today-time { padding: 1.4rem; border-radius: 22px; }
 }
+.try-tricks, .try-more { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; font-size: 0.95rem; }
+.try-tricks li { display: inline-flex; align-items: center; gap: 0.35rem; }
+.try-tricks svg { opacity: 0.25; }
+.try-tricks li[data-done='true'] { font-weight: 600; color: var(--brand-forest); }
+.try-tricks li[data-done='true'] svg { opacity: 1; }
+.try-guide .try-private { font-size: 0.88rem; font-weight: 400; color: var(--ink-secondary); }
+.try-guide h3 { margin: 0.4rem 0 0; font-size: 1rem; }
+.try-more { display: grid; padding-inline-start: 1.1rem; list-style: disc; line-height: 1.5; }
