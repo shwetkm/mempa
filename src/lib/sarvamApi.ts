@@ -1418,71 +1418,43 @@ export async function distillLivingTheme(params: {
 
 export type ReadingMemorySpark = {
   id: string;
-  relation: 'contradicts' | 'nuances' | 'reinforces' | 'extends' | 'connection' | 'memory';
-  theme?: string;
+  relation: 'contradicts' | 'memory';
   sourceBookId: string;
   sourceBookTitle: string;
+  /** The reader's own takeaway, note or highlight */
   snippet: string;
-  similarity: number;
 };
 
-export async function fetchReadingMemorySparks(params: {
-  activeBook: Book;
-  chapterTitle: string;
-  excerpt: string;
-  books: Book[];
-  collections: Collection[];
-  memories: StructuredMemoryItem[];
-  derivedInsights: DerivedInsight[];
-  livingThemeSyntheses?: Record<string, LivingThemeSynthesis>;
-  recalls: RecallSession[];
-}): Promise<{ latencyMs: number; sparks: ReadingMemorySpark[] }> {
-  const colNameById = new Map(params.collections.map((c) => [c.id, c.name]));
-  return callGateway('reading-sparks', {
-    activeBookId: params.activeBook.id,
-    activeBookTitle: params.activeBook.title,
-    chapterTitle: params.chapterTitle,
-    excerpt: params.excerpt.slice(0, 1400),
-    books: params.books.slice(0, 120).map((b) => {
-      const colIds = Array.from(
-        new Set([...(b.collectionIds || []), ...(b.collectionId ? [b.collectionId] : [])]),
-      );
-      return {
-        id: b.id,
-        title: b.title,
-        author: b.author,
-        category: b.category,
-        chapterTitle: b.chapterTitle,
-        archived: Boolean(b.archived),
-        collectionNames: colIds.map((cid) => colNameById.get(cid)).filter(Boolean),
-        highlights: b.highlights.slice(0, 8),
-        notes: b.notes.filter((n) => !n.deleted).map((n) => n.text).slice(0, 6),
-      };
-    }),
-    memories: params.memories.slice(0, 80).map((m) => ({
-      id: m.id,
-      category: m.category,
-      content: m.content,
-      sourceBookId: m.sourceBookId,
-      sourceBookTitle: m.sourceBookTitle,
-    })),
-    derivedInsights: params.derivedInsights.slice(0, 50).map((d) => ({
-      id: d.id,
-      kind: d.kind,
-      theme: d.theme,
-      title: d.title,
-      insight: d.insight,
-      sourceBookIds: d.sourceBookIds,
-      sourceBookTitles: d.sourceBookTitles,
-    })),
-    livingThemeSyntheses: params.livingThemeSyntheses || {},
-    recalls: params.recalls.slice(0, 40).map((r) => ({
-      id: r.id,
-      bookId: r.bookId,
-      bookTitle: r.bookTitle,
-      memoryCrystal: r.memoryCrystal,
-    })),
-  });
+/** What the reader took from each other book, newest first. A book they only saved has nothing to remind them of. */
+function pastReads(activeBookId: string, books: Book[], recalls: RecallSession[]) {
+  return books
+    .filter((b) => b.id !== activeBookId && !b.archived)
+    .map((b) => ({
+      bookId: b.id,
+      title: b.title,
+      text: recalls.find((r) => r.bookId === b.id && r.memoryCrystal)?.memoryCrystal || b.notes.find((n) => !n.deleted && n.text.trim())?.text || b.highlights[0] || '',
+      at: Date.parse(b.lastOpenedAt || '') || 0,
+    }))
+    .filter((p) => p.text)
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 24)
+    .map(({ bookId, title, text }) => ({ bookId, title, text: text.slice(0, 260) }));
+}
+
+/** Each page is asked about once, until there is something new to compare it with. */
+const askedLinks = new Map<string, Promise<ReadingMemorySpark[]>>();
+export function fetchReadingMemorySparks(params: { activeBook: Book; chapterTitle: string; excerpt: string; books: Book[]; recalls: RecallSession[] }): Promise<ReadingMemorySpark[]> {
+  const past = pastReads(params.activeBook.id, params.books, params.recalls);
+  if (!past.length) return Promise.resolve([]);
+  const page = { title: params.activeBook.title, chapterTitle: params.chapterTitle, excerpt: params.excerpt.slice(0, 1200) };
+  const key = JSON.stringify([page, past]);
+  let asked = askedLinks.get(key);
+  if (!asked) {
+    asked = callGateway<{ sparks: ReadingMemorySpark[] }>('reading-sparks', { page, past }).then((res) => res.sparks || []);
+    askedLinks.set(key, asked);
+    asked.catch(() => askedLinks.delete(key));
+  }
+  return asked;
 }
 
 export async function fetchPaginatedMemoryFeed(params: {

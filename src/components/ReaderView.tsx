@@ -393,22 +393,19 @@ export function ReaderView({
       setMemorySparks([]);
       return;
     }
+    setMemorySparks([]);
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       try {
-        const res = await fetchReadingMemorySparks({
+        const sparks = await fetchReadingMemorySparks({
           activeBook: book,
           chapterTitle: activeChapter.title,
           excerpt,
           books: allBooks,
-          collections,
-          memories: structuredMemories,
-          derivedInsights,
-          livingThemeSyntheses,
           recalls: allRecalls,
         });
         if (!cancelled) {
-          setMemorySparks((res.sparks || []).slice(0, 1));
+          setMemorySparks(sparks);
           if (sparkDismissedKey && sparkDismissedKey !== chapterKey) {
             setSparkDismissedKey('');
           }
@@ -421,9 +418,9 @@ export function ReaderView({
       cancelled = true;
       window.clearTimeout(timer);
     };
-    // Only re-fetch when changing books/chapters or when memory insights evolve
+    // Only when the page changes, or there is a new takeaway to compare it with
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [book.id, activeChapter.id, derivedInsights.length, Object.keys(livingThemeSyntheses).length]);
+  }, [book.id, activeChapter.id, allRecalls.length]);
 
   const pageTagScope = useMemo(
     () =>

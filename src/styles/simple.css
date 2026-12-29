@@ -914,3 +914,12 @@ html[data-full-screen] .reader-shell:has(.pdf-page-card) { max-inline-size: 1080
 .call-log-foot { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
 .call-log-foot .recall-link { min-block-size: 44px; }
 @media (max-width: 640px) { .call-log { padding-inline: 0.25rem; } }
+
+/* A link to an earlier read is no use with its name and note cut off */
+@media (max-width: 640px) {
+  .reader-memory-whisper { flex-wrap: wrap; row-gap: 0.4rem; }
+  .reader-memory-whisper > div:first-child { flex: 1 1 100% !important; }
+  .reader-memory-whisper > div:last-child { margin-inline-start: auto; }
+  .reader-memory-whisper-text { display: block; -webkit-line-clamp: none; }
+  .reader-memory-whisper .font-mono-sm, .reader-memory-whisper-text { flex-shrink: 1 !important; min-inline-size: 0; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+}

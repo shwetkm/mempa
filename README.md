@@ -77,7 +77,7 @@ browser, keeps you company while you read, and asks what you remember. It works 
 - **Listen instead.** Mempa reads the book aloud, in another language if you like.
 - **Translate** any passage you select.
 - **A two-person audio summary** of what you are reading.
-- **Links between books.** Mempa quietly points out when a page agrees or disagrees with something you read before.
+- **Links between books.** When a page is about the same subject as something you have read before, Mempa quietly shows what you noted then. It uses only your own takeaways, notes and highlights, and shows nothing when there is no real link.
 - **Share** a link to what you are reading.
 
 ### Reading with you
