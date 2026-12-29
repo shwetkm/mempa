@@ -216,9 +216,54 @@ The verdict limits the score, so a wrong answer can never earn a long gap before
 
 The first review is the next day. After that, the score sets the gap: a weak answer comes back the next day, and stronger ones multiply the last gap by about 1.4 to 3.2, up to 30 days for the strongest (`src/lib/srs.ts`).
 
-### 8. Learning about you
+### 8. Building and maintaining memory
 
-Mempa keeps short notes on your goals, reading habits and how you like things explained. Only what you said or confirmed counts as a rule. Its own guesses are never quoted back as your goals. A change of priority sets the old goal aside, and you can see, correct or delete every note (`src/lib/personalizationMemory.ts`, `api/_lib/goalChange.js`).
+Mempa's memory is a set of short notes about the reader, kept apart from the books. Each note records what it says, where it came from, when it changed and whether the reader confirmed it.
+
+```mermaid
+flowchart TB
+  A["What you say"] --> C["Curate<br/>label the source, skip repeats"]
+  B["How you read"] --> C
+  R["What you remember"] --> C
+  C --> M[("Memory")]
+  M --> U["Used in book choice, plan,<br/>session length and replies"]
+  U --> N["Something new<br/>or different"]
+  N --> K["Reconcile<br/>your words win"]
+  K --> M
+  Y["You confirm, correct<br/>or delete"] --> M
+```
+
+**Curating: what gets in**
+
+| Source | How it is stored |
+|---|---|
+| Something you told Mempa | As your own words. The code checks that you really said it. If the model reworded it, it is stored as a guess |
+| Reading sessions | One note about your rhythm, such as your usual length and the time of day you often stop early. It needs at least three sessions |
+| A book you turned down | "Boring" or "too hard" is kept. "Not in the mood" is not, because moods pass |
+| What you remembered | Kept if the answer was right or partly right. An answer that contradicts the text is never saved |
+| Patterns `sarvam-105b` notices in your answers | As a guess, waiting for you to confirm |
+
+A note that starts with the same words as an existing one is not saved twice. Mempa also cannot mark an idea as "applied in real life" unless you said so (`src/lib/memoryEngine.ts`).
+
+**Updating: how it stays current**
+
+- **One note, kept fresh.** The rhythm note is rewritten after each session of a minute or more, from your last 12, instead of adding a new guess every time (`src/lib/sessionPlan.ts`).
+- **By voice or on screen.** Say "that is not right, I read in the mornings" or edit the note yourself. A correction counts as confirmed.
+- **Goals are matched again** when your goals or your library change, so the plan follows.
+
+**Reconciling: when two things disagree**
+
+| Conflict | What happens |
+|---|---|
+| A new goal replaces an old one | `sarvam-105b` decides whether you added a goal or moved on from one. If unsure, it replaces nothing. The old goal is set aside, not deleted, and "Use again" brings it back (`api/_lib/goalChange.js`) |
+| Your correction and what Mempa observes | Your correction wins, and the rhythm note is no longer rewritten |
+| You delete the rhythm note | It does not come back after the next session |
+| Your words and Mempa's guess | Only what you said or confirmed can limit a session, and only goals you stated are quoted back as yours |
+| Two devices with different copies | They are merged. Notes written since the last sync are added, and if both have the same note, the newer library's version is kept (`src/lib/mergeLibrary.ts`) |
+
+**Staying in control.** You can see, confirm, correct or delete notes, or turn learning off. When it is off, Mempa stops adding its own guesses and stops using memory to choose books.
+
+**Known limit.** Repeats are found by wording, not meaning, so two notes that say the same thing differently can both be kept.
 
 ## Tech stack
 
