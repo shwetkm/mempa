@@ -7,10 +7,10 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  FolderPlus,
   Inbox,
   Layers,
   MoreHorizontal,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -28,6 +28,8 @@ import type {
   SourceType,
   UserMemory,
 } from '../types/mempa';
+import { PlanPicker, type PickRequest } from './PlanPicker';
+import { ShelvesDialog } from './ShelvesDialog';
 import { getActiveCommitmentForBook } from '../lib/commitments';
 import type { ImportSourceTab } from './AddBookDialog';
 import {
@@ -78,9 +80,11 @@ type BookshelfViewProps = {
     tone?: Book['coverTone'],
     defaultReadingMode?: ReadingMode,
   ) => string;
-  onRenameCollection?: (collectionId: string, newName: string) => void;
+  onRenameCollection: (collectionId: string, newName: string) => void;
   onMoveCollection: (collectionId: string, newParentId: string | null) => void;
-  onDeleteCollection?: (collectionId: string) => void;
+  onDeleteCollection: (collectionId: string) => void;
+  onShiftCollection: (collectionId: string, by: -1 | 1) => void;
+  onAddBooksToCollection: (bookIds: string[], collectionId: string) => void;
   onOpenTalk?: () => void;
   onMoveBookToCollection: (bookId: string, collectionId: string | null) => void;
   onToggleBookCollection: (bookId: string, collectionId: string) => void;
@@ -130,6 +134,11 @@ export function BookshelfView({
   onOpenBacklogReset,
   onSelectCollection,
   onCreateCollection,
+  onRenameCollection,
+  onMoveCollection,
+  onDeleteCollection,
+  onShiftCollection,
+  onAddBooksToCollection,
   onToggleBookCollection,
   onUpdateBookMeta,
   onOpenBook,
@@ -143,25 +152,35 @@ export function BookshelfView({
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [collapsedColIds, setCollapsedColIds] = useState<Set<string>>(() => new Set());
-  const [addingCol, setAddingCol] = useState(false);
-  const [newColName, setNewColName] = useState('');
+  const [isEditingShelves, setIsEditingShelves] = useState(false);
+  const [request, setRequest] = useState<PickRequest | null>(null);
 
   const validColIds = useMemo(() => new Set(collections.map((c) => c.id)), [collections]);
   const activeBooks = useMemo(() => books.filter((b) => !b.archived), [books]);
   const archivedCount = useMemo(() => books.filter((b) => Boolean(b.archived)).length, [books]);
 
+  /** What is on the chosen shelf, and on the shelves inside it. */
+  const shelfBooks = useMemo(() => {
+    if (selectedCollectionId === 'all') return activeBooks;
+    const allowed = getDescendantCollectionIds(collections, selectedCollectionId);
+    return activeBooks.filter((b) => {
+      const ids = getBookCollectionIds(b);
+      return selectedCollectionId === '__unsorted__' ? !ids.some((id) => validColIds.has(id)) : ids.some((id) => allowed.has(id));
+    });
+  }, [activeBooks, collections, selectedCollectionId, validColIds]);
+
   const counts = useMemo(() => {
     let reading = 0;
     let saved = 0;
     let done = 0;
-    for (const b of activeBooks) {
+    for (const b of shelfBooks) {
       const s = getReadingStatus(b);
       if (s === 'reading') reading += 1;
       else if (s === 'finished') done += 1;
       else saved += 1;
     }
     return { reading, saved, done };
-  }, [activeBooks]);
+  }, [shelfBooks]);
 
   const unsortedCount = useMemo(
     () =>
@@ -219,16 +238,19 @@ export function BookshelfView({
     });
   };
 
-  const handleCreateFolder = (e: React.FormEvent) => {
-    e.preventDefault();
-    const name = newColName.trim();
-    if (!name) return;
-    const tone = TONE_CYCLE[collections.length % TONE_CYCLE.length];
-    const id = onCreateCollection(name, null, tone);
-    setNewColName('');
-    setAddingCol(false);
-    onSelectCollection(id);
-  };
+  const addShelf = (name: string, insideOf: string | null) => onCreateCollection(name, insideOf, TONE_CYCLE[collections.length % TONE_CYCLE.length]);
+  const shelf = collections.find((c) => c.id === selectedCollectionId);
+  const pickForShelf = (into: Collection) =>
+    setRequest({
+      title: t(`Add to “${into.name}”`, `“${into.name}” mein daalo`),
+      action: t('Add to this shelf', 'Is shelf mein daalo'),
+      isMany: true,
+      hide: activeBooks.filter((b) => getBookCollectionIds(b).includes(into.id)).map((b) => b.id),
+      onPick: (ids) => {
+        setRequest(null);
+        onAddBooksToCollection(ids, into.id);
+      },
+    });
 
   const renderTreeNode = (node: CollectionTreeNode) => {
     const { collection, depth, totalCount, children } = node;
@@ -280,33 +302,10 @@ export function BookshelfView({
             <span className="font-mono-sm" style={{ color: 'var(--ink-muted)', letterSpacing: '0.07em' }}>
               {t('Shelves', 'Shelves')}
             </span>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              style={{ padding: '0.2rem 0.4rem', fontSize: '0.72rem' }}
-              onClick={() => setAddingCol((v) => !v)}
-              title="New collection"
-            >
-              <FolderPlus size={13} />
+            <button type="button" className="recall-link shelf-edit" onClick={() => setIsEditingShelves(true)}>
+              <Pencil size={14} aria-hidden="true" /> {t('Edit', 'Badlo')}
             </button>
           </div>
-
-          {addingCol && (
-            <form onSubmit={handleCreateFolder} style={{ display: 'flex', gap: '0.3rem', marginBlockEnd: '0.55rem' }}>
-              <input
-                type="text"
-                autoFocus
-                value={newColName}
-                onChange={(e) => setNewColName(e.target.value)}
-                placeholder="Collection name…"
-                className="rail-creator-input"
-                style={{ flex: 1, minInlineSize: 0 }}
-              />
-              <button type="submit" className="btn btn-primary btn-sm" style={{ padding: '0.2rem 0.5rem' }}>
-                Add
-              </button>
-            </form>
-          )}
 
           <button
             type="button"
@@ -371,7 +370,7 @@ export function BookshelfView({
                 />
               </div>
 
-              {onOpenBacklogReset && counts.saved >= 4 && (
+              {onOpenBacklogReset && activeBooks.filter((b) => !['reading', 'finished'].includes(getReadingStatus(b))).length >= 4 && (
                 <button type="button" className="btn btn-soft btn-sm" onClick={onOpenBacklogReset}>
                   {t('Clear the pile', 'Dher saaf karo')}
                 </button>
@@ -382,6 +381,15 @@ export function BookshelfView({
               </button>
             </div>
           </div>
+
+          {shelf && (
+            <div className="shelf-bar">
+              <h2>{shelf.name}</h2>
+              <button type="button" className="btn btn-sm" onClick={() => pickForShelf(shelf)}>
+                <Plus size={15} aria-hidden="true" /> {t('Put books here', 'Yahan books rakho')}
+              </button>
+            </div>
+          )}
 
           {/* Mobile Collection Pills (only shown on small viewports where rail hides) */}
           <div className="library-mobile-col-strip" aria-label="Collections filter">
@@ -402,6 +410,9 @@ export function BookshelfView({
                 {opt.label.trim()}
               </button>
             ))}
+            <button type="button" className="commitment-chip" onClick={() => setIsEditingShelves(true)}>
+              <Pencil size={14} aria-hidden="true" /> {t('Edit shelves', 'Shelves badlo')}
+            </button>
           </div>
 
           {/* 3 Clean Status Pills (+ quiet Archived link if any) */}
@@ -409,7 +420,7 @@ export function BookshelfView({
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }} role="tablist" aria-label="Reading state">
               {(
                 [
-                  ['all', `${t('All', 'Sab')} ${activeBooks.length}`],
+                  ['all', `${t('All', 'Sab')} ${shelfBooks.length}`],
                   ['reading', `${t('Reading', 'Padh rahe')} ${counts.reading}`],
                   ['saved', `${t('Not started', 'Shuru nahi')} ${counts.saved}`],
                   ['done', `${t('Finished', 'Poori')} ${counts.done}`],
@@ -572,7 +583,7 @@ export function BookshelfView({
                             {collectionOptions.length > 0 && (
                               <div style={{ padding: '0.25rem 0.3rem', borderBlockStart: '1px solid var(--border-hairline)', borderBlockEnd: '1px solid var(--border-hairline)', marginBlock: '0.2rem' }}>
                                 <span style={{ fontSize: '0.66rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--ink-muted)', display: 'block', marginBlockEnd: '0.25rem' }}>
-                                  Collection
+                                  {t('Shelves', 'Shelves')}
                                 </span>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem', maxBlockSize: '120px', overflowY: 'auto' }}>
                                   {collectionOptions.map((opt) => {
@@ -652,6 +663,26 @@ export function BookshelfView({
           )}
         </div>
       </div>
+      <ShelvesDialog
+        isOpen={isEditingShelves}
+        onClose={() => setIsEditingShelves(false)}
+        shelves={collections}
+        books={activeBooks}
+        onCreate={addShelf}
+        onRename={onRenameCollection}
+        onPutInside={onMoveCollection}
+        onShift={onShiftCollection}
+        onDelete={onDeleteCollection}
+      />
+      <PlanPicker
+        request={request}
+        books={activeBooks}
+        onAddNew={() => {
+          setRequest(null);
+          onOpenAddBook('url');
+        }}
+        onClose={() => setRequest(null)}
+      />
     </div>
   );
 }

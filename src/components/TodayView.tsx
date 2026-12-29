@@ -27,6 +27,7 @@ import type { ImportSourceTab } from './AddBookDialog';
 import { isBookDueNow } from '../lib/srs';
 import { detectIndicScriptClass } from '../lib/indicTypography';
 import { useT, useUiLang } from '../lib/uiText';
+import { BookThumb } from './BookThumb';
 import { shortTitle, spokenTime } from '../lib/mempaCall';
 import { getLastSevenDays, getWeeklyMinutes, MAX_SESSION, MIN_SESSION, type SessionPlan } from '../lib/sessionPlan';
 import { DailyCall, type DailyCallProps } from './DailyCall';
@@ -277,9 +278,7 @@ export function TodayView({
       {book ? (
         <section className="today-date" aria-label={t('Read today', 'Aaj padho')}>
           <div className="today-date-main">
-            <div className={`today-cover cover-${book.coverTone}`} aria-hidden="true">
-              {book.coverImage ? <img src={book.coverImage} alt="" /> : <span>{shortTitle(book.title)}</span>}
-            </div>
+            <BookThumb book={book} showTitle />
             <div>
               <p className="today-when">
                 {hasReadToday

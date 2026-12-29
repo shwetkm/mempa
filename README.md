@@ -65,7 +65,7 @@ browser, keeps you company while you read, and asks what you remember. It works 
 - **PDF and EPUB files**, and **photos of pages**, which are turned into text.
 - **Paper books**, by name. Note the page you are on, save lines you like, or add photos of pages.
 - **Kindle and Goodreads exports.** Goodreads brings in up to 300 books at once.
-- **Shelves inside shelves.** Mempa can sort your books for you, and "Clear the pile" helps you decide what to keep.
+- **Shelves you arrange.** Add, rename, reorder, nest or delete shelves, and put several books on one at once. Deleting a shelf never deletes what is on it. Mempa can also sort your books or rename a shelf when you ask, and "Clear the pile" helps you decide what to keep.
 
 ### The reader
 

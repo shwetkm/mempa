@@ -5,7 +5,7 @@ import { detectIndicScriptClass } from '../lib/indicTypography';
 import { shortTitle } from '../lib/mempaCall';
 import { minutesToFinish, type GoalSpan, type GoalWeek, type ReadingPlan } from '../lib/readingPlan';
 import { useT } from '../lib/uiText';
-import { PlanCover } from './PlanCover';
+import { BookThumb } from './BookThumb';
 import type { PickRequest } from './PlanPicker';
 
 type PlanGoalsProps = {
@@ -105,7 +105,7 @@ export function PlanGoals({ plan, weeks, books, top, minutesThatFit, formatDay, 
         {top ? (
           <>
             <div>
-              <PlanCover book={top} />
+              <BookThumb book={top} />
               <div>
                 <h3 className={detectIndicScriptClass(top.title)}>{shortTitle(top.title)}</h3>
                 <p>
@@ -164,7 +164,7 @@ export function PlanGoals({ plan, weeks, books, top, minutesThatFit, formatDay, 
               <ul>
                 {goals.map(({ book, status, finishOn }) => (
                   <li key={book.id}>
-                    <PlanCover book={book} />
+                    <BookThumb book={book} />
                     <div>
                       <h3 className={detectIndicScriptClass(book.title)}>{shortTitle(book.title)}</h3>
                       <p data-late={status !== 'fits'}>
@@ -238,7 +238,7 @@ export function PlanGoals({ plan, weeks, books, top, minutesThatFit, formatDay, 
           <ul>
             {(showAll ? others : others.slice(0, 5)).map((book) => (
               <li key={book.id}>
-                <PlanCover book={book} />
+                <BookThumb book={book} />
                 <span className={detectIndicScriptClass(book.title)}>{shortTitle(book.title)}</span>
                 <div className="plan-item-actions">
                   {star(book)}

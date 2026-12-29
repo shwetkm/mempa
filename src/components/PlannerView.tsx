@@ -6,7 +6,7 @@ import { shortTitle } from '../lib/mempaCall';
 import { fromKey, type GoalWeek, type PlanDay, type ReadingPlan } from '../lib/readingPlan';
 import { MAX_SESSION, MIN_SESSION } from '../lib/sessionPlan';
 import { useT, useUiLang } from '../lib/uiText';
-import { PlanCover } from './PlanCover';
+import { BookThumb } from './BookThumb';
 import { PlanGoals } from './PlanGoals';
 import { PlanPicker, type PickRequest } from './PlanPicker';
 
@@ -180,7 +180,7 @@ export function PlannerView({
                   const why = whyThis(book);
                   return (
                     <article key={book.id}>
-                      <PlanCover book={book} />
+                      <BookThumb book={book} />
                       <div>
                         <h3 className={detectIndicScriptClass(book.title)}>{shortTitle(book.title)}</h3>
                         <p>
@@ -283,7 +283,7 @@ export function PlannerView({
           <ul>
             {laterBooks.map((book) => (
               <li key={book.id}>
-                <PlanCover book={book} />
+                <BookThumb book={book} />
                 <span className={detectIndicScriptClass(book.title)}>{shortTitle(book.title)}</span>
                 <button type="button" className="recall-link" onClick={() => onBringBack(book.id)}>
                   {t('Bring it back', 'Wapas lao')}

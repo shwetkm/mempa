@@ -1064,7 +1064,7 @@ export default function App() {
       collections: [...(prev.collections || []), nextCol],
     }));
     enqueueNotice(
-      parentCol ? `Created “${parentCol.name} / ${cleaned}”` : `Created collection “${cleaned}”`,
+      parentCol ? `Created “${parentCol.name} / ${cleaned}”` : `Added the shelf “${cleaned}”`,
     );
     return id;
   };
@@ -1078,7 +1078,7 @@ export default function App() {
         c.id === collectionId ? { ...c, name: cleaned } : c,
       ),
     }));
-    enqueueNotice(`Renamed collection to “${cleaned}”`);
+    enqueueNotice(`The shelf is now called “${cleaned}”`);
   };
 
   const handleMoveCollection = (collectionId: string, newParentId: string | null) => {
@@ -1099,22 +1099,50 @@ export default function App() {
     }
   };
 
+  /** One place up or down among the shelves next to it. */
+  const handleShiftCollection = (collectionId: string, by: -1 | 1) => {
+    setState((prev) => {
+      const list = [...(prev.collections || [])];
+      const known = new Set(list.map((c) => c.id));
+      const parentOf = (c: Collection) => (c.parentId && known.has(c.parentId) ? c.parentId : null);
+      const own = list.find((c) => c.id === collectionId);
+      if (!own) return prev;
+      const siblings = list.filter((c) => parentOf(c) === parentOf(own));
+      const other = siblings[siblings.indexOf(own) + by];
+      if (!other) return prev;
+      const [i, j] = [list.indexOf(own), list.indexOf(other)];
+      [list[i], list[j]] = [other, own];
+      return { ...prev, collections: list };
+    });
+  };
+  const handleAddBooksToCollection = (bookIds: string[], collectionId: string) => {
+    setState((prev) => ({
+      ...prev,
+      books: prev.books.map((b) => {
+        if (!bookIds.includes(b.id)) return b;
+        const ids = [...new Set([...getBookCollectionIds(b), collectionId])];
+        return { ...b, collectionIds: ids, collectionId: ids[0] };
+      }),
+    }));
+  };
+
   const handleDeleteCollection = (collectionId: string) => {
-    const toRemove = getDescendantCollectionIds(collections, collectionId);
     const victim = collections.find((c) => c.id === collectionId);
     setState((prev) => ({
       ...prev,
-      collections: (prev.collections || []).filter((c) => !toRemove.has(c.id)),
-      // Keep items safe — remove deleted folder IDs while keeping other assigned folders intact
+      // Shelves inside it move up to where it was. Only this one goes.
+      collections: (prev.collections || [])
+        .filter((c) => c.id !== collectionId)
+        .map((c) => (c.parentId === collectionId ? { ...c, parentId: victim?.parentId || null } : c)),
       books: prev.books.map((b) => {
-        const nextIds = getBookCollectionIds(b).filter((id) => !toRemove.has(id));
+        const nextIds = getBookCollectionIds(b).filter((id) => id !== collectionId);
         return { ...b, collectionIds: nextIds, collectionId: nextIds[0] ?? null };
       }),
     }));
-    if (toRemove.has(selectedCollectionId)) {
+    if (selectedCollectionId === collectionId) {
       setSelectedCollectionId('all');
     }
-    if (victim) enqueueNotice(`Removed collection “${victim.name}”`, 'Items remain safely in your Library');
+    if (victim) enqueueNotice(`Deleted the shelf “${victim.name}”`, 'What was on it is still in My books');
   };
 
   const handleMoveBookToCollection = (bookId: string, collectionId: string | null) => {
@@ -4286,6 +4314,7 @@ export default function App() {
           }
         },
         onCreateCollection: (name, parentId) => handleCreateCollection(name, parentId ?? null),
+        onRenameCollection: handleRenameCollection,
         onAssignBookCollection: (bookId, collectionId, remove) => {
           const book = state.books.find((b) => b.id === bookId);
           if (!book) return;
@@ -4832,6 +4861,8 @@ export default function App() {
               onRenameCollection={handleRenameCollection}
               onMoveCollection={handleMoveCollection}
               onDeleteCollection={handleDeleteCollection}
+              onShiftCollection={handleShiftCollection}
+              onAddBooksToCollection={handleAddBooksToCollection}
               onOpenTalk={() => talkToMempa({ surface: 'library', focusBook: null })}
               onMoveBookToCollection={handleMoveBookToCollection}
               onToggleBookCollection={handleToggleBookCollection}

@@ -5,7 +5,7 @@ import { detectIndicScriptClass } from '../lib/indicTypography';
 import { shortTitle } from '../lib/mempaCall';
 import { minutesToFinish } from '../lib/readingPlan';
 import { useT } from '../lib/uiText';
-import { PlanCover } from './PlanCover';
+import { BookThumb } from './BookThumb';
 
 export type PickRequest = {
   title: string;
@@ -15,6 +15,8 @@ export type PickRequest = {
   hide: string[];
   /** Minutes still free for these, when that is worth knowing */
   minutesFree?: number;
+  /** What the button says. Left out, it adds to the plan. */
+  action?: string;
   onPick: (bookIds: string[]) => void;
 };
 
@@ -60,9 +62,9 @@ export function PlanPicker({ request, books, onAddNew, onClose }: { request: Pic
             {shown.map((book) => {
               const row = (
                 <>
-                  <PlanCover book={book} />
+                  <BookThumb book={book} />
                   <span className={detectIndicScriptClass(book.title)}>{shortTitle(book.title)}</span>
-                  <small>{t(`${minutesToFinish(book)} min`, `${minutesToFinish(book)} min`)}</small>
+                  {!book.finished && <small>{t(`${minutesToFinish(book)} min`, `${minutesToFinish(book)} min`)}</small>}
                 </>
               );
               return (
@@ -89,12 +91,12 @@ export function PlanPicker({ request, books, onAddNew, onClose }: { request: Pic
             {request.isMany && (
               <div>
                 <p role="status" data-over={free !== undefined && minutes > free}>
-                  {chosen.length > 0 && t(`${minutes} minutes chosen`, `${minutes} minute chune`)}
+                  {chosen.length > 0 && (request.action ? t(`${chosen.length} chosen`, `${chosen.length} chune`) : t(`${minutes} minutes chosen`, `${minutes} minute chune`))}
                   {chosen.length > 0 && free !== undefined && ' · '}
                   {free !== undefined && t(`${free} minutes free`, `${free} minute khaali`)}
                 </p>
                 <button type="button" className="btn btn-primary" disabled={chosen.length === 0} onClick={() => request.onPick(chosen)}>
-                  {t('Add to my plan', 'Plan mein daalo')}
+                  {request.action || t('Add to my plan', 'Plan mein daalo')}
                 </button>
               </div>
             )}

@@ -86,6 +86,7 @@ export type VoiceAgentToolHandlers = {
   ) => void;
   onSetBookStatus: (bookId: string, status: ReadingStatus) => void;
   onCreateCollection: (name: string, parentId?: string | null) => string;
+  onRenameCollection?: (collectionId: string, name: string) => void;
   onAssignBookCollection: (bookId: string, collectionId: string, remove?: boolean) => void;
   onSaveNote: (bookId: string, text: string, blockId?: string) => void;
   onSaveHighlight: (bookId: string, text: string, color?: HighlightColor) => void;
@@ -927,6 +928,14 @@ export function executeVoiceAgentTools(
         const action = String(args.action || 'create_and_assign');
         const book = resolveBook(h.books, h.focusBook, args.bookId, args.title);
         let col = findCollectionByName(runtimeCollections, colName);
+        if (action === 'rename') {
+          const newName = String(args.newName || '').trim().slice(0, 60);
+          const isTaken = runtimeCollections.some((c) => c.id !== col?.id && c.name.trim().toLowerCase() === newName.toLowerCase());
+          if (!col || !newName || isTaken || !h.onRenameCollection) break;
+          h.onRenameCollection(col.id, newName);
+          receipts.push({ id: receiptId, tool: 'organize_collection', label: `Shelf renamed to “${newName}”`, detail: col.name, tab: 'library' });
+          break;
+        }
 
         if (!col && action !== 'remove') {
           let parentId: string | null = null;
@@ -957,7 +966,7 @@ export function executeVoiceAgentTools(
           receipts.push({
             id: receiptId,
             tool: 'organize_collection',
-            label: `Created collection “${col.name}”`,
+            label: `Added the shelf “${col.name}”`,
             tab: 'library',
           });
         }

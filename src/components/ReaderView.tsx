@@ -296,6 +296,7 @@ export function ReaderView({
   const readingMode: ReadingMode = book.readingMode || 'remember';
   const theme: ReaderTheme = preferences.theme;
   const fontSize: FontSizeKey = preferences.fontSize;
+  const [brokenHero, setBrokenHero] = useState('');
   const [viewMode, setViewMode] = useState<'pdf' | 'text'>(book.pdfStorageKey ? 'pdf' : 'text');
   const [journalTab, setJournalTab] = useState<'all' | 'takeaways' | 'highlights'>('all');
   const [openMenu, setOpenMenu] = useState<'audio' | 'share' | 'more' | null>(null);
@@ -1044,7 +1045,7 @@ export function ReaderView({
   const heroAlreadyInline = activeChapter.blocks.some(
     (b) => (b.type === 'image' || b.type === 'chart') && sameMediaAsset(b.imageUrl, heroCandidate),
   );
-  const showHeroBanner = Boolean(heroCandidate && !heroAlreadyInline);
+  const showHeroBanner = Boolean(heroCandidate && !heroAlreadyInline && brokenHero !== heroCandidate);
 
   const mm = String(Math.floor(sessionSeconds / 60)).padStart(2, '0');
   const ss = String(sessionSeconds % 60).padStart(2, '0');
@@ -2141,7 +2142,7 @@ export function ReaderView({
                 onClick={() => setLightbox({ imageUrl: heroCandidate, caption: book.title })}
                 aria-label="Zoom article cover image"
               >
-                <img src={heroCandidate} alt={book.title} loading="lazy" />
+                <img src={heroCandidate} alt={book.title} loading="lazy" referrerPolicy="no-referrer" onError={() => setBrokenHero(heroCandidate)} />
                 <span className="reader-zoom-chip">
                   <Maximize2 size={12} /> Zoom
                 </span>
