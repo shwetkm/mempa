@@ -11,7 +11,7 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.fl
 export function LandingFilm({ startButton }: { startButton: ReactNode }) {
   const t = useT();
   const lang = useUiLang();
-  const film = `${import.meta.env.BASE_URL}landing/film-${lang === 'hi' || lang === 'hinglish' ? 'hi' : 'en'}`;
+  const film = `${import.meta.env.BASE_URL}landing/film-v3-${lang === 'hi' || lang === 'hinglish' ? 'hi' : 'en'}`;
   const videoRef = useRef<HTMLVideoElement>(null);
   const pausedByReader = useRef(false);
   const [playing, setPlaying] = useState(false);
