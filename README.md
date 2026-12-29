@@ -4,13 +4,15 @@
 
 Live at **[www.mempa.online](https://www.mempa.online)** · Voice and language by [Sarvam AI](https://www.sarvam.ai)
 
-Most of us have a book we keep meaning to finish. Mempa rings your phone at the time you chose, opens your page in the
+We save books, articles and study PDFs, and never finish them. Mempa rings your phone at the time you chose, opens your page in the
 browser, keeps you company while you read, and asks what you remember. It works in English, Hinglish and 10 Indian languages.
+
+**Contents:** [How it works](#how-it-works) · [At a glance](#at-a-glance) · [Features](#features) · [Methodology](#methodology) · [Tech stack](#tech-stack) · [Architecture](#architecture) · [Try it](#try-it) · [Run it](#run-it-on-your-computer) · [Privacy](#privacy)
 
 ## How it works
 
 1. **Pick a time.** Add a book, article or PDF, then choose when you want to read.
-2. **Your phone rings.** Mempa names your book and page. Say yes, "call me in 20 minutes", or not today.
+2. **Your phone rings.** Mempa names what you are reading and your page. Say yes, "call me in 20 minutes", or not today.
 3. **Open Mempa in your browser.** Your page is ready. Mempa stays quiet unless you ask it something.
 4. **Say what you remember.** Mempa checks your answer against the book and tells you kindly if it is wrong.
 5. **It asks again later,** so the idea stays with you.
@@ -105,6 +107,146 @@ browser, keeps you company while you read, and asks what you remember. It works 
 - **Your library on every device** when you sign in with Google. PDF files themselves stay on the device where you added them.
 - **Light and dark themes.**
 
+## Methodology
+
+Mempa follows one loop: **start, stay, remember, adapt.** Each step below says what the code does and where to find it.
+
+```mermaid
+flowchart LR
+  A["Plan<br/>goals, dates, length"] --> B["Call<br/>at your reading time"]
+  B --> C["Read<br/>timer, questions, focus"]
+  C --> D["Remember<br/>checked against the text"]
+  D --> E["Adapt<br/>length, order, review date"]
+  E --> A
+```
+
+### 1. Planning what to read
+
+- **Matching goals to books.** `sarvam-105b` compares the goals you stated with your library by meaning, across languages, and rates each match from 1 to 3. Books and goals are passed as numbers, so the model cannot invent one (`api/_lib/goalMatch.js`).
+- **Choosing the next one.** Plain code, not a model, then ranks the books. Finish dates count most, then goals, then what you have already started. Books you skipped or stopped three times in a row move down for a while (`src/lib/bookPick.ts`).
+- **Laying out four weeks.** Each day is filled in this order: what you put on that day, your top priority, the nearest finish date, then the best match. When two share a date, the shorter goes first, so at least one gets finished. If a goal cannot fit, Mempa works out the fewest minutes a day that would (`src/lib/readingPlan.ts`).
+
+### 2. Choosing how long to read
+
+The first session is 8 minutes, and the usual range is 3 to 45. Two good sessions in a row add a little. Stopping early makes the next one shorter, and carrying on makes it longer. It also gets shorter after a break of three days or more, and at hours when you often stop early. A limit you state, such as "only 10 minutes", is respected. Mempa shows the reason next to the number (`src/lib/sessionPlan.ts`).
+
+### 3. Calling you
+
+A message is queued for the minute each call is due, and a check every 15 minutes picks up any that were missed. Sarvam Voice Agents makes the phone call and returns your answer: yes, later or not today. That answer changes what Mempa does next (`api/calls/`, `api/_lib/phoneCalls.js`).
+
+### 4. Talking with you
+
+```mermaid
+flowchart LR
+  A["Your voice"] --> B["Silero VAD and noise check<br/>in the browser"]
+  B --> C["saaras:v4<br/>speech to text"]
+  C --> D["sarvam-105b<br/>reply and actions"]
+  D --> E["App carries out<br/>the actions"]
+  D --> F["bulbul:v4-flash<br/>speech"]
+```
+
+- **Only speech is sent.** The browser checks that a sound is speech, stands out from the room, and is about as loud as this reader usually is. That keeps out most background talk and TV (`src/lib/noiseGate.ts`).
+- **One reply, real actions.** The model returns what to say and which of 24 allowed actions to take. Anything not on the list is dropped. For reader settings such as text size, the spoken reply in English and Hindi is built from the action itself, so Mempa does not say one thing and do another (`api/sarvam/agent.js`).
+- **Short answers are understood in context.** "Yes" or "a little more" is read against what Mempa just asked, by meaning and not only by word lists (`api/sarvam/call-intent.js`).
+- **Text is prepared for speech.** Times, money and short forms are written out, and "read" is said as "reed" or "red" depending on the sentence (`api/_lib/speech.js`, `api/_lib/sayRead.js`).
+
+### 5. Noticing distraction
+
+MediaPipe runs inside the browser and looks a few times each second for a face, where it points, closed eyes and a phone.
+
+1. The first five looks teach it how this reader sits, because cameras can be above, below or beside the page.
+2. Later looks are compared with that position, not with a fixed one.
+3. Something must stay wrong for about 2 seconds before the timer pauses. A phone must be seen three times.
+4. Scrolling, typing or moving the pointer counts as being at the page. For a printed book, looking down counts as reading.
+5. Reminders come at most once a minute and five times a session.
+
+Leaving the tab or window is noticed separately and needs no camera (`src/lib/focusWatch.ts`, `src/hooks/useTabWatch.ts`).
+
+### 6. Checking what you remember
+
+Two Sarvam models check each answer at the same time (`api/sarvam/recall.js`):
+
+| Model | Job |
+|---|---|
+| `sarvam-105b-conversations` | Compares your answer with the source text only. It must state your claim, find the sentence that supports or contradicts it, and then give a verdict: correct, partly, incorrect or no answer |
+| `sarvam-prism` | Scores how well the main idea was understood, from 0 to 4 |
+
+The verdict limits the score, so a wrong answer can never earn a long gap before the next review. An answer that contradicts the text is never saved as something you know. If no valid verdict comes back, Mempa treats the answer as unchecked instead of praising it.
+
+### 7. Asking again at the right time
+
+The first review is the next day. After that, the score sets the gap: a weak answer comes back the next day, and stronger ones multiply the last gap by about 1.4 to 3.2, up to 30 days for the strongest (`src/lib/srs.ts`).
+
+### 8. Learning about you
+
+Mempa keeps short notes on your goals, reading habits and how you like things explained. Only what you said or confirmed counts as a rule. Its own guesses are never quoted back as your goals. A change of priority sets the old goal aside, and you can see, correct or delete every note (`src/lib/personalizationMemory.ts`, `api/_lib/goalChange.js`).
+
+## Tech stack
+
+| Layer | Built with |
+|---|---|
+| **Web app** | React 19, TypeScript, Vite |
+| **AI in the browser** | MediaPipe Face Landmarker and EfficientDet-Lite0 for focus, Silero VAD on ONNX Runtime Web for speech detection |
+| **AI on the server** | Sarvam AI, for every language and speech task. See the table below |
+| **Server** | Node.js on Vercel Functions |
+| **Call timing** | Vercel Queues, with Vercel Schedules as a safety net |
+| **Database** | Neon Postgres. PGlite, a small local Postgres, during development |
+| **Sign-in** | Google, or a guest session with no sign-up |
+| **Reading files** | PDF.js for PDFs, fflate for EPUBs, KaTeX for formulas |
+| **Notifications** | Web Push |
+
+### Sarvam models and services
+
+| Sarvam service | What Mempa uses it for |
+|---|---|
+| `sarvam-105b` | Conversation, choosing actions, matching goals to books, finding links between books |
+| `sarvam-105b-conversations` | The verdict and spoken feedback on what you remember |
+| `sarvam-prism` | Scoring what you remember, which sets the next review |
+| `saaras:v4` | Speech to text |
+| `bulbul:v4-flash` | Mempa's voice. One bilingual voice for English, Hindi and Punjabi, and one native voice for each other language (`api/_lib/voices.js`) |
+| `sarvam-vision` | Turning scanned pages and photos into text |
+| `mayura:v1`, `sarvam-translate:v1` | Translation |
+| Voice Agents | Phone calls |
+
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph Browser
+    UI["React app"]
+    Local["Focus and speech detection"]
+  end
+  subgraph Vercel
+    API["API functions"]
+    Guard["Daily spending limit"]
+    Queue["Queue and schedule"]
+  end
+  UI <--> Local
+  UI <--> API
+  API --> Guard --> Sarvam["Sarvam AI models"]
+  API <--> DB[("Neon Postgres")]
+  Queue --> Calls["Sarvam Voice Agents"]
+  Calls --> Phone["Your phone"]
+```
+
+**Decisions behind it**
+
+- **The API key stays on the server.** The browser never talks to Sarvam directly.
+- **Spending is capped before it happens.** Each paid request sets its cost aside first, so many at once cannot slip past the limits for a person, a network and the day (`api/_lib/creditGuard.js`).
+- **Models judge meaning, code makes the rules.** Plans, session lengths and review dates come from ordinary code, so they are predictable and can be explained to the reader.
+- **One row per article, link, PDF or paper book.** Only what changed is saved, and an out-of-date device cannot overwrite the rest. Removed items are marked, not erased (`api/_lib/library.js`).
+- **Honest when unsure.** With no real link between two books, no valid verdict or no suitable match, Mempa shows nothing or says so.
+
+### Folders
+
+| Folder | What is inside |
+|---|---|
+| `src/` | The web app. Translations are in `src/data/i18n/` |
+| `api/` | Server functions: `sarvam/` (voice and answers), `calls/` (phone calls), `auth/`, `landing/` (short homepage call) |
+| `db/` | Database migrations |
+| `public/` | Icons, notifications, and the speech and camera models that run in the browser |
+| `docs/` | [Phone calls](docs/PHONE_CALLS.md) and the [voice guide](docs/VOICE_GUIDE.md) |
+
 ## Current limits
 
 - Phone calls reach **invited numbers only** for now. Everyone else can use the on-screen call and calendar reminders.
@@ -167,37 +309,6 @@ This creates the tables in `DATABASE_URL` and is safe to run again. Run it befor
 and the dev server keeps phone calls in a small local database in `.data/`.
 
 `npm run db:rollback` **deletes Mempa's tables and everything in them.**
-
-## How it is built
-
-React 19, TypeScript and Vite in the browser, Vercel Functions for the API, and Neon Postgres for storage.
-
-| Sarvam service | What Mempa uses it for |
-|---|---|
-| `sarvam-105b` | Conversation, choosing actions, matching goals to books |
-| `saaras:v4` | Speech to text |
-| `bulbul:v4-flash` | Mempa's voice. One bilingual voice for English, Hindi and Punjabi, and one native voice for each other language (`api/_lib/voices.js`). Money, phone numbers, times and short forms are rewritten for speech in `api/_lib/speech.js` |
-| `sarvam-prism` | Checking what you remember against the book |
-| `sarvam-vision` | Turning scanned pages and photos into text |
-| `mayura:v1`, `sarvam-translate:v1` | Translation |
-| Voice Agents | Phone calls |
-
-**How the harder parts work**
-
-- **One voice agent.** Calls, reading and recall are one conversation, so "yes" or "a little more" is understood from what Mempa just asked. Short replies in every language are recognised by meaning, not only by word lists.
-- **Recall is graded by a separate model.** `sarvam-prism` scores the answer against the source passage, and the score sets the next review date (`src/lib/srs.ts`).
-- **Distraction detection runs in the browser.** MediaPipe models find the face, gaze and phone. It first learns how each reader sits, so a glance away is not counted (`src/lib/focusWatch.ts`).
-- **Speech detection runs in the browser** with Silero VAD, plus a check that the voice is as close and loud as the reader's (`src/lib/noiseGate.ts`).
-- **Text is prepared for speech.** For example, "read" is said as "reed" or "red" depending on the sentence (`api/_lib/sayRead.js`).
-- **Spending is capped.** Each paid request sets its cost aside first, with limits for each person, network and day (`api/_lib/creditGuard.js`).
-
-| Folder | What is inside |
-|---|---|
-| `src/` | The web app. Translations are in `src/data/i18n/` |
-| `api/` | Server functions: `sarvam/` (voice and answers), `calls/` (phone calls), `auth/`, `landing/` (short homepage call) |
-| `db/` | Database migrations |
-| `public/` | Icons, notifications, and the speech and camera models that run in the browser |
-| `docs/` | [Phone calls](docs/PHONE_CALLS.md) and the [voice guide](docs/VOICE_GUIDE.md) |
 
 After changing text in the app, run `npm run translate` to fill in the other languages, then have someone who speaks them
 check the result.
