@@ -316,6 +316,8 @@
  "What should I read now?": "இப்போ நான் என்ன படிக்கணும்?",
  "Call me every day to read": "என்னை தினமும் படிக்க call பண்ணுங்க",
  "Ask me what I remember": "எனக்கு என்ன ஞாபகம் இருக்குன்னு கேளுங்க",
+ "Turn the mic off": "mic-ஐ off செய்யவும்",
+ "Talk to Mempa": "Mempa-விடம் பேசுங்கள்",
  "Mempa can hear you. Tap to turn the mic off.": "Mempa உங்கள் குரலைக் கேட்கிறது. மைக்-ஐ ஆஃப் செய்ய தட்டவும்.",
  "Hearing you": "உங்களைக் கேட்கிறேன்",
  "Mic on": "மைக் ஆன்",
@@ -323,6 +325,8 @@
  "Let Mempa see when I drift off": "நான் கவனத்தை சிதறவிடும்போது Mempa பார்க்கட்டும்",
  "Back to the book": "மீண்டும் புத்தகத்திற்கு",
  "Stop here": "இங்கு நிறுத்தவும்",
+ "Open Mempa": "Mempa-வை திற",
+ "Make Mempa small": "Mempa-வை சிறியதாக்கு",
  "Okay": "சரி",
  "Saved in your words. Mempa will ask again tomorrow.": "உங்கள் வார்த்தைகளில் சேவ் செய்யப்பட்டது. Mempa நாளை மீண்டும் கேட்கும்.",
  "Saved in your words. Mempa will ask again in {0} days.": "உங்கள் வார்த்தைகளில் சேவ் செய்யப்பட்டது. Mempa {0} நாட்களில் மீண்டும் கேட்கும்.",
@@ -351,8 +355,6 @@
  "{0} more minutes": "இன்னும் {0} நிமிடம்",
  "Done for today": "இன்றைக்கு முடிந்தது",
  "Stop Mempa": "Mempa-வை நிறுத்தவும்",
- "Turn the mic off": "mic-ஐ off செய்யவும்",
- "Talk to Mempa": "Mempa-விடம் பேசுங்கள்",
  "Say it, or type it": "அதைச் சொல்லுங்கள், அல்லது type செய்யுங்கள்",
  "What I remember": "எனக்கு நினைவிருப்பது",
  "Ideas you explained yourself, in your own words.": "நீங்களே உங்க வார்த்தைகள்ல விளக்கிய ஐடியாக்கள்.",
@@ -737,7 +739,5 @@
  "Kept to {0}, as you told Mempa.": "நீங்க Mempa-கிட்ட சொன்ன மாதிரி, {0}-க்குள்ள முடிச்சிட்டோம்.",
  "This is enough to finish it.": "இதை முடிக்க இதுவே போதும்.",
  "The time you set in your plan.": "உங்க பிளான்ல நீங்க செட் பண்ணியிருக்கிற நேரம்.",
- "A short part, as you asked.": "நீங்கள் கேட்டபடி, ஒரு சிறிய பகுதி",
- "Open Mempa": "Mempa-வை திற",
- "Make Mempa small": "Mempa-வை சிறியதாக்கு"
+ "A short part, as you asked.": "நீங்கள் கேட்டபடி, ஒரு சிறிய பகுதி"
 }

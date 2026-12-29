@@ -696,6 +696,7 @@ export function PdfReaderCanvas({
 
           {activeCheckpoint && (
             <div
+              className="pdf-checkpoint-bar"
               style={{
                 display: 'flex',
                 alignItems: 'center',

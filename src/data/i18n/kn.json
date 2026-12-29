@@ -316,6 +316,8 @@
  "What should I read now?": "ನಾನು ಈಗ ಏನನ್ನು ಓದಬೇಕು?",
  "Call me every day to read": "ಓದಲು ಪ್ರತಿದಿನ ನನಗೆ ಕಾಲ್ ಮಾಡಿ",
  "Ask me what I remember": "ನನಗೆ ಏನು ನೆನಪಿದೆ ಎಂದು ನನ್ನನ್ನು ಕೇಳಿ",
+ "Turn the mic off": "ಮೈಕ್ ಆಫ್ ಮಾಡಿ",
+ "Talk to Mempa": "Mempa ಜೊತೆ ಮಾತನಾಡಿ",
  "Mempa can hear you. Tap to turn the mic off.": "Mempa ನಿಮ್ಮ ಮಾತನ್ನು ಕೇಳಿಸಿಕೊಳ್ಳಬಹುದು. ಮೈಕ್ ಆಫ್ ಮಾಡಲು ಟ್ಯಾಪ್ ಮಾಡಿ.",
  "Hearing you": "ನಿಮ್ಮ ಮಾತು ಕೇಳ್ತಿದ್ದೀನಿ",
  "Mic on": "ಮೈಕ್ ಆನ್",
@@ -323,6 +325,8 @@
  "Let Mempa see when I drift off": "ನಾನು ಗಮನ ಬೇರೆಡೆ ಹೋದಾಗ Mempa ನೋಡಲಿ",
  "Back to the book": "ಮತ್ತೆ ಪುಸ್ತಕಕ್ಕೆ ಬನ್ನಿ",
  "Stop here": "ಇಲ್ಲಿಗೇ ನಿಲ್ಲಿಸಿ",
+ "Open Mempa": "Mempa ಓಪನ್ ಮಾಡಿ",
+ "Make Mempa small": "Mempa ಸಣ್ಣ ಮಾಡಿ",
  "Okay": "ಓಕೆ",
  "Saved in your words. Mempa will ask again tomorrow.": "ನಿಮ್ಮ ಮಾತುಗಳಲ್ಲಿ ಸೇವ್ ಮಾಡಲಾಗಿದೆ. Mempa ನಾಳೆ ಮತ್ತೆ ಕೇಳುತ್ತಾಳೆ.",
  "Saved in your words. Mempa will ask again in {0} days.": "ನಿಮ್ಮ ಮಾತುಗಳಲ್ಲಿ ಸೇವ್ ಮಾಡಲಾಗಿದೆ. Mempa {0} ದಿನಗಳ ನಂತರ ಮತ್ತೆ ಕೇಳುತ್ತಾಳೆ.",
@@ -351,8 +355,6 @@
  "{0} more minutes": "ಇನ್ನೂ {0} ನಿಮಿಷ",
  "Done for today": "ಇವತ್ತಿಗೆ ಮುಗಿಯಿತು",
  "Stop Mempa": "Mempa ನಿಲ್ಲಿಸಿ",
- "Turn the mic off": "ಮೈಕ್ ಆಫ್ ಮಾಡಿ",
- "Talk to Mempa": "Mempa ಜೊತೆ ಮಾತನಾಡಿ",
  "Say it, or type it": "ಅದನ್ನು ಹೇಳಿ, ಅಥವಾ ಟೈಪ್ ಮಾಡಿ",
  "What I remember": "ನನಗೆ ನೆನಪಿರುವುದು",
  "Ideas you explained yourself, in your own words.": "ನೀವು ಸ್ವತಃ, ನಿಮ್ಮದೇ ಮಾತುಗಳಲ್ಲಿ ವಿವರಿಸಿದ ಐಡಿಯಾಗಳು.",
@@ -737,7 +739,5 @@
  "Kept to {0}, as you told Mempa.": "ನೀವು Mempa ಗೆ ಹೇಳಿದಂತೆ {0} ಗೆ ಸೀಮಿತವಾಗಿದೆ.",
  "This is enough to finish it.": "ಇದನ್ನು ಮುಗಿಸಲು ಇದು ಸಾಕಾಗುತ್ತದೆ.",
  "The time you set in your plan.": "ನಿಮ್ಮ ಪ್ಲಾನ್‌ನಲ್ಲಿ ನೀವು ಸೆಟ್ ಮಾಡಿದ ಸಮಯ.",
- "A short part, as you asked.": "ನೀವು ಕೇಳಿದ ಹಾಗೆ, ಒಂದು ಚಿಕ್ಕ ಭಾಗ.",
- "Open Mempa": "Mempa ಓಪನ್ ಮಾಡಿ",
- "Make Mempa small": "Mempa ಸಣ್ಣ ಮಾಡಿ"
+ "A short part, as you asked.": "ನೀವು ಕೇಳಿದ ಹಾಗೆ, ಒಂದು ಚಿಕ್ಕ ಭಾಗ."
 }

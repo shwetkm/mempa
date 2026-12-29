@@ -102,7 +102,7 @@ import { useT, useUiLang, voiceLangOf, isLangNew, isUiLang, markLangSaved, markL
 import { getGoalFitKey, getStatedGoals, CHOSEN_REASON, TOP_REASON, pickBook, rankBooks, skipMemoryId } from './lib/bookPick';
 import { matchGoalsToBooks } from './lib/sarvamApi';
 import { NotThisOneDialog } from './components/NotThisOneDialog';
-import { ACTIVE_SESSION_KEY, MempaCallPanel, type CameraSeen, type ActiveSession } from './components/MempaCallPanel';
+import { MempaCallPanel, type CameraSeen, type ActiveSession } from './components/MempaCallPanel';
 import { SNOOZE_MINUTES, useMempaCall } from './hooks/useMempaCall';
 import type { VoiceConversation } from './hooks/useMempaVoiceCompanion';
 import { shortTitle, type MempaCall } from './lib/mempaCall';
@@ -171,6 +171,7 @@ import { PlannerView } from './components/PlannerView';
 import { PutOffDialog, type PutOffAnswer } from './components/PutOffDialog';
 import { minutesLeftNow } from './lib/minutesLeft';
 import { getCallTimes, withTime } from './lib/callTimes';
+import { clearOpenSitting, keepOpenSitting, takeOpenSitting } from './lib/openSitting';
 import { buildReadingPlan, dateKey, fromKey, groupGoals, minutesThatFit, isPuttingOff, learnDailyMinutes, NO_PLANNER, PUT_OFF_LIMIT, SHORT_PART, suggestDayOff } from './lib/readingPlan';
 import { AddBookDialog, type ImportSourceTab } from './components/AddBookDialog';
 import { callLine } from './lib/mempaCall';
@@ -3811,7 +3812,7 @@ export default function App() {
     const record = recordSession(activeSession, sessionSecondsRef.current, sessionPages);
     setActiveSession(null);
     sessionSecondsRef.current = 0;
-    window.localStorage.removeItem(ACTIVE_SESSION_KEY);
+    clearOpenSitting();
     return record;
   };
 
@@ -3847,20 +3848,44 @@ export default function App() {
       },
     );
 
-  // A tab closed mid-read still counts, using the time that was really read.
   const sessionUserId = authSession.user?.id || null;
+  const callNowRef = useRef(call);
+  callNowRef.current = call;
   useEffect(() => {
-    if (!sessionUserId) return;
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(ACTIVE_SESSION_KEY) || 'null');
-      if (!saved?.session || saved.session.userId !== sessionUserId) return;
-      window.localStorage.removeItem(ACTIVE_SESSION_KEY);
-      recordSession(saved.session, Number(saved.seconds) || 0, 0);
-    } catch {
-      // Unreadable leftovers are not worth interrupting anyone for.
+    if (!activeSession) return;
+    const keep = () => keepOpenSitting({ session: activeSession, seconds: sessionSecondsRef.current, call: callNowRef.current });
+    keep();
+    const timer = window.setInterval(keep, 2000);
+    window.addEventListener('pagehide', keep);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pagehide', keep);
+    };
+  }, [activeSession]);
+  // A refresh carries on where it was. A tab closed mid-read still counts, using the time that was really read.
+  useEffect(() => {
+    // Before the library is here, it would replace whatever is saved now.
+    if (!sessionUserId || !isLibraryReady || activeSession) return;
+    const open = takeOpenSitting(sessionUserId);
+    if (!open) return;
+    const { session, seconds, call: before } = open;
+    if (!open.isResumable || !before || !state.books.some((b) => b.id === session.bookId)) {
+      recordSession(session, seconds, 0);
+      return;
     }
+    sessionSecondsRef.current = seconds;
+    setActiveSession(session);
+    if (before.isTry) setTryOut('on');
+    setCall({
+      ...before,
+      phase: before.phase === 'opening' ? 'opening' : 'reading',
+      // Browsers need a tap before a page may speak or listen again.
+      voice: false,
+      isTesting: false,
+      camera: before.camera === 'asking' ? 'off' : before.camera,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionUserId]);
+  }, [sessionUserId, isLibraryReady]);
 
   // ---- The daily call ----
   const handleSetDailyCall = (next: { enabled: boolean; times: string[] }) => {

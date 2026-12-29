@@ -30,7 +30,6 @@ export type ActiveSession = {
   viaCall: boolean;
 };
 
-export const ACTIVE_SESSION_KEY = 'mempa_active_session_v1';
 /** A dense page can take a while, so only a long silence counts as having stopped. */
 const IDLE_MS = 3 * 60_000;
 /** Long enough for the gap between Mempa starting to think of a line and saying it */
@@ -50,10 +49,12 @@ function useReadingClock(
   const [seconds, setSeconds] = useState(0);
   const [idle, setIdle] = useState(false);
   const lastActiveRef = useRef(Date.now());
-  const announcedRef = useRef('');
   const isSeenRef = useRef(isSeen);
   isSeenRef.current = isSeen;
   const target = session ? (session.plannedMinutes + session.extraMinutes) * 60 : 0;
+  const mark = `${session?.id}:${target}`;
+  // After a refresh, time that was already up is not announced again.
+  const announcedRef = useRef(session && secondsRef.current >= target ? mark : '');
 
   useEffect(() => {
     setSeconds(secondsRef.current);
@@ -84,11 +85,6 @@ function useReadingClock(
       }
       secondsRef.current += elapsed;
       setSeconds(secondsRef.current);
-      try {
-        window.localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify({ session, seconds: secondsRef.current }));
-      } catch {
-        // Private mode: a closed tab simply loses this sitting.
-      }
     }, 1000);
     return () => {
       window.clearInterval(timer);
@@ -97,7 +93,6 @@ function useReadingClock(
   }, [isRunning, session, secondsRef]);
 
   const isUp = Boolean(session) && seconds >= target;
-  const mark = `${session?.id}:${target}`;
   useEffect(() => {
     if (!isUp || !isRunning || announcedRef.current === mark) return;
     announcedRef.current = mark;

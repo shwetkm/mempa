@@ -316,6 +316,8 @@
  "What should I read now?": "आता मी काय वाचू?",
  "Call me every day to read": "मला रोज वाचण्यासाठी कॉल करा",
  "Ask me what I remember": "मला विचारा की मला काय आठवतंय",
+ "Turn the mic off": "माइक बंद करा",
+ "Talk to Mempa": "Mempa शी बोला",
  "Mempa can hear you. Tap to turn the mic off.": "Mempa तुमचं ऐकू शकते. Mic बंद करण्यासाठी टॅप करा.",
  "Hearing you": "मला ऐकू येत आहे",
  "Mic on": "माइक ऑन",
@@ -323,6 +325,8 @@
  "Let Mempa see when I drift off": "माझं लक्ष विचलित झालं की Mempa ला पाहू द्या",
  "Back to the book": "पुस्तकावर परत जा",
  "Stop here": "इथेच थांबा",
+ "Open Mempa": "Mempa ओपन करा",
+ "Make Mempa small": "Mempa लहान करा",
  "Okay": "ठीक आहे",
  "Saved in your words. Mempa will ask again tomorrow.": "तुमच्या शब्दांत सेव्ह केलंय. Mempa उद्या पुन्हा विचारेल.",
  "Saved in your words. Mempa will ask again in {0} days.": "तुमच्या शब्दांत सेव्ह केलंय. Mempa {0} दिवसांनंतर पुन्हा विचारेल.",
@@ -351,8 +355,6 @@
  "{0} more minutes": "अजून {0} मिनिटं",
  "Done for today": "आजसाठी झालं",
  "Stop Mempa": "Mempa थांबवा",
- "Turn the mic off": "माइक बंद करा",
- "Talk to Mempa": "Mempa शी बोला",
  "Say it, or type it": "सांगा, किंवा टाईप करा",
  "What I remember": "मला काय आठवतंय",
  "Ideas you explained yourself, in your own words.": "तुम्ही स्वतः समजावून सांगितलेल्या कल्पना, तुमच्या स्वतःच्या शब्दांत.",
@@ -737,7 +739,5 @@
  "Kept to {0}, as you told Mempa.": "तुम्ही Mempa ला सांगितल्याप्रमाणे {0} ठेवलं आहे.",
  "This is enough to finish it.": "हे पूर्ण करण्यासाठी एवढं पुरेसं आहे.",
  "The time you set in your plan.": "तुम्ही प्लॅनमध्ये सेट केलेली वेळ.",
- "A short part, as you asked.": "तुम्ही सांगितल्याप्रमाणे, एक छोटा भाग.",
- "Open Mempa": "Mempa ओपन करा",
- "Make Mempa small": "Mempa लहान करा"
+ "A short part, as you asked.": "तुम्ही सांगितल्याप्रमाणे, एक छोटा भाग."
 }

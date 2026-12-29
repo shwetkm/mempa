@@ -4,7 +4,7 @@ import type { FontSizeKey, ReaderPreferences, ReaderTheme } from '../types/mempa
 import { TEXT_SIZES } from '../lib/readerLook';
 import { useT } from '../lib/uiText';
 
-/** Page colour and text size, always in view above the page. A PDF has its own zoom and no sepia. */
+/** Page colour and text size, above the page. In full screen only the way out is left. A PDF has its own zoom and no sepia. */
 export function PageLook({
   theme,
   fontSize,
@@ -25,6 +25,15 @@ export function PageLook({
   ];
   const shown = isPdf && theme === 'sepia' ? 'paper' : theme;
   const sizeLabel = t('Text size', 'Text ka size');
+
+  if (isFull) {
+    const leave = t('Exit full screen', 'Full screen band karo');
+    return (
+      <button type="button" className="leave-full" onClick={() => setFullScreen(false)} aria-label={leave} title={leave}>
+        <Minimize2 size={17} aria-hidden="true" />
+      </button>
+    );
+  }
 
   return (
     <div className="page-look">
@@ -52,9 +61,9 @@ export function PageLook({
           ))}
         </div>
       )}
-      <button type="button" className="page-look-full" onClick={() => setFullScreen(!isFull)}>
-        {isFull ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
-        <span>{isFull ? t('Exit full screen', 'Full screen band karo') : t('Full screen', 'Full screen')}</span>
+      <button type="button" className="page-look-full" onClick={() => setFullScreen(true)}>
+        <Maximize2 size={16} aria-hidden="true" />
+        <span>{t('Full screen', 'Full screen')}</span>
       </button>
     </div>
   );

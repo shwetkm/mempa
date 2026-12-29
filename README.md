@@ -71,7 +71,7 @@ browser, keeps you company while you read, and asks what you remember. It works 
 ### The reader
 
 - **Paper, Sepia and Night pages** and four text sizes, always in view above the page.
-- **Full screen**, by touch or by voice. Only the page and Mempa stay.
+- **Full screen**, by touch or by voice. Only the page and a faint exit button stay, plus Mempa's small bar while you are reading together.
 - **PDFs as they were printed**, with zoom, highlights and page notes, or as plain text.
 - **Highlights in four colours, notes and bookmarks**, by touch or by voice.
 - **Listen instead.** Mempa reads the book aloud, in another language if you like.

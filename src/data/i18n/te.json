@@ -316,6 +316,8 @@
  "What should I read now?": "ఇప్పుడు నేను ఏమి చదవాలి?",
  "Call me every day to read": "చదవడానికి ప్రతిరోజూ నాకు call చేయండి",
  "Ask me what I remember": "నాకు ఏమి గుర్తోందో నన్ను అడగండి",
+ "Turn the mic off": "mic ఆఫ్ చేయండి",
+ "Talk to Mempa": "Mempa తో మాట్లాడండి",
  "Mempa can hear you. Tap to turn the mic off.": "Mempa మీ మాటలు వినగలదు. మైక్ ఆఫ్ చేయడానికి ట్యాప్ చేయండి.",
  "Hearing you": "వింటున్నాను",
  "Mic on": "మైక్ ఆన్",
@@ -323,6 +325,8 @@
  "Let Mempa see when I drift off": "నేను దారి తప్పినప్పుడు Mempa ని చూడనివ్వండి",
  "Back to the book": "మళ్లీ బుక్‌కి వెళ్లండి",
  "Stop here": "ఇక్కడే ఆపండి",
+ "Open Mempa": "Mempa ఓపెన్ చేయండి",
+ "Make Mempa small": "Mempa ని చిన్నదిగా చేయండి",
  "Okay": "ఓకే",
  "Saved in your words. Mempa will ask again tomorrow.": "మీ మాటల్లో సేవ్ చేయబడింది. Mempa రేపు మళ్లీ అడుగుతుంది.",
  "Saved in your words. Mempa will ask again in {0} days.": "మీ మాటల్లో సేవ్ చేయబడింది. Mempa {0} రోజుల్లో మళ్లీ అడుగుతుంది.",
@@ -351,8 +355,6 @@
  "{0} more minutes": "ఇంకో {0} నిమిషాలు",
  "Done for today": "ఈ రోజుకి అయిపోయింది",
  "Stop Mempa": "Mempa ని ఆపు",
- "Turn the mic off": "mic ఆఫ్ చేయండి",
- "Talk to Mempa": "Mempa తో మాట్లాడండి",
  "Say it, or type it": "చెప్పండి, లేదా type చేయండి",
  "What I remember": "నాకు గుర్తున్నది",
  "Ideas you explained yourself, in your own words.": "మీరు స్వయంగా వివరించిన ఆలోచనలు, మీ సొంత మాటల్లో.",
@@ -737,7 +739,5 @@
  "Kept to {0}, as you told Mempa.": "మీరు Mempa కి చెప్పినట్లుగా {0} కి పరిమితం చేశాం.",
  "This is enough to finish it.": "దీన్ని పూర్తి చేయడానికి ఇంత సరిపోతుంది.",
  "The time you set in your plan.": "మీరు మీ ప్లాన్‌లో సెట్ చేసిన సమయం.",
- "A short part, as you asked.": "మీరు అడిగినట్లుగా ఒక చిన్న భాగం.",
- "Open Mempa": "Mempa ఓపెన్ చేయండి",
- "Make Mempa small": "Mempa ని చిన్నదిగా చేయండి"
+ "A short part, as you asked.": "మీరు అడిగినట్లుగా ఒక చిన్న భాగం."
 }

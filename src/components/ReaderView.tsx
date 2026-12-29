@@ -1404,7 +1404,7 @@ export function ReaderView({
       </header>
 
       {/* Margin-Tick Reading Progress Ruler (Primary Stitch Reading.html) */}
-      <div style={{ marginBlockEnd: book.checkpoints && book.checkpoints.length > 0 ? '0.65rem' : '1.15rem' }}>
+      <div className="reader-ruler" style={{ marginBlockEnd: book.checkpoints && book.checkpoints.length > 0 ? '0.65rem' : '1.15rem' }}>
         <MarginTickRuler
           pct={book.progressPct}
           label={`${book.progressPct}%${book.minutesLeft > 0 ? ` · ~${book.minutesLeft} min left` : ' · Complete'}`}
