@@ -728,3 +728,39 @@ html[data-full-screen] body:has(.try-guide) .page-look { position: static; }
 /* On a phone it shares the row with the text sizes, as an icon. */
 @media (max-width: 520px) { .page-look-full span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 html[data-full-screen] .reader-shell:has(.pdf-page-card) { max-inline-size: 1080px; }
+
+/* Settings */
+.mempa-dialog.settings { inline-size: min(560px, calc(100dvw - 1.5rem)); }
+.settings .dialog-header { align-items: center; }
+.settings .dialog-body { gap: 0; padding-block: 0 1.25rem; }
+.settings :is(section, details) { padding-block: 1.15rem; border-block-end: 1px solid var(--border-hairline); }
+.settings h2, .settings .daily-call h2 { margin: 0; font: 600 1.05rem/1.35 var(--font-sans); color: var(--ink-primary); }
+.settings-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block-start: 0.7rem; }
+.settings-chips button { min-block-size: 44px; padding: 0 1rem; border: 1px solid var(--border-strong); border-radius: 999px; background: none; color: var(--ink-primary); font: 500 0.95rem var(--font-sans); }
+.settings-chips button[aria-pressed='true'] { border-color: var(--brand-forest); background: var(--brand-forest); color: var(--on-primary); }
+.settings-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; }
+.settings-pair > * { display: grid; gap: 0.5rem; align-content: start; }
+.settings-pair select { inline-size: 100%; min-block-size: 44px; padding: 0 0.75rem; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--bg-card); color: var(--ink-primary); font: 400 1rem var(--font-sans); }
+.settings-pair .lang-pick { display: block; padding: 0; border: 0; }
+.settings-pair .lang-pick svg { display: none; }
+.settings-switch { display: flex; align-items: center; justify-content: space-between; gap: 1rem; cursor: pointer; }
+.settings-switch span { display: grid; gap: 0.15rem; }
+.settings-switch b { font-weight: 600; font-size: 1.05rem; }
+.settings-switch small, .settings details p { font-size: 0.92rem; line-height: 1.5; color: var(--ink-secondary); }
+.settings-switch input { appearance: none; position: relative; flex-shrink: 0; inline-size: 48px; block-size: 28px; margin: 0; border-radius: 999px; background: var(--ink-muted); cursor: pointer; transition: background-color 0.15s; }
+.settings-switch input::before { content: ''; position: absolute; inset-block-start: 3px; inset-inline-start: 3px; inline-size: 22px; block-size: 22px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.settings-switch input:checked { background: var(--brand-forest); }
+.settings-switch input:checked::before { transform: translateX(20px); background: var(--on-primary); }
+.settings summary { min-block-size: 28px; font-weight: 600; font-size: 1.05rem; cursor: pointer; }
+.settings details[open] > * + * { margin-block-start: 0.9rem; }
+.settings details p { margin-block-end: 0; }
+.settings-memories { display: grid; gap: 0.4rem; padding: 0; list-style: none; }
+.settings-memories li { display: flex; align-items: center; gap: 0.5rem; padding: 0.55rem 0.5rem 0.55rem 0.85rem; border-radius: 12px; background: var(--bg-butter-soft); line-height: 1.45; }
+.settings-memories span { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.settings-memories .btn { flex-shrink: 0; }
+.settings-add, .settings-data { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.settings-add input { flex: 1; min-inline-size: 0; min-block-size: 44px; padding: 0 1rem; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--bg-card); color: var(--ink-primary); font: 400 1rem var(--font-sans); }
+.settings-data .btn { min-block-size: 40px; }
+.settings-notice { margin: 0; font-weight: 600; color: var(--brand-forest); }
+.settings-notice:not(:empty) { padding-block-start: 1rem; }
+.settings details:last-of-type { border: 0; padding-block-end: 0; }

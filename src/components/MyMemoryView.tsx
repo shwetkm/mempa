@@ -318,7 +318,6 @@ export function MyMemoryView({
   };
 
   const activeLang = LANG_DISPLAY[languagePreferences?.preferredExplanationLanguage || 'en-IN'] || 'English';
-  const activeReminder = coachPreferences?.reminderFrequency || 'daily';
 
   return (
     <div className="page-container memory-simple-shell">
@@ -493,12 +492,7 @@ export function MyMemoryView({
 
         {/* Live active rhythm preferences at a glance */}
         <div className="memory-active-prefs-strip">
-          <span className="memory-pref-pill">Daily target · {goal.dailyGoalMinutes} min</span>
           <span className="memory-pref-pill">Language · {activeLang}</span>
-          <span className="memory-pref-pill">Check-ins · {activeReminder}</span>
-          {coachPreferences?.style && (
-            <span className="memory-pref-pill">Coaching · {coachPreferences.style}</span>
-          )}
         </div>
 
         {profile.workingStyles.length === 0 ? (

@@ -63,7 +63,6 @@ import {
   loadMempaState,
   openLibraryOf,
   loadSarvamDemoState,
-  resetMempaState,
   saveMempaState,
   saveSarvamDemoState,
 } from './lib/storage';
@@ -177,7 +176,7 @@ import { GuestWorkDialog } from './components/GuestWorkDialog';
 import { bringGuestWork, guestTitles, markGuestTab, refuseGuestWork, wasGuestInThisTab } from './lib/guestWork';
 import { WelcomeDialog, hasSeenWelcome, markWelcomeSeen } from './components/WelcomeDialog';
 import { isSameTitle, takeWish, type LandingWish } from './lib/landingWish';
-import { GoalSettingsDialog } from './components/GoalSettingsDialog';
+import { SettingsDialog } from './components/SettingsDialog';
 import { CollectionOnboardingDialog } from './components/CollectionOnboardingDialog';
 import { OrganizeLibraryDialog } from './components/OrganizeLibraryDialog';
 
@@ -1714,11 +1713,6 @@ export default function App() {
     }));
   };
 
-  const handleToggleAutoLearnMemory = (enabled: boolean) => {
-    setState((prev) => ({ ...prev, autoLearnMemory: enabled }));
-    enqueueNotice(enabled ? 'Auto-Learn Memory enabled' : 'Auto-Learn Memory paused');
-  };
-
   const handleAddUserMemories = (
     incoming: Array<Omit<UserMemory, 'id' | 'createdAt' | 'updatedAt'>>,
     showToast = false,
@@ -1938,23 +1932,6 @@ export default function App() {
       knowledgeBriefs: (prev.knowledgeBriefs || []).filter((b) => b.id !== briefId),
     }));
     enqueueNotice('Comparison deleted');
-  };
-
-  const handleLogFeedback = (rating: 'helpful' | 'okay' | 'friction', note?: string) => {
-    setState((prev) => ({
-      ...prev,
-      feedbackLog: [
-        {
-          id: `fb-${Date.now()}`,
-          surface: 'settings',
-          rating,
-          note: note?.trim() || undefined,
-          createdAt: new Date().toISOString(),
-        },
-        ...(prev.feedbackLog || []),
-      ].slice(0, 50),
-    }));
-    enqueueNotice('Feedback saved', 'Thank you — stored locally on this device');
   };
 
   const handleOpenAssistantForBook = (bookId: string) =>
@@ -2469,14 +2446,6 @@ export default function App() {
         };
       }),
     }));
-  };
-
-  const handleResetStarter = () => {
-    const fresh = resetMempaState();
-    setState(fresh);
-    setActiveBookId(fresh.books[0]?.id || '');
-    setActiveTab('today');
-    setStorageWarning(null);
   };
 
   const handleStartBlankShelf = () => {
@@ -5036,26 +5005,27 @@ export default function App() {
         onAppendChapter={handleAppendChapter}
       />
 
-      <GoalSettingsDialog
+      <SettingsDialog
         open={settingsOpen}
         state={state}
+        isGuest={isSarvamDemoUser || !accountId}
+        dailyCall={{ ...dailyCall, phone: phoneCall }}
         onClose={() => setSettingsOpen(false)}
-        onSaveGoal={handleSaveGoal}
-        onSaveCoachPreferences={handleSaveCoachPreferences}
-        onSaveLanguagePreferences={handleSaveLanguagePreferences}
-        onToggleAutoLearnMemory={handleToggleAutoLearnMemory}
+        onSetMinutes={(minutesPerDay) => savePlanner((prev) => ({ ...prev, minutesPerDay }))}
+        onSetVoice={(preferredTtsSpeaker) => handleSaveLanguagePreferences({ preferredTtsSpeaker })}
+        onSetAsking={(isOn) => setState((prev) => ({ ...prev, goal: { ...prev.goal, defaultReadingMode: isOn ? 'remember' : 'leisure' } }))}
+        onSetLearning={(isOn) => {
+          handleSaveCoachPreferences({ personalizationEnabled: isOn });
+          setState((prev) => ({ ...prev, autoLearnMemory: isOn }));
+        }}
         onAddUserMemories={handleAddUserMemories}
         onUpdateUserMemory={handleUpdateUserMemory}
         onDeleteUserMemory={handleDeleteUserMemory}
-        onLogFeedback={handleLogFeedback}
         onImportBackup={(next) => {
           setState(syncStreakAndQuests(next));
           if (next.books[0]) setActiveBookId(next.books[0].id);
         }}
-        onResetStarter={handleResetStarter}
         onDeleteConversations={handleDeleteConversations}
-        onLaunchConnector={(mode) => setAddBookState({ open: true, mode, targetBookId: 'new' })}
-        onOpenPersonalize={() => setOnboardingModal({ open: true, mode: 'personalize' })}
       />
 
       <CollectionOnboardingDialog
