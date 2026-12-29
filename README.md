@@ -137,16 +137,55 @@ A message is queued for the minute each call is due, and a check every 15 minute
 ### 4. Talking with you
 
 ```mermaid
-flowchart LR
-  A["Your voice"] --> B["Silero VAD and noise check<br/>in the browser"]
-  B --> C["saaras:v4<br/>speech to text"]
-  C --> D["sarvam-105b<br/>reply and actions"]
-  D --> E["App carries out<br/>the actions"]
-  D --> F["bulbul:v4-flash<br/>speech"]
+flowchart TB
+  subgraph B1["Browser: listen"]
+    V["Your voice"] --> N["Speech and noise check"]
+  end
+  N --> STT["saaras:v4<br/>speech to text"]
+  STT --> Q{"Short reply<br/>on a call?"}
+  Q -- "yes, later, more" --> F["Word list or a quick<br/>sarvam-105b check"]
+  Q -- "anything else" --> C["Add context: open page, library,<br/>plan, goals, recent talk"]
+  C --> M["sarvam-105b<br/>returns a reply and actions as JSON"]
+  M --> G["Server check<br/>only the 24 approved actions pass"]
+  G --> X
+  subgraph B2["Browser: act"]
+    X["Check the inputs, then run<br/>the app's own functions"]
+  end
+  X --> T["bulbul:v4-flash<br/>speaks the reply"]
+  F --> T
 ```
 
+**How Mempa gets access to tools**
+
+The model never touches the app directly. It proposes, and Mempa's own code decides. If you say "make the text bigger", the model returns:
+
+```json
+{
+  "reply": "Made it bigger.",
+  "toolCalls": [{ "tool": "adjust_reader", "args": { "textSize": "bigger" } }]
+}
+```
+
+1. **Described in the prompt.** Each of the 24 tools has a name, its inputs and rules for when to use it. The model answers in JSON.
+2. **Checked on the server.** Any tool that is not on the approved list is dropped, and known mistakes are corrected (`api/sarvam/agent.js`).
+3. **Run in the browser.** Inputs are checked again. For example, a book must really be in your library. Then the app's own functions do the work, and some tools are blocked in the demo (`src/lib/voiceAgentTools.ts`).
+
+The model has no access to the database, your account or the API key.
+
+| You want to | Tools |
+|---|---|
+| Read | `open_book`, `start_reading_session`, `adjust_reader`, `log_reading_progress`, `split_into_sections` |
+| Plan | `plan_reading`, `set_reading_commitment`, `adjust_commitment`, `skip_book`, `schedule_call` |
+| Organise | `add_book`, `organize_collection`, `update_book_status`, `triage_backlog` |
+| Remember | `start_recall`, `save_note_or_highlight`, `save_memory`, `update_or_delete_memory`, `save_derived_insight`, `manage_memory_theme` |
+| Get around | `navigate_to`, `update_preferences`, `control_voice_agent`, `end_call` |
+
+**Real phone calls are separate.** Sarvam Voice Agents runs the phone conversation. It gets only a few details, such as the book, page and minutes, and returns your answer. It cannot use these tools.
+
+**A few details that matter**
+
 - **Only speech is sent.** The browser checks that a sound is speech, stands out from the room, and is about as loud as this reader usually is. That keeps out most background talk and TV (`src/lib/noiseGate.ts`).
-- **One reply, real actions.** The model returns what to say and which of 24 allowed actions to take. Anything not on the list is dropped. For reader settings such as text size, the spoken reply in English and Hindi is built from the action itself, so Mempa does not say one thing and do another (`api/sarvam/agent.js`).
+- **Words match actions.** For reader settings such as text size, the spoken reply in English and Hindi is built from the action itself, so Mempa does not say one thing and do another (`api/sarvam/agent.js`).
 - **Short answers are understood in context.** "Yes" or "a little more" is read against what Mempa just asked, by meaning and not only by word lists (`api/sarvam/call-intent.js`).
 - **Text is prepared for speech.** Times, money and short forms are written out, and "read" is said as "reed" or "red" depending on the sentence (`api/_lib/speech.js`, `api/_lib/sayRead.js`).
 
