@@ -6,7 +6,8 @@ import {
   readJsonBody,
   sarvamFetchJson,
 } from '../_lib/sarvamClient.js';
-import { languageOfText, speakerFor } from '../_lib/voices.js';
+import { languageOfText } from '../_lib/voices.js';
+import { speechPayload } from '../_lib/speech.js';
 import { buildRecallQuestions, previewPrismRecall } from './prism.js';
 
 const LANG_LABELS = {
@@ -63,15 +64,6 @@ function capPrismAnswers(answers, verdict) {
 }
 
 /** Feedback comes back in the language the reader answered in. */
-function detectAnswerLanguage(answer, fallback) {
-  const code = languageOfText(answer, fallback);
-  if (code !== 'en-IN') return LANG_LABELS[code];
-  const hinglish = answer.match(/\b(hai|hain|ki|ka|ke|ko|se|nahi|mein|aur|toh|karna|karo|chahiye|jaise|kya|yeh|woh|bas|sirf)\b/gi) || [];
-  return new Set(hinglish.map((w) => w.toLowerCase())).size >= 2
-    ? 'simple Hinglish in Latin script'
-    : LANG_LABELS['en-IN'];
-}
-
 function buildGraderPrompt(language) {
   return `You check whether a reader remembers what a book excerpt says. Be kind in tone but strictly honest: praising a wrong answer harms the reader.
 
@@ -106,7 +98,7 @@ async function handler(req, res) {
     audioLanguage = '',
     memoryContext = '',
     speakReply = false,
-    speaker = 'simran_en_customer',
+    speaker = '',
   } = body;
   const targetAudioLang = audioLanguage || preferredLanguage || 'en-IN';
 
@@ -177,7 +169,7 @@ async function handler(req, res) {
           messages: [
             {
               role: 'system',
-              content: buildGraderPrompt(detectAnswerLanguage(String(userRecall), preferredLanguage)),
+              content: buildGraderPrompt(LANG_LABELS[preferredLanguage] || LANG_LABELS['en-IN']),
             },
             {
               role: 'user',
@@ -226,15 +218,7 @@ ${String(userRecall).slice(0, 2000)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: reply.slice(0, 800),
-          language_code: speechLanguage,
-          model: cfg.ttsModel,
-          speaker: speakerFor(speechLanguage, speaker),
-          pace: 1.02,
-          speech_sample_rate: 22050,
-          enable_preprocessing: true,
-        }),
+        body: JSON.stringify(speechPayload({ text: reply, languageCode: speechLanguage, voiceLanguage: targetAudioLang, speaker, model: cfg.ttsModel, limit: 800 })),
       },
       cfg.apiKey,
       20_000,

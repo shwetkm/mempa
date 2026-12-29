@@ -79,11 +79,7 @@ export function detectStatedGoal(message) {
 const shortTitle = (book) => String(book.title).split(/[:(·]/)[0].trim();
 
 /** Follows the conversation, because "Okay" and "Open करो" say little about the reader's language. */
-function getConversationLanguage(message, priorTurns) {
-  const recent = [message, ...(priorTurns || []).slice(-2).map((t) => t.content)].join(' ');
-  if (/[\u0980-\u0D7F]/.test(recent)) return 'other';
-  return /[\u0900-\u097F]|\b(?:chaht[aie]|hai|hoon|karo|kya)\b/i.test(recent) ? 'hi' : 'en';
-}
+const ruleLanguage = (code) => (code === 'hi-IN' ? 'hi' : code === 'en-IN' ? 'en' : 'other');
 
 /** Says honestly whether the shelf has something for a new goal. Null keeps the model's own reply. */
 function getGoalReply(goalMatch, books, lang) {
@@ -131,6 +127,15 @@ export const wantsDailyCall = (message) => {
 
 const OPENERS = new Set(['open_book', 'start_reading_session']);
 
+/** Only a short, plain request about the open book. A named day, a question or a refusal is left to the agent. */
+export function asksToStart(message) {
+  const said = String(message || '').normalize('NFC').trim();
+  if (said.split(/\s+/).length > 9 || /[?？]\s*$/.test(said) || REFUSES.test(said) || DAILY.test(said) || NAMED_DAY.some(([, day]) => day.test(said)) || /\d\s*(?:बजे|baje|am\b|pm\b|:)|\bby\b|बाद|\blater\b/iu.test(said)) return null;
+  if (!/\bstart (?:reading|a (?:session|sitting)|my (?:session|reading))\b|\blet'?s (?:start )?read(?:ing)?\b|\bpadhna shuru\b|पढ़ना शुरू|पढ़ना शुरू/iu.test(said)) return null;
+  const minutes = Number(said.match(/(\d{1,2})\s*-?\s*(?:min\w*|मिनट)/iu)?.[1]);
+  return { minutes: minutes >= 1 ? minutes : null };
+}
+
 const PUT_OFF_LINE = /PUT OFF \d+ TIMES: "([^"]*)" \(bookId="([^"]+)"\)/g;
 const ASKED_PUT_OFF = /Does it feel too long, or is it not for now|लंबी लग रही है, या अभी नहीं पढ़नी/u;
 const TOO_LONG = /\b(too )?(long|big|lamb[ai]|bada|badi)\b|लंब|लम्ब|बड़ी|बड़ा/iu;
@@ -173,10 +178,10 @@ export function applyPutOffRules({ message, tools, text, lang, weekPlan, lastMem
   return { tools: next, text };
 }
 
-export function applyConversationRules({ weekPlan = '', message, surface, activeBook, books, priorTurns, toolCalls, reply, goalMatch = null, sessionInProgress = false, isReading = false, callContext = '' }) {
+export function applyConversationRules({ language = 'en-IN', weekPlan = '', message, surface, activeBook, books, priorTurns, toolCalls, reply, goalMatch = null, sessionInProgress = false, isReading = false, callContext = '' }) {
   let tools = [...toolCalls];
   let text = reply;
-  const lang = getConversationLanguage(message, priorTurns);
+  const lang = ruleLanguage(language);
 
   const goal = detectStatedGoal(message);
   if (goal) {
@@ -220,6 +225,12 @@ export function applyConversationRules({ weekPlan = '', message, surface, active
       const withoutOffer = text.replace(/(?<=[।.!])\s*[^।.!?？]*[?？]\s*$/u, '').trim();
       if (withoutOffer && !tools.length) text = withoutOffer;
     }
+  }
+
+  // "Start reading this for 5 minutes" always starts the timer, even when the model only says it has.
+  const start = asksToStart(message);
+  if (start && activeBook && !sessionInProgress && !tools.length) {
+    tools.push({ tool: 'start_reading_session', args: { bookId: activeBook.id, ...(start.minutes ? { minutes: start.minutes } : {}) } });
   }
 
   // Mid-page, a closing question pulls people out of the book.

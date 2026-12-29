@@ -133,6 +133,7 @@
  "Phone calls reach invited numbers for now. More soon.": "ഫോൺ കോളുകൾ ഇപ്പോൾ ക്ഷണിച്ച നമ്പറുകളിലേക്ക് മാത്രമേ എത്തുകയുള്ളൂ. ഉടൻ തന്നെ എല്ലാവർക്കും ലഭ്യമാകും.",
  "Do not want calls? Use a daily calendar reminder instead. It works for everyone today.": "കോളുകൾ വേണ്ടേ? പകരം ഒരു ഡെയ്‌ലി കലണ്ടർ റിമൈൻഡർ ഉപയോഗിക്കുക. അത് ഇന്ന് എല്ലാവർക്കും പ്രവർത്തിക്കുന്നുണ്ട്.",
  "A short film about Mempa": "Mempa-യെക്കുറിച്ചുള്ള ഒരു ചെറിയ സിനിമ",
+ "Move through the film": "ഫിലിം മൂവ് ചെയ്യുക",
  "Watch again": "വീണ്ടും കാണുക",
  "Turn sound on": "ശബ്ദം ഓൺ ചെയ്യുക",
  "Mute": "മ്യൂട്ട്",
@@ -415,7 +416,7 @@
  "Remember": "ഓർക്കുക",
  "{0} ready to say again": "{0} വീണ്ടും പറയാൻ തയ്യാറാണ്",
  "Mempa explains in": "Mempa വിശദീകരിക്കുന്നത്",
- "Reset the demo": "ഡെമോ റീസെറ്റ് ചെയ്യുക",
+ "Exit the demo": "ഡെമോയിൽ നിന്ന് പുറത്തുകടക്കുക",
  "It feels too long": "ഇത് വായിക്കാൻ ഒരുപാട് സമയമുണ്ടെന്ന് തോന്നുന്നു",
  "{0} minutes at a time": "ഒരു സമയം {0} മിനിറ്റ്",
  "I do not want it right now": "എനിക്ക് ഇപ്പോൾ ഇത് വായിക്കാൻ താല്പര്യമില്ല",
@@ -423,6 +424,8 @@
  "I was just busy": "ഞാൻ കുറച്ച് തിരക്കിലായിരുന്നു",
  "Stays where it is": "ഉള്ളതുപോലെ തന്നെ തുടരും",
  "“{0}” keeps moving. What is getting in the way?": "“{0}” വീണ്ടും വീണ്ടും മാറിക്കൊണ്ടിരിക്കുന്നു. എന്താണ് തടസ്സം?",
+ "Could not translate the next part just now. Tap play to try again.": "അടുത്ത ഭാഗം ഇപ്പോൾ ട്രാൻസ്ലേറ്റ് ചെയ്യാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കാൻ പ്ലേ ടാപ്പ് ചെയ്യൂ.",
+ "Free voice is finished for today. It is back tomorrow.": "ഇന്നത്തെ ഫ്രീ വോയ്‌സ് തീർന്നു. നാളെ വീണ്ടും ഉണ്ടാകും.",
  "Note saved": "നോട്ട് സേവ് ചെയ്തു",
  "Back": "പിന്നോട്ട്",
  "Stop": "നിർത്തുക",
@@ -607,5 +610,5 @@
  "This is enough to finish it.": "ഇത് തീർക്കാൻ ഇത് മതി.",
  "The time you set in your plan.": "നിങ്ങളുടെ പ്ലാനിൽ സെറ്റ് ചെയ്ത സമയം.",
  "A short part, as you asked.": "നിങ്ങൾ ആവശ്യപ്പെട്ടതുപോലെ ഒരു ചെറിയ ഭാഗം.",
- "Move through the film": "ഫിലിം മൂവ് ചെയ്യുക"
+ "1 more minute. Enjoy.": "ഒരു മിനിറ്റ് കൂടി. എൻജോയ് ചെയ്യൂ."
 }

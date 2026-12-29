@@ -133,6 +133,7 @@
  "Phone calls reach invited numbers for now. More soon.": "फोन call अभी सिर्फ चुने हुए नंबरों पर आते हैं। जल्द ही सबके लिए।",
  "Do not want calls? Use a daily calendar reminder instead. It works for everyone today.": "Call नहीं चाहिए? रोज़ का calendar reminder लगाइए। यह अभी सबके लिए चलता है।",
  "A short film about Mempa": "Mempa के बारे में एक छोटी सी फिल्म",
+ "Move through the film": "फिल्म आगे-पीछे करें",
  "Watch again": "फिर से देखें",
  "Turn sound on": "साउंड ऑन करें",
  "Mute": "म्यूट",
@@ -415,7 +416,7 @@
  "Remember": "याद रखें",
  "{0} ready to say again": "{0} दोबारा कहने के लिए तैयार है",
  "Mempa explains in": "Mempa किस भाषा में समझाती है",
- "Reset the demo": "डेमो रीसेट करें",
+ "Exit the demo": "डेमो से बाहर निकलें",
  "It feels too long": "यह बहुत लंबा लग रहा है",
  "{0} minutes at a time": "एक बार में {0} मिनट",
  "I do not want it right now": "अभी यह नहीं पढ़नी",
@@ -423,6 +424,8 @@
  "I was just busy": "बस समय नहीं मिला",
  "Stays where it is": "वहीं रहेगी",
  "“{0}” keeps moving. What is getting in the way?": "“{0}” बार-बार आगे बढ़ रही है। क्या रुकावट आ रही है?",
+ "Could not translate the next part just now. Tap play to try again.": "अभी अगला हिस्सा ट्रांसलेट नहीं हो पाया। दोबारा ट्राई करने के लिए play टैप करें।",
+ "Free voice is finished for today. It is back tomorrow.": "आज की फ्री voice खत्म हो गई है। कल फिर से मिलेगी।",
  "Note saved": "नोट सेव हो गया",
  "Back": "बैक",
  "Stop": "बंद करें",
@@ -607,5 +610,5 @@
  "This is enough to finish it.": "इतना काफी है इसे खत्म करने के लिए।",
  "The time you set in your plan.": "आपके प्लान में जो टाइम सेट किया है।",
  "A short part, as you asked.": "एक छोटा हिस्सा, जैसा आपने कहा।",
- "Move through the film": "फिल्म आगे-पीछे करें"
+ "1 more minute. Enjoy.": "1 और मिनट। मज़ा लीजिए।"
 }

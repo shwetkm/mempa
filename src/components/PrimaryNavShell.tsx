@@ -9,7 +9,6 @@ import {
   LogOut,
   Moon,
   Plus,
-  RotateCcw,
   Settings,
   Sun,
   User,
@@ -38,7 +37,6 @@ type PrimaryNavShellProps = {
   onToggleAppTheme: () => void;
   onOpenSettings: () => void;
   onOpenQuickTour?: () => void;
-  onResetDemo?: () => void;
   onSignOut?: () => void;
 };
 
@@ -78,10 +76,11 @@ export function PrimaryNavShell({
   onToggleAppTheme,
   onOpenSettings,
   onOpenQuickTour,
-  onResetDemo,
   onSignOut,
 }: PrimaryNavShellProps) {
   const t = useT();
+  // A guest has no account, so there is nothing to show or sign out of, only a way back to the homepage.
+  const isDemo = authUser?.provider === 'demo';
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -150,6 +149,11 @@ export function PrimaryNavShell({
 
           {/* Right: screen language, Add, account */}
           <div className="primary-header-actions">
+            {isDemo && onSignOut && (
+              <button type="button" className="btn btn-ghost btn-sm demo-exit" onClick={onSignOut}>
+                <LogOut size={14} aria-hidden="true" /> {t('Exit the demo', 'Demo se bahar jao')}
+              </button>
+            )}
             <LangToggle />
             <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenAddBook('url')}>
               <Plus size={14} aria-hidden="true" />
@@ -191,7 +195,7 @@ export function PrimaryNavShell({
                   aria-label="Preferences and account"
                   style={{ minInlineSize: '230px', padding: '0.55rem' }}
                 >
-                  {authUser && (
+                  {authUser && !isDemo && (
                     <div
                       style={{
                         padding: '0.35rem 0.5rem 0.55rem',
@@ -261,7 +265,7 @@ export function PrimaryNavShell({
                     <span style={{ fontSize: '0.83rem' }}>Settings</span>
                   </button>
 
-                  {onOpenQuickTour && (
+                  {!isDemo && onOpenQuickTour && (
                     <button
                       type="button"
                       role="menuitem"
@@ -277,23 +281,23 @@ export function PrimaryNavShell({
                     </button>
                   )}
 
-                  {authUser?.provider === 'demo' && onResetDemo && (
+                  {isDemo && onSignOut && (
                     <button
                       type="button"
                       role="menuitem"
-                      className="add-chooser-item"
-                      style={{ padding: '0.45rem 0.5rem', color: 'var(--brand-forest)' }}
+                      className="add-chooser-item demo-exit-item"
+                      style={{ padding: '0.45rem 0.5rem' }}
                       onClick={() => {
                         setAccountMenuOpen(false);
-                        onResetDemo();
+                        onSignOut();
                       }}
                     >
-                      <RotateCcw size={14} />
-                      <span style={{ fontSize: '0.83rem', fontWeight: 500 }}>{t('Reset the demo', 'Demo phir se shuru karo')}</span>
+                      <LogOut size={14} />
+                      <span style={{ fontSize: '0.83rem' }}>{t('Exit the demo', 'Demo se bahar jao')}</span>
                     </button>
                   )}
 
-                  {authUser && onSignOut && (
+                  {authUser && !isDemo && onSignOut && (
                     <>
                       <div style={{ borderBlockStart: '1px solid var(--border-hairline)', marginBlock: '0.3rem' }} />
                       <button

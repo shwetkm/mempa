@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { VOICE_CHOICES, voiceChoice } from '../lib/languages';
 import {
   Bell,
   BookOpen,
@@ -184,7 +185,7 @@ export function GoalSettingsDialog({
     state.languagePreferences?.preferredAudioLanguage || 'en-IN',
   );
   const [prefSpeaker, setPrefSpeaker] = useState<string>(
-    state.languagePreferences?.preferredTtsSpeaker || 'simran_en_customer',
+    voiceChoice(state.languagePreferences?.preferredTtsSpeaker),
   );
 
   // Personal Memory controls ("What mempa knows about me")
@@ -232,7 +233,7 @@ export function GoalSettingsDialog({
       setPrefExpLang(state.languagePreferences?.preferredExplanationLanguage || 'hi-IN');
       setPrefExpStyle(state.languagePreferences?.preferredExplanationStyle || 'code-mixed');
       setPrefAudioLang(state.languagePreferences?.preferredAudioLanguage || 'en-IN');
-      setPrefSpeaker(state.languagePreferences?.preferredTtsSpeaker || 'simran_en_customer');
+      setPrefSpeaker(voiceChoice(state.languagePreferences?.preferredTtsSpeaker));
       setNotice('');
       setFeedbackSent(null);
       setSyncIdDraft(getSyncUserId());
@@ -1045,24 +1046,9 @@ export function GoalSettingsDialog({
                   </select>
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem', fontSize: '0.74rem', fontWeight: 600 }}>
-                  Read-Aloud Language
-                  <select value={prefAudioLang} onChange={(e) => setPrefAudioLang(e.target.value as SupportedLanguageCode)} style={{ padding: '0.4rem 0.5rem', borderRadius: '8px', border: '1px solid var(--border-strong)', background: 'var(--bg-card)', fontSize: '0.8rem' }}>
-                    <option value="en-IN">English (Indian)</option>
-                    <option value="hi-IN">Hindi (हिन्दी)</option>
-                    <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
-                    <option value="ta-IN">Tamil (தமிழ்)</option>
-                    <option value="te-IN">Telugu (తెలుగు)</option>
-                    <option value="bn-IN">Bengali (বাংলা)</option>
-                    <option value="mr-IN">Marathi (मराठी)</option>
-                  </select>
-                </label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem', fontSize: '0.74rem', fontWeight: 600 }}>
-                  Narrator Voice
+                  Mempa’s voice
                   <select value={prefSpeaker} onChange={(e) => setPrefSpeaker(e.target.value)} style={{ padding: '0.4rem 0.5rem', borderRadius: '8px', border: '1px solid var(--border-strong)', background: 'var(--bg-card)', fontSize: '0.8rem' }}>
-                    <option value="simran_en_customer">Simran · Warm English</option>
-                    <option value="shubh_enhi_ads">Shubh · Crisp English / Hindi</option>
-                    <option value="kavya_hi_conversational">Kavya · Natural Hindi</option>
-                    <option value="ishita_hi_devotional">Ishita · Calm Storyteller</option>
+                    {VOICE_CHOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
                   </select>
                 </label>
               </div>

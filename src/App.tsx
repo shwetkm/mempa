@@ -64,7 +64,6 @@ import {
   openLibraryOf,
   loadSarvamDemoState,
   resetMempaState,
-  resetSarvamDemoState,
   saveMempaState,
   saveSarvamDemoState,
 } from './lib/storage';
@@ -95,7 +94,7 @@ import {
   shouldRing,
   type SessionPlan,
 } from './lib/sessionPlan';
-import { toCode } from './lib/languages';
+import { MEMPA_VOICE, toCode } from './lib/languages';
 import { useT, useUiLang, voiceLangOf } from './lib/uiText';
 import { getGoalFitKey, getStatedGoals, CHOSEN_REASON, pickBook, rankBooks, skipMemoryId } from './lib/bookPick';
 import { matchGoalsToBooks } from './lib/sarvamApi';
@@ -339,21 +338,24 @@ export default function App() {
   // because signing in swaps them. A voice language picked separately in the menu stays.
   const followedLang = state.languagePreferences?.screenLang;
   useEffect(() => {
-    if (followedLang === uiLang || (!followedLang && (uiLang === 'en' || uiLang === 'hinglish'))) return;
+    if (followedLang === uiLang) return;
+    // The first demo had Mempa explaining in Hindi and reading in English, whatever the screens said.
+    const isOldDemoDefault = isSarvamDemoUser && state.languagePreferences?.preferredExplanationLanguage === 'hi-IN' && state.languagePreferences.preferredAudioLanguage === 'en-IN';
+    if (!followedLang && (uiLang === 'en' || uiLang === 'hinglish') && !isOldDemoDefault) return;
     const code = toCode(voiceLangOf(uiLang));
     setState((prev) => ({
       ...prev,
       languagePreferences: {
         ...(prev.languagePreferences || {
           preferredExplanationStyle: 'code-mixed' as const,
-          preferredTtsSpeaker: 'simran_en_customer',
+          preferredTtsSpeaker: MEMPA_VOICE,
         }),
         preferredExplanationLanguage: code,
         preferredAudioLanguage: code,
         screenLang: uiLang,
       },
     }));
-  }, [uiLang, followedLang]);
+  }, [uiLang, followedLang, isSarvamDemoUser, state.languagePreferences?.preferredExplanationLanguage, state.languagePreferences?.preferredAudioLanguage]);
 
   // Whose library is on screen. Nothing is saved or uploaded until this matches who is signed in.
   const accountId = authSession.authenticated ? (isSarvamDemoUser ? 'demo' : authSession.user?.id || 'reader') : null;
@@ -467,17 +469,6 @@ export default function App() {
     else setGuestWork(titles);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLibrarySettled, accountId]);
-
-  const handleResetSarvamDemo = () => {
-    window.localStorage.removeItem(TRIED_KEY);
-    setHasTried(false);
-    const fresh = resetSarvamDemoState();
-    setState(fresh);
-    setActiveTab('today');
-    setSelectedCollectionId('all');
-    setActiveBookId(fresh.books[0].id);
-    enqueueNotice('Demo reset', 'Everything is back to how it started');
-  };
 
   useEffect(() => {
     if (!isLibraryReady) return;
@@ -1288,7 +1279,7 @@ export default function App() {
           payload.preferredExplainAudioLanguage ||
           prev.languagePreferences?.preferredAudioLanguage ||
           'en-IN',
-        preferredTtsSpeaker: prev.languagePreferences?.preferredTtsSpeaker || 'simran_en_customer',
+        preferredTtsSpeaker: prev.languagePreferences?.preferredTtsSpeaker || MEMPA_VOICE,
       };
 
       return {
@@ -2016,10 +2007,10 @@ export default function App() {
     setState((prev) => ({
       ...prev,
       languagePreferences: {
-        preferredExplanationLanguage: prev.languagePreferences?.preferredExplanationLanguage || 'hi-IN',
+        preferredExplanationLanguage: prev.languagePreferences?.preferredExplanationLanguage || 'en-IN',
         preferredExplanationStyle: prev.languagePreferences?.preferredExplanationStyle || 'code-mixed',
         preferredAudioLanguage: prev.languagePreferences?.preferredAudioLanguage || 'en-IN',
-        preferredTtsSpeaker: prev.languagePreferences?.preferredTtsSpeaker || 'simran_en_customer',
+        preferredTtsSpeaker: prev.languagePreferences?.preferredTtsSpeaker || MEMPA_VOICE,
         ...patch,
       },
     }));
@@ -4373,7 +4364,6 @@ export default function App() {
     turns: activeVoiceTurns,
     userMemories: personalizationEnabled ? state.userMemories || [] : [],
     languagePreferences: state.languagePreferences,
-    screenLang: voiceLangOf(uiLang),
     dailyCall,
     extraStep: () => getExtraStep(activeSession?.plannedMinutes || 0),
     endSession: endActiveSession,
@@ -4422,6 +4412,8 @@ export default function App() {
   }, [activeTab, call, voiceCompanion.voiceState]);
 
   const handleSignOut = async () => {
+    // Nothing from this visit should still be going on when someone comes back.
+    mempaCall.hangUp();
     await voiceCompanion.stopAlwaysOn();
     await signOutAuth();
     setAuthSession((prev) => ({ ...prev, authenticated: false, user: null }));
@@ -4483,7 +4475,7 @@ export default function App() {
                   preferredExplanationLanguage: 'en-IN',
                   preferredExplanationStyle: 'code-mixed',
                   preferredAudioLanguage: 'en-IN',
-                  preferredTtsSpeaker: 'simran_en_customer',
+                  preferredTtsSpeaker: MEMPA_VOICE,
                 }),
                 preferredExplanationLanguage: code,
               },
@@ -4492,11 +4484,7 @@ export default function App() {
           onOpenAddBook={(mode) => setAddBookState({ open: true, mode, targetBookId: 'new' })}
           onToggleAppTheme={handleToggleAppTheme}
           onOpenSettings={() => setSettingsOpen(true)}
-          onOpenQuickTour={() => {
-            if (isSarvamDemoUser && !activeSession && state.books.some((b) => b.id === DEMO_BOOK_ID)) startTry();
-            else setWelcomeOpen(true);
-          }}
-          onResetDemo={isSarvamDemoUser ? handleResetSarvamDemo : undefined}
+          onOpenQuickTour={() => setWelcomeOpen(true)}
         />
       )}
 
@@ -4526,6 +4514,7 @@ export default function App() {
               mempaCall.hangUp();
               setActiveTab('today');
             }}
+            onExit={() => void handleSignOut()}
           />
         )}
         {storageWarning && (
@@ -4758,13 +4747,14 @@ export default function App() {
               preferences={state.preferences || { theme: 'paper', fontSize: 'M' }}
               languagePreferences={
                 state.languagePreferences || {
-                  preferredExplanationLanguage: 'hi-IN',
+                  preferredExplanationLanguage: 'en-IN',
                   preferredExplanationStyle: 'code-mixed',
                   preferredAudioLanguage: 'en-IN',
-                  preferredTtsSpeaker: 'simran_en_customer',
+                  preferredTtsSpeaker: MEMPA_VOICE,
                 }
               }
               onUpdatePreferences={handleUpdatePreferences}
+              onChangeVoice={(preferredTtsSpeaker) => handleSaveLanguagePreferences({ preferredTtsSpeaker })}
               onBack={() => setActiveTab(lastDeskTabRef.current)}
               onOpenBook={(id, jump) => handleOpenBook(id, false, jump)}
               jumpTarget={readerJumpTarget}
@@ -5213,6 +5203,7 @@ export default function App() {
             setVoiceSelectedPassage('');
             void voiceCompanion.sendTextTurn(text, 'text', callVoiceContext);
           }}
+          onBegin={mempaCall.begin}
           onMore={mempaCall.addTime}
           onNext={mempaCall.next}
           onAnotherQuestion={() =>

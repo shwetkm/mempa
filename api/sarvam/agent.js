@@ -8,6 +8,7 @@ import {
 } from '../_lib/sarvamClient.js';
 import { matchGoals } from '../_lib/goalMatch.js';
 import { applyConversationRules, detectStatedGoal, findSuggestedBook } from '../_lib/conversationRules.js';
+import { languageOfText } from '../_lib/voices.js';
 import { rankWorkspaceKnowledge } from '../_lib/embeddings.js';
 import { getMempaSqlClient, semanticSearchMempa } from '../_lib/mempaDb.js';
 import { getVerifiedSession } from '../_lib/authSession.js';
@@ -61,7 +62,7 @@ const VALID_TOOLS = new Set([
   'add_book',
 ]);
 
-async function sayInEnglish(cfg, reply) {
+async function sayIn(cfg, reply, code) {
   try {
     const resp = await sarvamFetchJson(
       `${cfg.baseUrl}/v2/chat/completions`,
@@ -74,7 +75,7 @@ async function sayInEnglish(cfg, reply) {
           temperature: 0.1,
           max_tokens: 260,
           messages: [
-            { role: 'system', content: 'Rewrite this spoken line in plain, friendly English. Keep the meaning, names and any question. Return only the line.' },
+            { role: 'system', content: `Translate this spoken line into ${LANG_LABELS[code]}${code === 'hi-IN' ? ', in Devanagari' : ''}. Speak as a woman and never guess the listener\'s gender. Keep the meaning, names and any question. Return only the line.` },
             { role: 'user', content: reply },
           ],
         }),
@@ -83,10 +84,18 @@ async function sayInEnglish(cfg, reply) {
       8_000,
     );
     const line = stripMarkdownForVoice(resp.data?.choices?.[0]?.message?.content || '');
-    return resp.ok && line && !/[\u0900-\u0D7F]{2}/.test(line) ? line : reply;
+    return resp.ok && line && languageOfText(line, code) === code ? line : reply;
   } catch {
     return reply;
   }
+}
+
+const HINGLISH = /\b(hai|hain|ki|ka|ke|ko|se|nahi|mein|aur|toh|karo|kya|yeh|aap|aapki|main|bas)\b/gi;
+function needsRewrite(reply, code) {
+  const line = String(reply || '');
+  if (line.split(/\s+/).length < 4 || languageOfText(line, code) === code) return false;
+  // Hinglish in English letters is still Hindi.
+  return !(code === 'hi-IN' && (line.match(HINGLISH) || []).length >= 2);
 }
 
 function stripMarkdownForVoice(text) {
@@ -596,13 +605,8 @@ async function handler(req, res) {
     }
   }
 
-  const hasIndicScript = /[\u0900-\u0D7F]/.test(message);
-  const hasHinglishMarkers = /\b(kya|kaise|mujhe|mera|meri|mere|aaj|kal|yaad|padhna|kitaab|karo|karna|batao|samjhao|nahi|haan|theek|accha|hindi mein|hinglish)\b/i.test(message);
-  const effectiveLangCode = explicitRequestedLang
-    ? explicitRequestedLang
-    : !hasIndicScript && !hasHinglishMarkers && responseLanguage === 'hi-IN'
-      ? 'en-IN'
-      : responseLanguage;
+  // The app decides when a conversation changes language. One message never does.
+  const effectiveLangCode = explicitRequestedLang || (LANG_LABELS[responseLanguage] ? responseLanguage : 'en-IN');
   const langLabel = LANG_LABELS[effectiveLangCode] || LANG_LABELS['en-IN'];
 
   // Full-library Hybrid Semantic Retrieval (RAG) BEFORE prompt assembly — eliminates blind spots past 25+ books!
@@ -878,7 +882,7 @@ REALISTIC PLANS:
 - Use the times and session length they really manage (see their profile). If they gave you a time such as a commute, use it as preferredTimeWindow.
 
 SPEAKING STYLE & HONESTY RULES:
-${explicitRequestedLang ? `- EXPLICIT LANGUAGE OVERRIDE (HIGHEST PRIORITY): The user EXPLICITLY asked you to reply in ${langLabel}! You MUST write your entire "reply" strictly in ${langLabel} (even if they used another language to ask for it)!` : `- LANGUAGE MATCHING (CRITICAL): ALWAYS reply in the exact same language and script the user just used in their latest message (if English, reply strictly in natural English; if Hindi/Hinglish/Kannada/Tamil/etc., reply in that language).`}${effectiveLangCode === 'hi-IN' ? '\n- NATURAL HINGLISH PERSONA: When speaking Hindi/Hinglish, use natural warm female everyday Hinglish grammar consistently ("मैं खोल रही हूँ", "मैंने 3 हिस्सों में बाँट दिया है", "मैं यहीं हूँ") — avoid stiff textbook Hindi.' : ''}
+${explicitRequestedLang ? `- EXPLICIT LANGUAGE OVERRIDE (HIGHEST PRIORITY): The user EXPLICITLY asked you to reply in ${langLabel}! You MUST write your entire "reply" strictly in ${langLabel} (even if they used another language to ask for it)!` : `- LANGUAGE (CRITICAL): This conversation is in ${langLabel}. Write the whole "reply" in it, even when the user's latest message has words or a sentence in another language, and even though examples in these instructions are in Hindi. Change language only when the user asks you to.`}${effectiveLangCode === 'hi-IN' ? '\n- NATURAL HINGLISH PERSONA: When speaking Hindi/Hinglish, use natural warm female everyday Hinglish grammar consistently ("मैं खोल रही हूँ", "मैंने 3 हिस्सों में बाँट दिया है", "मैं यहीं हूँ") — avoid stiff textbook Hindi.' : ''}
 - NAME RECOGNITION: Users say YOUR name "Mempa", which STT often transcribes as "Mampa", "Ampa", "Ampa", "मैं Ampa", "मेंपा", "मैंपा", "MMPA", "Memba", "Member", or "Mamba". "Hi, मैं Ampa" is the user greeting YOU ("Hi Mempa") — NEVER greet or call the user "Ampa"! Simply respond warmly as Mempa, and NEVER invent a book titled "MMPA"!
 - HONEST SLEEP MESSAGE: When calling control_voice_agent with "sleep" or "mute", the microphone turns OFF completely. ALWAYS tell the user to TAP the mic button to wake you ("Tap my mic whenever you need me" / "जब भी ज़रूरत हो, बस mic button दबा दीजिएगा") — NEVER say "just speak"!
 - SCREEN & ACTION HONESTY (CRITICAL):
@@ -1484,7 +1488,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
               messages: [
                 {
                   role: 'system',
-                  content: `You are Mempa, a calm, honest voice reading companion. Reply in 1-3 short natural spoken sentences in the EXACT language the user just spoke (no markdown, no JSON). Only reference books literally listed below; never invent books.\n\nWORKSPACE STATE:\n${stateContext}`,
+                  content: `You are Mempa, a calm, honest voice reading companion. Reply in 1-3 short natural spoken sentences in ${langLabel} (no markdown, no JSON). Only reference books literally listed below; never invent books.\n\nWORKSPACE STATE:\n${stateContext}`,
                 },
                 ...priorTurns.slice(-4),
                 { role: 'user', content: message.slice(0, 1500) },
@@ -1510,11 +1514,8 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
             ? safeRaw
             : fb.reply;
       const hadExplicitToolCalls = Array.isArray(parsed?.toolCalls);
-      return res.status(200).json({
-        mode: 'live',
-        model: 'sarvam-105b',
-        latencyMs: resp.latencyMs,
-        ...applyConversationRules({
+      const outcome = applyConversationRules({
+          language: effectiveLangCode,
           weekPlan: preferences.weekPlan,
           message,
           surface,
@@ -1527,7 +1528,13 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
           isReading: String(preferences.callContext || '').includes('Part: reading'),
           toolCalls: hadExplicitToolCalls ? sanitizedTools : fb.toolCalls,
           reply: finalReply,
-        }),
+        });
+      if (needsRewrite(outcome.reply, effectiveLangCode)) outcome.reply = await sayIn(cfg, outcome.reply, effectiveLangCode);
+      return res.status(200).json({
+        mode: 'live',
+        model: 'sarvam-105b',
+        latencyMs: resp.latencyMs,
+        ...outcome,
         citations: fb.citations,
       });
     }
@@ -1545,6 +1552,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
       }));
 
     const outcome = applyConversationRules({
+          language: effectiveLangCode,
           weekPlan: preferences.weekPlan,
         message,
         surface,
@@ -1558,9 +1566,8 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
         toolCalls: sanitizedTools,
         reply: finalCleanedReply,
       });
-    // The prompt is full of Hindi examples, and an English question sometimes gets a Hindi answer.
-    const askedInEnglish = effectiveLangCode === 'en-IN' && message.trim().split(/\s+/).length >= 3;
-    if (askedInEnglish && /[\u0900-\u0D7F]{2}/.test(outcome.reply)) outcome.reply = await sayInEnglish(cfg, outcome.reply);
+    // The prompt is full of Hindi examples, so now and then a reply comes back in the wrong language.
+    if (needsRewrite(outcome.reply, effectiveLangCode)) outcome.reply = await sayIn(cfg, outcome.reply, effectiveLangCode);
     return res.status(200).json({
       mode: 'live',
       model: 'sarvam-105b',

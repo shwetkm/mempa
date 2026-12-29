@@ -10,7 +10,7 @@ const DEFAULT_LANGUAGE_PREFS = {
   preferredExplanationLanguage: 'en-IN' as const,
   preferredExplanationStyle: 'code-mixed' as const,
   preferredAudioLanguage: 'en-IN' as const,
-  preferredTtsSpeaker: 'simran_en_customer',
+  preferredTtsSpeaker: 'simran_enhi_companion',
 };
 
 function inferBookFormat(book: Book): Book['format'] {
@@ -409,16 +409,6 @@ export function saveSarvamDemoState(state: MempaReadState): SaveStateResult {
   } catch {
     return { ok: false, warning: 'Could not save demo workspace locally.' };
   }
-}
-
-export function resetSarvamDemoState(): MempaReadState {
-  const fresh = createSarvamDemoState();
-  try {
-    window.localStorage.setItem(SARVAM_DEMO_STORAGE_KEY, JSON.stringify(fresh));
-  } catch {
-    // ignore
-  }
-  return fresh;
 }
 
 export function saveMempaState(state: MempaReadState): SaveStateResult {

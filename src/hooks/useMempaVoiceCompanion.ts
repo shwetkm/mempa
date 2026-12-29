@@ -1,5 +1,7 @@
 import { asksSomething } from '../lib/callWords';
-import { langOfText, toCode, toLang } from '../lib/languages';
+import { langOfText, toCode, toLang, voiceChoice } from '../lib/languages';
+import { hearLanguage, startTalk, type TalkLanguage } from '../lib/talkLanguage';
+import { loadTranslations } from '../lib/translate';
 import { SpeechPlayer } from '../lib/speechPlayer';
 import { isLater, isMore, isNo, isSkipQuestion, isStop, isYes } from '../lib/callWords';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -266,21 +268,23 @@ export function useMempaVoiceCompanion({
   const answerPauseRef = useRef(answerPauseMs);
   answerPauseRef.current = answerPauseMs;
 
-  const activeLanguage: SupportedLanguageCode =
-    languagePreferences?.preferredExplanationLanguage || 'en-IN';
-  const ttsSpeaker = languagePreferences?.preferredTtsSpeaker || 'simran_en_customer';
+  const preferredLang = toLang(languagePreferences?.preferredExplanationLanguage);
+  const ttsSpeaker = voiceChoice(languagePreferences?.preferredTtsSpeaker);
+  // One language for the whole conversation. The call, the agent, the checker and the voice all follow it.
+  const talkRef = useRef<TalkLanguage>(startTalk(preferredLang));
+  const talkCode = () => toCode(talkRef.current.lang);
+  useEffect(() => {
+    talkRef.current = startTalk(preferredLang);
+    void loadTranslations(preferredLang);
+  }, [preferredLang]);
 
   /**
    * Told "Hindi", Sarvam turns Tamil speech into Hindi, so a full sentence is left for it to recognise.
    * A single word is too short for that, so it is heard in the language the talk is already in.
    */
   const speechLanguageFor = (seconds: number): string => {
-    const current = toLang(activeLanguage);
-    if (current !== 'en' && current !== 'hi') return activeLanguage;
-    if (seconds >= 1.2) return 'auto';
-    const lastSaid = [...turnsRef.current].reverse().find((turn) => turn.role === 'user')?.text || '';
-    const spoken = langOfText(lastSaid, current);
-    return spoken ? toCode(spoken) : activeLanguage;
+    const current = talkRef.current.lang;
+    return (current === 'en' || current === 'hi') && seconds >= 1.2 ? 'auto' : talkCode();
   };
   const speechLanguageRef = useRef(speechLanguageFor);
   speechLanguageRef.current = speechLanguageFor;
@@ -348,7 +352,7 @@ export function useMempaVoiceCompanion({
         const session = new SarvamStreamingSttSession();
         // Attach immediately so chunks captured during barge-in queue into session.pendingChunks
         wsSessionRef.current = session;
-        await session.connect(activeLanguage, {
+        await session.connect(talkCode(), {
           onSpeechStart: () => {
             if (runIdRef.current !== myRunId) return;
             wsEverHeardSpeechRef.current = true;
@@ -413,7 +417,7 @@ export function useMempaVoiceCompanion({
         }
       }
     },
-    [activeLanguage, closeWsSession, clearWsSpeechEndTimer],
+    [closeWsSession, clearWsSpeechEndTimer],
   );
 
   const resumeAlwaysOnListening = useCallback(
@@ -456,15 +460,14 @@ export function useMempaVoiceCompanion({
 
       // Match TTS language & voice cleanly to the actual script of Mempa's reply
       const resolvedLang = toCode(langOfText(text, toLang(langCode)) || 'en');
+      const speak = () =>
+        synthesizeBulbulSpeech({ text: text.slice(0, 900), languageCode: resolvedLang, voiceLanguage: langCode, speaker: ttsSpeaker, pace: 1.0 });
 
       try {
-        const tts = await synthesizeBulbulSpeech({
-          text: text.slice(0, 900),
-          languageCode: resolvedLang,
-          speaker: ttsSpeaker,
-          pace: 1.0,
-        });
-        if (runIdRef.current !== myRunId) return;
+        // One more try keeps a brief hiccup from leaving a silent line in the middle of a talk.
+        const tts = await speak().catch(() => (runIdRef.current === myRunId ? speak() : null));
+        if (runIdRef.current !== myRunId || !tts) return;
+        if (tts.limitMessage) setErrorMsg(tts.limitMessage);
 
         if (tts.audioBase64) {
           const audio = new SpeechPlayer(tts.audioBase64);
@@ -491,7 +494,8 @@ export function useMempaVoiceCompanion({
             audio.onended = done;
             void audio.play().catch(done);
           });
-        } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        } else if (tts.awaitingKey && 'speechSynthesis' in window) {
+          // Only when running without a Sarvam key.
           monitorRef.current?.markPlaybackStarted();
           await new Promise<void>((resolve) => {
             const done = () => {
@@ -538,13 +542,13 @@ export function useMempaVoiceCompanion({
       role: 'mempa',
       text,
       modality: 'voice',
-      languageCode: activeLanguage,
+      languageCode: talkCode(),
       surface: context.surface,
       bookId: context.focusBook?.id,
       bookTitle: context.focusBook?.title,
       createdAt: new Date().toISOString(),
     }),
-    [activeLanguage],
+    [],
   );
 
   const sendTextTurn = useCallback(
@@ -555,6 +559,9 @@ export function useMempaVoiceCompanion({
     ): Promise<string | null> => {
       const cleaned = rawText.trim();
       if (!cleaned) return null;
+      const heardIn = talkRef.current.lang;
+      talkRef.current = hearLanguage(talkRef.current, cleaned);
+      if (talkRef.current.lang !== heardIn) await loadTranslations(talkRef.current.lang);
 
       stopPlayback();
       closeWsSession();
@@ -579,7 +586,7 @@ export function useMempaVoiceCompanion({
         role: 'user',
         text: cleaned,
         modality,
-        languageCode: activeLanguage,
+        languageCode: talkCode(),
         surface: effectiveSurface,
         bookId: effectiveFocusBook?.id,
         bookTitle: effectiveFocusBook?.title,
@@ -602,7 +609,7 @@ export function useMempaVoiceCompanion({
             onAppendTurns([makeMempaTurn(reply.text, { surface: effectiveSurface, focusBook: effectiveFocusBook })]);
           }
           if (reply.silent) setVoiceState('idle');
-          else await speakWithBulbul(reply.text, activeLanguage, myRunId, { listenAfter: reply.listen });
+          else await speakWithBulbul(reply.text, talkCode(), myRunId, { listenAfter: reply.listen });
           reply.after?.();
           return reply.text;
         }
@@ -650,7 +657,7 @@ export function useMempaVoiceCompanion({
             callContext: agentPreferences?.getCallContext?.(),
             todayIso: localDateIso(0),
           },
-          responseLanguage: activeLanguage,
+          responseLanguage: talkCode(),
         });
 
         if (runIdRef.current !== myRunId) return null;
@@ -684,7 +691,7 @@ export function useMempaVoiceCompanion({
           role: 'mempa',
           text: replyText,
           modality: 'voice',
-          languageCode: activeLanguage,
+          languageCode: talkCode(),
           surface: effectiveSurface,
           bookId: effectiveFocusBook?.id,
           bookTitle: effectiveFocusBook?.title,
@@ -693,7 +700,7 @@ export function useMempaVoiceCompanion({
           createdAt: new Date().toISOString(),
         };
         onAppendTurns([mempaTurn]);
-        await speakWithBulbul(replyText, activeLanguage, myRunId, { sleepAfter: wantsSleep });
+        await speakWithBulbul(replyText, talkCode(), myRunId, { sleepAfter: wantsSleep });
         onReplySpokenRef.current?.();
         return replyText;
       } catch (err) {
@@ -716,7 +723,6 @@ export function useMempaVoiceCompanion({
       }
     },
     [
-      activeLanguage,
       agentPreferences,
       books,
       closeWsSession,
@@ -885,7 +891,7 @@ export function useMempaVoiceCompanion({
         }
       }
     },
-    [activeLanguage, carryOnSpeaking, conversationRef, resumeAlwaysOnListening, sendTextTurn],
+    [carryOnSpeaking, conversationRef, resumeAlwaysOnListening, sendTextTurn],
   );
 
   const handleUtteranceCompleteRef = useRef(handleUtteranceComplete);
@@ -1095,9 +1101,9 @@ export function useMempaVoiceCompanion({
       stopPlayback();
       runIdRef.current += 1;
       onAppendTurns([makeMempaTurn(text, { surface: currentSurfaceRef.current, focusBook: currentActiveBookRef.current })]);
-      await speakWithBulbul(text, activeLanguage, runIdRef.current);
+      await speakWithBulbul(text, talkCode(), runIdRef.current);
     },
-    [activeLanguage, makeMempaTurn, onAppendTurns, speakWithBulbul, stopPlayback],
+    [makeMempaTurn, onAppendTurns, speakWithBulbul, stopPlayback],
   );
 
   /**
@@ -1138,7 +1144,7 @@ export function useMempaVoiceCompanion({
       runIdRef.current += 1;
       const myRunId = runIdRef.current;
 
-      await speakWithBulbul(cleaned, activeLanguage, myRunId);
+      await speakWithBulbul(cleaned, talkCode(), myRunId);
       if (runIdRef.current !== myRunId) return;
 
       // If Always-On wasn't already running, open the mic now to capture the user's spoken confirmation
@@ -1146,7 +1152,7 @@ export function useMempaVoiceCompanion({
         await startAlwaysOn(context);
       }
     },
-    [activeLanguage, makeMempaTurn, micMuted, onAppendTurns, speakWithBulbul, startAlwaysOn, stopPlayback],
+    [makeMempaTurn, micMuted, onAppendTurns, speakWithBulbul, startAlwaysOn, stopPlayback],
   );
 
   const retryLastTurn = useCallback(async () => {
@@ -1196,6 +1202,12 @@ export function useMempaVoiceCompanion({
     addMempaTurn: (text: string, context: VoiceTurnContext) => onAppendTurns([makeMempaTurn(text, context)]),
     speakPrompt,
     askProactivelyAndListen,
+    talkLang: () => talkRef.current.lang,
+    /** A new call starts in the reader's own language, whatever the last one drifted to. */
+    resetTalkLang: () => {
+      talkRef.current = startTalk(preferredLang);
+      return preferredLang;
+    },
     interrupt,
     retryLastTurn,
   };

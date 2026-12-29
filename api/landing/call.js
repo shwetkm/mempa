@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { withCredits } from '../_lib/creditGuard.js';
-import { languageOfText, SPOKEN_LANGUAGES as SPOKEN, speakerFor } from '../_lib/voices.js';
+import { speechPayload } from '../_lib/speech.js';
+import { languageOfText, SPOKEN_LANGUAGES as SPOKEN } from '../_lib/voices.js';
 import { spokenClockTime } from '../_lib/clockTime.js';
 import { extractJsonObject, getSarvamConfig, readJsonBody, sarvamFetchJson } from '../_lib/sarvamClient.js';
 
@@ -134,15 +135,7 @@ async function handler(req, res) {
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: reply,
-          language_code: language,
-          model: cfg.ttsModel,
-          speaker: speakerFor(language),
-          pace: 1,
-          speech_sample_rate: 22050,
-          enable_preprocessing: true,
-        }),
+        body: JSON.stringify(speechPayload({ text: reply, languageCode: language, model: cfg.ttsModel })),
       },
       cfg.apiKey,
       15_000,

@@ -28,8 +28,22 @@ export const toLang = (code?: string | null): Lang =>
   LANGUAGES.find((l) => l.code === code || l.lang === code)?.lang || 'en';
 export const toCode = (lang: Lang) => LANGUAGES.find((l) => l.lang === lang)!.code;
 
-/** Which language a line is written in. Hindi and Marathi share a script, so the current language decides. */
+/** Mempa's own voice, the same person in English, Hindi and Hinglish. */
+export const MEMPA_VOICE = 'simran_enhi_companion';
+export const VOICE_CHOICES = [
+  { id: MEMPA_VOICE, label: 'Simran (Mempa)' },
+  { id: 'ishita_enhi_companion', label: 'Ishita' },
+  { id: 'shubh_enhi_companion', label: 'Shubh' },
+];
+/** Older saved voices could speak only one language, so the voice changed whenever the language did. */
+export const voiceChoice = (saved?: string | null) => VOICE_CHOICES.find((v) => v.id === saved)?.id || MEMPA_VOICE;
+
+const countWords = (text: string, script: RegExp) => text.split(/\s+/).filter((word) => script.test(word)).length;
+
+/** Which language a line is mostly written in; null for English letters. One Hindi title does not make a sentence Hindi. */
 export function langOfText(text: string, current: Lang): Lang | null {
-  if (current === 'mr' && /[\u0900-\u0963\u0966-\u097F]/.test(text)) return 'mr';
-  return LANGUAGES.find((l) => l.lang !== 'en' && l.lang !== 'mr' && l.script.test(text))?.lang || null;
+  const counts = LANGUAGES.filter((l) => l.lang !== 'en' && l.lang !== (current === 'mr' ? 'hi' : 'mr'))
+    .map((l) => ({ lang: l.lang, count: countWords(text, l.script) }))
+    .sort((a, b) => b.count - a.count);
+  return counts[0].count > 0 && counts[0].count * 2 >= countWords(text, /[A-Za-z]/) ? counts[0].lang : null;
 }

@@ -18,8 +18,8 @@ export type Setting = {
 };
 
 const PATIENCE_MS = 5000;
-const NUDGE_GAP_MS = 60_000;
-const MAX_NUDGES = 5;
+export const NUDGE_GAP_MS = 60_000;
+export const MAX_NUDGES = 5;
 /** Phones are small and often half hidden by a hand, so they score low and flicker. */
 const PHONE_SCORE = 0.3;
 const PHONE_MEMORY_MS = 4000;

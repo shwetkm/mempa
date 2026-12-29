@@ -176,6 +176,8 @@ export async function synthesizeBulbulSpeech(params: {
   speaker: string;
   pace: number;
   dictId?: string | null;
+  /** The language of the whole conversation. It decides whose voice this is, even for a line in English. */
+  voiceLanguage?: string;
 }) {
   const data = await callGateway<{
     mode: 'live' | 'preview';
@@ -187,10 +189,11 @@ export async function synthesizeBulbulSpeech(params: {
     audioBase64: string | null;
     mimeType?: string;
     fallbackBrowserSpeech?: boolean;
+    limitMessage?: string;
   }>('tts', { ...params, model: sessionTtsModel }).catch((err) => {
-    // Out of voice for today: the device's own voice reads it instead, for free.
+    // Out of voice for today. The words stay on screen; a robot voice taking over would sound like someone else.
     if (!(err instanceof Error) || !limitCodeOf(err.message)) throw err;
-    return { mode: 'preview' as const, model: 'device', endpoint: '/text-to-speech', latencyMs: 0, speaker: 'device', audioBase64: null, fallbackBrowserSpeech: true };
+    return { mode: 'preview' as const, model: 'device', endpoint: '/text-to-speech', latencyMs: 0, speaker: 'device', audioBase64: null, awaitingKey: false, limitMessage: err.message };
   });
 
   emitTelemetry({
@@ -1924,7 +1927,7 @@ export async function runVoiceAgentTurn(params: {
 }
 
 /** What a short reply on a call means, in any language. "other" when unsure or offline. */
-export async function readCallIntent(text: string, line: string): Promise<string> {
+export async function readCallIntent(text: string, line: string): Promise<{ intent: string; minutes?: number }> {
   try {
     const resp = await fetch('/api/sarvam/call-intent', {
       method: 'POST',
@@ -1932,8 +1935,10 @@ export async function readCallIntent(text: string, line: string): Promise<string
       body: JSON.stringify({ text, line }),
       signal: AbortSignal.timeout(5000),
     });
-    return resp.ok ? String((await resp.json()).intent || 'other') : 'other';
+    if (!resp.ok) return { intent: 'other' };
+    const data = await resp.json();
+    return { intent: String(data.intent || 'other'), minutes: Number(data.minutes) || undefined };
   } catch {
-    return 'other';
+    return { intent: 'other' };
   }
 }

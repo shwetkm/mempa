@@ -14,6 +14,14 @@ export const isYes = matcher(
     ),
   ),
 );
+/** Said instead of "yes" when Mempa asks whether to start */
+export const isReadingNow = matcher(
+  phrase(
+    nfc(
+      '(?:i am|i m|we are|we re) (?:already |now |just )?reading(?: now| it| already)?|reading|(?:i |i have |i ve |we |we have )?(?:already |just )?started(?: reading)?|(?:i |i ll |i will |let me )(?:start |just )?read(?:ing)?(?: now)?|(?:मैं |हम )?(?:अभी )?पढ़ (?:रहा|रही|रहे) (?:हूँ|हूं|हैं)|(?:मैंने )?(?:पढ़ना )?शुरू कर (?:दिया|दिया है|चुका हूँ|चुकी हूँ)|(?:main |hum )?(?:abhi )?padh (?:raha|rahi|rahe) (?:hoon|hun|hu|hain)|(?:maine )?(?:padhna )?shuru kar diya(?: hai)?',
+    ),
+  ),
+);
 export const isNo = (text: string) =>
   new RegExp(nfc('^(?:no|nope|no thanks|not really|नहीं|नहीं नहीं|जी नहीं|मत करो|मत करना|रहने दो|nahi|nahin|rehne do|mat karo)$'), 'iu').test(clean(text));
 export const isMore = matcher(

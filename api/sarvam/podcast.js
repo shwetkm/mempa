@@ -1,3 +1,4 @@
+import { speechPayload } from '../_lib/speech.js';
 import { withCredits } from '../_lib/creditGuard.js';
 import {
   extractJsonObject,
@@ -7,16 +8,7 @@ import {
   sarvamFetchJson,
 } from '../_lib/sarvamClient.js';
 
-const HOST_SPEAKERS = {
-  'en-IN': {
-    Aanya: 'simran_en_customer',
-    Kabir: 'shubh_enhi_ads',
-  },
-  'hi-IN': {
-    Aanya: 'kavya_hi_conversational',
-    Kabir: 'shubh_enhi_ads',
-  },
-};
+const HOST_SPEAKERS = { Aanya: 'simran_enhi_companion', Kabir: 'shubh_enhi_companion' };
 
 async function handler(req, res) {
   if (handlePreflight(req, res)) return;
@@ -34,43 +26,42 @@ async function handler(req, res) {
   } = body;
 
   const started = Date.now();
-  const speakerMap = HOST_SPEAKERS[languageCode] || HOST_SPEAKERS['en-IN'];
 
   const fallbackTurns =
     languageCode === 'hi-IN'
       ? [
           {
             host: 'Aanya',
-            speaker: speakerMap.Aanya,
+            speaker: HOST_SPEAKERS.Aanya,
             text: `Welcome back! Aaj hum recap kar rahe hain ${bookTitle} ka sabse sharp idea, aapke khud ke highlights ke saath.`,
           },
           {
             host: 'Kabir',
-            speaker: speakerMap.Kabir,
+            speaker: HOST_SPEAKERS.Kabir,
             text: `Sabse interesting baat yeh hai ki reader ne exact tension pakda — fast intuition helpful hai, par high-stakes moments mein slow check-in zaroori hai.`,
           },
           {
             host: 'Aanya',
-            speaker: speakerMap.Aanya,
+            speaker: HOST_SPEAKERS.Aanya,
             text: `Bilkul! Aur yaad rakhne ka best tarika hai ki aaj sham kisi ek real decision par is mental model ko apply karke dekho.`,
           },
         ]
       : [
           {
             host: 'Aanya',
-            speaker: speakerMap.Aanya,
+            speaker: HOST_SPEAKERS.Aanya,
             text: `Welcome to your 60-second Mempa Book Club recap of ${bookTitle}. Let’s revisit the passage you highlighted so it actually sticks.`,
           },
           {
             host: 'Kabir',
-            speaker: speakerMap.Kabir,
+            speaker: HOST_SPEAKERS.Kabir,
             text: highlights[0]
               ? `You underlined this gem: "${String(highlights[0]).slice(0, 120)}". What makes it powerful is how quickly our habits autopilot past it.`
               : `The core insight here is easy to nod along with while reading, yet surprisingly easy to forget under pressure.`,
           },
           {
             host: 'Aanya',
-            speaker: speakerMap.Aanya,
+            speaker: HOST_SPEAKERS.Aanya,
             text: `Before you close this recap, pick one concrete moment today where you can test this principle in real life.`,
           },
         ];
@@ -127,22 +118,13 @@ async function handler(req, res) {
   const synthesizedTurns = await Promise.all(
     rawTurns.map(async (turn) => {
       const host = turn.host === 'Kabir' ? 'Kabir' : 'Aanya';
-      const speaker = speakerMap[host];
+      const speaker = HOST_SPEAKERS[host];
       const ttsResp = await sarvamFetchJson(
         `${cfg.baseUrl}/text-to-speech`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            text: String(turn.text || '').slice(0, 450),
-            language_code: languageCode,
-            model: cfg.ttsModel,
-            speaker,
-            pace: 1.03,
-            speech_sample_rate: 22050,
-            enable_preprocessing: true,
-            ...(dictId ? { dict_id: dictId } : {}),
-          }),
+          body: JSON.stringify(speechPayload({ text: turn.text, languageCode, speaker, model: cfg.ttsModel, pace: 1.03, dictId, limit: 450 })),
         },
         cfg.apiKey,
         22_000,

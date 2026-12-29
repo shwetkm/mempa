@@ -133,6 +133,7 @@
  "Phone calls reach invited numbers for now. More soon.": "இப்போதைக்கு அழைக்கப்பட்ட எண்களுக்கு மட்டுமே phone calls போகும். சீக்கிரமே மத்தவங்களுக்கும் வரும்.",
  "Do not want calls? Use a daily calendar reminder instead. It works for everyone today.": "calls வேண்டாம்னு நினைக்கிறீங்களா? அதுக்கு பதிலா daily calendar reminder யூஸ் பண்ணுங்க. இது இன்னைக்கு எல்லாருக்கும் வேலை செய்யும்.",
  "A short film about Mempa": "Mempa பற்றிய ஒரு குறும்படம்",
+ "Move through the film": "திரைப்படத்தை நகர்த்தவும்",
  "Watch again": "மீண்டும் பாருங்கள்",
  "Turn sound on": "சத்தத்தை ஆன் செய்",
  "Mute": "மியூட்",
@@ -415,7 +416,7 @@
  "Remember": "நினைச்சுக்கோங்க",
  "{0} ready to say again": "{0} மறுபடியும் சொல்ல தயாரா இருக்கு",
  "Mempa explains in": "Mempa-வில் விளக்கு",
- "Reset the demo": "டெமோவை ரீசெட் பண்ணுங்க",
+ "Exit the demo": "டெமோவிலிருந்து வெளியேறுங்கள்",
  "It feels too long": "இது ரொம்ப நேரம் போல இருக்கு",
  "{0} minutes at a time": "ஒரு தடவைக்கு {0} நிமிடங்கள்",
  "I do not want it right now": "இப்போதைக்கு எனக்கு இது வேண்டாம்",
@@ -423,6 +424,8 @@
  "I was just busy": "நான் கொஞ்சம் பிஸியாக இருந்தேன்",
  "Stays where it is": "அது இருக்கும் இடத்திலேயே இருக்கும்",
  "“{0}” keeps moving. What is getting in the way?": "“{0}” தொடர்ந்து நகர்ந்து கொண்டே இருக்கு. எது தடையாக இருக்கு?",
+ "Could not translate the next part just now. Tap play to try again.": "இப்போதைக்கு அடுத்த பகுதியை மொழிபெயர்க்க முடியவில்லை. மீண்டும் முயற்சிக்க play-ஐ தட்டவும்.",
+ "Free voice is finished for today. It is back tomorrow.": "இன்றைய இலவச voice நேரம் முடிந்துவிட்டது. நாளை மீண்டும் கிடைக்கும்.",
  "Note saved": "நோட் சேவ் ஆயிடுச்சு",
  "Back": "பேக்",
  "Stop": "நிறுத்து",
@@ -607,5 +610,5 @@
  "This is enough to finish it.": "இதை முடிக்க இதுவே போதும்.",
  "The time you set in your plan.": "உங்க பிளான்ல நீங்க செட் பண்ணியிருக்கிற நேரம்.",
  "A short part, as you asked.": "நீங்கள் கேட்டபடி, ஒரு சிறிய பகுதி",
- "Move through the film": "திரைப்படத்தை நகர்த்தவும்"
+ "1 more minute. Enjoy.": "இன்னும் 1 minute. என்ஜாய் பண்ணுங்க."
 }

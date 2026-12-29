@@ -13,10 +13,10 @@ import type {
 } from '../types/mempa';
 import type { ConversationReply, VoiceConversation, VoiceTurnContext } from './useMempaVoiceCompanion';
 import type { CompanionVoiceState } from '../components/MempaCompanionVisuals';
-import { langOfText, toCode, type Lang } from '../lib/languages';
-import { loadTranslations } from '../lib/translate';
+import { langOfText, toCode, voiceChoice, type Lang } from '../lib/languages';
 import { buildGreeting, callLine, shortTitle, spokenTime, type MempaCall } from '../lib/mempaCall';
-import { isAnotherQuestion, isLater, isMore, isNo, isRepeat, isSkipQuestion, isStop, isYes } from '../lib/callWords';
+import { asksSomething, isAnotherQuestion, isLater, isMore, isNo, isReadingNow, isRepeat, isSkipQuestion, isStop, isYes } from '../lib/callWords';
+import { minutesAsked } from '../lib/moreTime';
 import {
   buildMemoryContextSummary,
   limitCodeOf,
@@ -45,7 +45,6 @@ type Deps = {
   userMemories: UserMemory[];
   languagePreferences?: LanguagePreferences;
   /** The language of the screens, until the reader speaks another one */
-  screenLang: Lang;
   dailyCall: { enabled: boolean; time: string };
   extraStep: () => number;
   /** Saves the sitting; null when it was too short to count */
@@ -61,10 +60,13 @@ type Deps = {
   onSaveQuestions: (bookId: string, questions: IntelligentQuestion[]) => void;
   voice: {
     voiceState: CompanionVoiceState;
+    vadSpeechActive: boolean;
     stopAlwaysOn: () => Promise<void>;
     askProactivelyAndListen: (text: string, context: VoiceTurnContext, opts?: { isCall?: boolean }) => Promise<void>;
     speakPrompt: (text: string) => Promise<void>;
     addMempaTurn: (text: string, context: VoiceTurnContext) => void;
+    talkLang: () => Lang;
+    resetTalkLang: () => Lang;
   };
 };
 
@@ -88,7 +90,7 @@ export function useMempaCall(deps: Deps) {
   const update = (patch: Partial<MempaCall>) => {
     if (callRef.current) setCall({ ...callRef.current, ...patch });
   };
-  const say = (en: string, hi: string) => callLine(en, hi, callRef.current?.lang || 'en');
+  const say = (en: string, hi: string) => callLine(en, hi, callRef.current ? ref.current.voice.talkLang() : 'en');
 
   const bookOf = (call: MempaCall): Book | null => {
     const book = ref.current.books.find((b) => b.id === call.bookId) || null;
@@ -105,15 +107,13 @@ export function useMempaCall(deps: Deps) {
   };
 
   const open = (patch: Partial<MempaCall> & { bookId: string }): MempaCall => {
-    const lastUser = [...ref.current.turns].reverse().find((t) => t.role === 'user')?.text || '';
-    const { screenLang } = ref.current;
     const next: MempaCall = {
       id: `call-${Date.now()}`,
       openedAt: new Date().toISOString(),
       phase: 'reading',
       voice: false,
       rang: false,
-      lang: (patch.voice && !patch.rang && langOfText(lastUser, screenLang)) || screenLang,
+      lang: patch.rang ? ref.current.voice.resetTalkLang() : ref.current.voice.talkLang(),
       tries: 0,
       maxTries: 3,
       camera: savedCameraState(),
@@ -233,7 +233,7 @@ export function useMempaCall(deps: Deps) {
     let next = say('Talk soon.', 'फिर बात करते हैं।');
     let offeredTime: string | undefined;
     if (read && dailyCall.enabled) {
-      next = say(`See you tomorrow at ${spokenTime(dailyCall.time, call.lang)}.`, `कल ${spokenTime(dailyCall.time, 'hi')} मिलते हैं।`);
+      next = say(`See you tomorrow at ${spokenTime(dailyCall.time, ref.current.voice.talkLang())}.`, `कल ${spokenTime(dailyCall.time, 'hi')} मिलते हैं।`);
       if (!isInCalendar(dailyCall.time)) next += ` ${addToCalendar()}`;
     } else if (read) {
       offeredTime = nowTime();
@@ -301,10 +301,7 @@ export function useMempaCall(deps: Deps) {
     if (!call || !book) return { text: '' };
     const part = getBookActiveChapter(book);
     const question = call.question || '';
-    const lang =
-      call.lang !== 'en'
-        ? toCode(call.lang)
-        : book.preferredExplanationLanguage || ref.current.languagePreferences?.preferredExplanationLanguage || 'en-IN';
+    const lang = toCode(ref.current.voice.talkLang());
     let isLimitReached = false;
     const grade = () => evaluateRecallWithPrismAndCompanion({
       bookTitle: book.title,
@@ -317,7 +314,7 @@ export function useMempaCall(deps: Deps) {
       audioLanguage: lang,
       memoryContext: buildMemoryContextSummary(ref.current.userMemories),
       speakReply: false,
-      speaker: ref.current.languagePreferences?.preferredTtsSpeaker || 'simran_en_customer',
+      speaker: voiceChoice(ref.current.languagePreferences?.preferredTtsSpeaker),
     }).catch((err) => {
       isLimitReached = err instanceof Error && Boolean(limitCodeOf(err.message));
       return null;
@@ -394,18 +391,21 @@ export function useMempaCall(deps: Deps) {
 
   const isTimeUp = () => ref.current.hasSession && ref.current.sessionSeconds() >= ref.current.sessionTargetSeconds();
 
-  /** Yes or no only counts when the last thing Mempa asked was about this book. */
-  const lastAskedAboutThisBook = (call: MempaCall) => {
-    const last = [...ref.current.turns].reverse().find((t) => t.role === 'mempa');
+  const lastMempaLine = () => [...ref.current.turns].reverse().find((t) => t.role === 'mempa')?.text || '';
+
+  /** Yes means "start this book", unless Mempa has just asked about something else. */
+  const isYesForThisBook = (call: MempaCall) => {
+    const last = lastMempaLine();
     const book = bookOf(call);
-    return Boolean(last && book && last.text.includes(shortTitle(book.title)));
+    return !asksSomething(last) || Boolean(book && last.includes(shortTitle(book.title)));
   };
 
   /** What the last short reply meant, when no word list knew it */
-  const meaningRef = useRef<{ text: string; intent: string }>({ text: '', intent: 'other' });
+  const meaningRef = useRef<{ text: string; intent: string; minutes?: number }>({ text: '', intent: 'other' });
   const means = (text: string, intent: string, known: (text: string) => boolean) =>
     known(text) || (meaningRef.current.text === text && meaningRef.current.intent === intent);
   const saysYes = (x: string) => means(x, 'yes', isYes);
+  const saysStart = (x: string) => saysYes(x) || isReadingNow(x);
   const saysNo = (x: string) => means(x, 'no', isNo);
   const saysMore = (x: string) => means(x, 'more', isMore);
   const saysLater = (x: string) => means(x, 'later', isLater);
@@ -414,18 +414,21 @@ export function useMempaCall(deps: Deps) {
   const saysRepeat = (x: string) => means(x, 'repeat', isRepeat);
   const saysAnother = (x: string) => means(x, 'another', isAnotherQuestion);
 
+  /** A number of minutes, in whichever language they said it */
+  const minutesIn = (x: string) => minutesAsked(x) ?? (meaningRef.current.text === x ? meaningRef.current.minutes : undefined);
+
   /** The word lists cover Hindi, Hinglish and English. For the other languages, Sarvam reads the reply. */
   const readMeaning = async (text: string, call: MempaCall) => {
     const spoken = langOfText(text, call.lang) || call.lang;
     if (call.phase === 'recall' && (spoken === 'hi' || spoken === 'en')) {
       // The word lists know every short reply here, except "open chapter 3" in place of an answer.
-      const intent = await readCallIntent(text, call.question || '');
+      const { intent } = await readCallIntent(text, call.question || '');
       meaningRef.current = { text, intent: intent === 'command' || intent === 'question' ? intent : 'other' };
       return;
     }
     if (spoken === 'hi' || spoken === 'en' || (call.phase !== 'recall' && text.trim().split(/\s+/).length > 8)) return;
     const line = [...ref.current.turns].reverse().find((t) => t.role === 'mempa')?.text || '';
-    meaningRef.current = { text, intent: await readCallIntent(text, line) };
+    meaningRef.current = { text, ...(await readCallIntent(text, line)) };
   };
 
   /** What this call answers itself. Everything else goes to the agent, which knows it is on a call. */
@@ -500,18 +503,23 @@ export function useMempaCall(deps: Deps) {
     }
     if (call.phase === 'done') return saysStop(text) || saysNo(text) || (Boolean(call.offeredTime) && saysYes(text));
     if (saysStop(text)) return true;
-    if (call.phase === 'opening') return saysLater(text) || saysNo(text) || (saysYes(text) && (call.isTry || lastAskedAboutThisBook(call)));
-    return isTimeUp() && (saysYes(text) || saysMore(text) || saysNo(text));
+    if (call.phase === 'opening') return saysLater(text) || saysNo(text) || isReadingNow(text) || (saysYes(text) && (call.isTry || isYesForThisBook(call)));
+    return isTimeUp() && (Boolean(minutesIn(text)) || saysYes(text) || saysMore(text) || saysNo(text));
+  };
+
+  const startLine = () => say('Lovely. You read, I am right here.', 'बढ़िया। आप पढ़िए, मैं यहीं हूँ।');
+  /** The "Yes, start" button. It always starts, whatever was being talked about. */
+  const begin = () => {
+    if (callRef.current?.phase !== 'opening') return;
+    update({ phase: 'reading' });
+    ask(startLine());
   };
 
   const respond = async (text: string, modality: 'voice' | 'text'): Promise<ConversationReply> => {
     const call = callRef.current;
     if (!call) return { text: '' };
-    const spoken = langOfText(text, call.lang);
-    if (spoken && spoken !== call.lang) {
-      await loadTranslations(spoken);
-      update({ lang: spoken });
-    }
+    const lang = ref.current.voice.talkLang();
+    if (lang !== call.lang) update({ lang });
     if (modality === 'voice') update({ voice: true });
     const d = ref.current;
     const camera = cameraReply(text);
@@ -536,16 +544,16 @@ export function useMempaCall(deps: Deps) {
         const at = call.offeredTime;
         update({ offeredTime: undefined });
         return {
-          text: `${say(`Good. Every day at ${spokenTime(at, call.lang)}.`, `पक्का। रोज़ ${spokenTime(at, 'hi')}।`)} ${addToCalendar()}`,
+          text: `${say(`Good. Every day at ${spokenTime(at, ref.current.voice.talkLang())}.`, `पक्का। रोज़ ${spokenTime(at, 'hi')}।`)} ${addToCalendar()}`,
         };
       }
       return { text: say('Okay. Bye!', 'ठीक है। फिर मिलते हैं!'), after: hangUp };
     }
 
     if (call.phase === 'opening' && !saysStop(text)) {
-      if (saysYes(text)) {
+      if (saysStart(text)) {
         update({ phase: 'reading' });
-        return { text: say('Lovely. You read, I am right here.', 'बढ़िया। आप पढ़िए, मैं यहीं हूँ।') };
+        return { text: startLine() };
       }
       if (call.isTry) return { text: say('That is fine. Have a look around first.', 'कोई बात नहीं, पहले आराम से देख लीजिए।'), after: hangUp };
       if (saysLater(text)) {
@@ -561,11 +569,12 @@ export function useMempaCall(deps: Deps) {
       };
     }
 
-    if (!saysStop(text) && !saysNo(text)) {
-      const extra = d.extraStep();
+    const asked = isTimeUp() ? minutesIn(text) : undefined;
+    if (asked || (!saysStop(text) && !saysNo(text))) {
+      const extra = asked || d.extraStep();
       d.extendSession(extra);
       update({ phase: 'reading' });
-      return { text: say(`${extra} more minutes. Enjoy.`, `ठीक है, ${extra} मिनट और।`) };
+      return { text: say(extra === 1 && lang === 'en' ? '1 more minute. Enjoy.' : `${extra} more minutes. Enjoy.`, `ठीक है, ${extra} मिनट और।`) };
     }
     if (call.phase === 'opening' || (d.sessionSeconds() < 60 && !call.isTry)) {
       return { text: say('Okay. Bye!', 'ठीक है। फिर मिलते हैं!'), after: hangUp };
@@ -601,12 +610,13 @@ export function useMempaCall(deps: Deps) {
   const timeUp = (readMinutes: number) => {
     // The steps on screen already say what comes next.
     if (callRef.current?.isTry) return;
-    ask(
-      say(
-        `That is ${readMinutes} minutes. A little more, or done for today?`,
-        `${readMinutes} मिनट हो गए। थोड़ा और पढ़ेंगे, या आज के लिए बस?`,
-      ),
+    const line = say(
+      `That is ${readMinutes} minutes. A little more, or done for today?`,
+      `${readMinutes} मिनट हो गए। थोड़ा और पढ़ेंगे, या आज के लिए बस?`,
     );
+    // Always aloud: someone reading is looking at the page. The mic opens only if they were already talking.
+    if (callRef.current?.voice) ask(line);
+    else void ref.current.voice.speakPrompt(line);
   };
 
   /** The Done and Skip buttons. */
@@ -627,9 +637,9 @@ export function useMempaCall(deps: Deps) {
     });
   };
 
-  const addTime = () => {
+  const addTime = (minutes: number) => {
     void ref.current.voice.stopAlwaysOn();
-    ref.current.extendSession(ref.current.extraStep());
+    ref.current.extendSession(minutes);
   };
 
   /** Set aside mid-call: move straight to the next book, so "yes" means the new one. */
@@ -642,14 +652,17 @@ export function useMempaCall(deps: Deps) {
 
   // No answer to the greeting means they have started reading.
   const phase = deps.call?.phase;
-  const { voiceState } = deps.voice;
+  const { voiceState, vadSpeechActive } = deps.voice;
   useEffect(() => {
+    // On a call the mic stays open, so waiting looks like "listening", not "idle".
+    if (phase !== 'opening' || vadSpeechActive || (voiceState !== 'idle' && voiceState !== 'listening')) return;
+    const isStillAsking = asksSomething(lastMempaLine());
     // Someone new gets as long as they like to say yes.
-    if (phase !== 'opening' || voiceState !== 'idle' || callRef.current?.isTry) return;
-    const timer = window.setTimeout(() => update({ phase: 'reading' }), 4000);
+    if (isStillAsking && callRef.current?.isTry) return;
+    const timer = window.setTimeout(() => update({ phase: 'reading' }), isStillAsking && voiceState === 'listening' ? 8000 : 4000);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, voiceState]);
+  }, [phase, voiceState, vadSpeechActive]);
 
-  return { answer, chat, start, startOrExtend, beginRecall, finishReading, hangUp, next, nudge, addTime, timeUp, switchBook, askAnother, ask, askAboutCamera, chooseCamera, introduceCamera, testCamera, endTry };
+  return { answer, begin, chat, start, startOrExtend, beginRecall, finishReading, hangUp, next, nudge, addTime, timeUp, switchBook, askAnother, ask, askAboutCamera, chooseCamera, introduceCamera, testCamera, endTry };
 }

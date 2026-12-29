@@ -1,14 +1,16 @@
 import { useProblemText } from './LimitNote';
 import { useEffect, useRef, useState, type FormEvent, type MutableRefObject } from 'react';
-import { ArrowUp, Loader2, Mic, MicOff, PhoneOff, Plus, Quote, Square, Video, VideoOff, X } from 'lucide-react';
+import { ArrowUp, Loader2, Mic, MicOff, Minus, PhoneOff, Plus, Quote, Square, Video, VideoOff, X } from 'lucide-react';
 import type { Book, VoiceCompanionTurn } from '../types/mempa';
 import type { MempaCall } from '../lib/mempaCall';
 import { shortTitle } from '../lib/mempaCall';
 import { detectIndicScriptClass } from '../lib/indicTypography';
 import type { SessionPlan } from '../lib/sessionPlan';
+import { fewerMinutes, moreMinutes } from '../lib/moreTime';
 import { playChime } from '../lib/ringtone';
 import { hasMetCamera, markCameraMet, type CameraAnswer } from '../lib/cameraChoice';
 import { useT } from '../lib/uiText';
+import { useOtherWindow, useTabWatch } from '../hooks/useTabWatch';
 import { useFocusCamera, type CameraStatus } from '../hooks/useFocusCamera';
 import { MempaBookmarkLogo, type CompanionVoiceState } from './MempaCompanionVisuals';
 import type { FocusState } from '../lib/focusWatch';
@@ -132,7 +134,7 @@ type MempaCallPanelProps = {
   weeklyMinutes: number;
   dailyCall: DailyCallProps;
   onTimeUp: (readMinutes: number) => void;
-  /** The camera noticed they drifted off */
+  /** The camera, or leaving the tab, showed they drifted off */
   onNudge: (focus: FocusState) => void;
   /** What the camera is doing, for the first visit's own steps */
   onCamera?: (seen: CameraSeen) => void;
@@ -142,7 +144,9 @@ type MempaCallPanelProps = {
   onCameraChoice: (answer: CameraAnswer) => void;
   onMic: () => void;
   onSend: (text: string) => void;
-  onMore: () => void;
+  /** "Yes, start" */
+  onBegin: () => void;
+  onMore: (minutes: number) => void;
   onNext: () => void;
   onAnotherQuestion: () => void;
   onNeverAsk: () => void;
@@ -158,8 +162,12 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
   const problemText = useProblemText();
   const [draft, setDraft] = useState('');
   const [showHint, setShowHint] = useState(false);
+  /** What the reader picked with − and +, until they add it */
+  const [picked, setPicked] = useState<number | null>(null);
+  const extra = picked ?? props.extraStep;
   const logRef = useRef<HTMLDivElement>(null);
   const isReading = call.phase === 'reading';
+  const isElsewhere = useOtherWindow();
   const [isHidden, setIsHidden] = useState(false);
   useEffect(() => {
     const check = () => setIsHidden(document.visibilityState !== 'visible');
@@ -174,6 +182,8 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
   const isAskingCamera = call.camera === 'asking';
   const cameraWanted = call.camera === 'on';
   const camera = useFocusCamera(cameraWanted && intro === 'done' && isReading && props.isBookOpen && !isHidden, props.book?.format === 'physical_book', ({ nudge, lostSeconds, focus }) => {
+    // Another window is in use: the timer has already stopped, and that has its own reminder.
+    if (isElsewhere && !call.isTesting) return;
     // Those seconds were counted before the camera was sure.
     props.secondsRef.current = Math.max(0, props.secondsRef.current - lostSeconds);
     // Someone testing it on purpose should hear it every time.
@@ -274,9 +284,16 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
   const clock = useReadingClock(
     session,
     props.secondsRef,
-    isReading && props.isBookOpen && !isDistracted && !isConversing && !isAskingCamera && intro !== 'said',
+    isReading && props.isBookOpen && !isElsewhere && !isDistracted && !isConversing && !isAskingCamera && intro !== 'said',
     camera.status === 'on',
     props.onTimeUp,
+  );
+
+  useTabWatch(
+    // The camera's own permission question also takes the focus away.
+    (isHidden || (isElsewhere && camera.status !== 'loading')) && isReading && Boolean(session) && props.isBookOpen && !clock.isUp,
+    t('Paused. Come back when you like', 'Ruka hua hai. Jab mann ho, aa jaana'),
+    () => props.onNudge('away'),
   );
 
   const isWaitingForReply = /[?？]\s*["”’)]*\s*$/.test([...turns].reverse().find((x) => x.role === 'mempa')?.text.trim() || '');
@@ -291,7 +308,7 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
   }, []);
   const isShowingMark = markedAt > 0 && !turns.some((x) => x.role !== 'mempa' && Date.parse(x.createdAt) > markedAt);
 
-  const isAway = isReading && (isHidden || clock.idle || isLongGone || !props.isBookOpen);
+  const isAway = isReading && (isHidden || isElsewhere || clock.idle || isLongGone || !props.isBookOpen);
   const wasAwayRef = useRef(false);
   useEffect(() => {
     if (wasAwayRef.current === isAway) return;
@@ -336,6 +353,8 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
                 ? t('Paused', 'Ruka hua hai')
                 : isAskingCamera
                   ? t('Camera is off', 'Camera band hai')
+                : isElsewhere && !clock.isUp
+                  ? t('Paused. Come back when you like', 'Ruka hua hai. Jab mann ho, aa jaana')
                 : isDistracted
                   ? camera.focus === 'phone'
                     ? t('Paused. Phone in hand?', 'Ruka hua hai. Phone haath mein hai?')
@@ -550,17 +569,41 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
                   {call.phase === 'opening' ? t('Later', 'Baad mein') : t('No', 'Nahi')}
                 </button>
               )}
-              <button type="button" className="btn btn-primary" onClick={() => props.onSend('Yes')}>
+              <button type="button" className="btn btn-primary" onClick={() => (call.phase === 'opening' ? props.onBegin() : props.onSend('Yes'))}>
                 {call.phase === 'opening' ? t('Yes, start', 'Haan, shuru karo') : t('Yes, every day', 'Haan, roz')}
               </button>
             </div>
           )}
 
-          {isReading && clock.isUp && !call.isTry && !isTalking && !isAskingCamera && (
+          {isReading && clock.isUp && !call.isTry && !isBusy && !isAskingCamera && (
             <div className="call-panel-choices">
-              <button type="button" className="btn" onClick={props.onMore}>
-                <Plus size={15} aria-hidden="true" /> {t(`${props.extraStep} more minutes`, `${props.extraStep} minute aur`)}
-              </button>
+              <div className="call-panel-more">
+                <button
+                  type="button"
+                  disabled={fewerMinutes(extra) === extra}
+                  onClick={() => setPicked(fewerMinutes(extra))}
+                  aria-label={`− ${t(`${fewerMinutes(extra)} more minutes`, `${fewerMinutes(extra)} minute aur`)}`}
+                >
+                  <Minus size={18} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPicked(null);
+                    props.onMore(extra);
+                  }}
+                >
+                  {t(`${extra} more minutes`, `${extra} minute aur`)}
+                </button>
+                <button
+                  type="button"
+                  disabled={moreMinutes(extra) === extra}
+                  onClick={() => setPicked(moreMinutes(extra))}
+                  aria-label={`+ ${t(`${moreMinutes(extra)} more minutes`, `${moreMinutes(extra)} minute aur`)}`}
+                >
+                  <Plus size={18} aria-hidden="true" />
+                </button>
+              </div>
               <button type="button" className="btn btn-primary" onClick={props.onNext}>
                 {t('Done for today', 'Aaj ke liye bas')}
               </button>

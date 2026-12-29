@@ -1,4 +1,4 @@
-import { LANGUAGE_CHOICES } from '../lib/languages';
+import { LANGUAGE_CHOICES, VOICE_CHOICES, voiceChoice } from '../lib/languages';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -30,7 +30,6 @@ import {
   Tag,
   Trash2,
   Trophy,
-  Type,
   Volume2,
   X,
   ZoomIn,
@@ -81,6 +80,7 @@ import { formatTimestamp } from '../lib/srs';
 import { useT } from '../lib/uiText';
 import { getPrintedChapterNumber } from '../lib/chapterNav';
 import { HIGHLIGHT_PALETTE, MathBlock, RichMathText } from './MathText';
+import { PageLook } from './PageLook';
 import { PdfReaderCanvas } from './PdfReaderCanvas';
 
 type ReaderViewProps = {
@@ -99,6 +99,7 @@ type ReaderViewProps = {
   preferences: ReaderPreferences;
   languagePreferences: LanguagePreferences;
   onUpdatePreferences: (patch: Partial<ReaderPreferences>) => void;
+  onChangeVoice: (speaker: string) => void;
   onBack: () => void;
   onOpenBook?: (bookId: string, jump?: Omit<ReaderJumpTarget, 'bookId'>) => void;
   jumpTarget?: ReaderJumpTarget | null;
@@ -178,13 +179,6 @@ type ReaderViewProps = {
   onClearCheckpoints?: (bookId: string) => void;
 };
 
-const SPEAKERS = [
-  { id: 'simran_en_customer', label: 'Simran · Warm English', lang: 'en-IN' },
-  { id: 'shubh_enhi_ads', label: 'Shubh · Crisp English / Hindi', lang: 'hi-IN' },
-  { id: 'kavya_hi_conversational', label: 'Kavya · Natural Hindi', lang: 'hi-IN' },
-  { id: 'ishita_hi_devotional', label: 'Ishita · Calm Storyteller (Hindi)', lang: 'hi-IN' },
-];
-
 const TARGET_LANGUAGES = [
   { code: 'hi-IN', style: 'code-mixed' as const, label: 'Hinglish (Everyday)' },
   { code: 'hi-IN', style: 'modern-colloquial' as const, label: 'Hindi (Simple)' },
@@ -244,6 +238,7 @@ export function ReaderView({
   preferences,
   languagePreferences,
   onUpdatePreferences,
+  onChangeVoice,
   onBack,
   onOpenBook,
   jumpTarget,
@@ -302,7 +297,7 @@ export function ReaderView({
   const fontSize: FontSizeKey = preferences.fontSize;
   const [viewMode, setViewMode] = useState<'pdf' | 'text'>(book.pdfStorageKey ? 'pdf' : 'text');
   const [journalTab, setJournalTab] = useState<'all' | 'takeaways' | 'highlights'>('all');
-  const [openMenu, setOpenMenu] = useState<'appearance' | 'audio' | 'share' | 'more' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'audio' | 'share' | 'more' | null>(null);
   const [showStudyTools, setShowStudyTools] = useState(false);
   const [discussAuthor, setDiscussAuthor] = useState('You');
   const [shareCopied, setShareCopied] = useState<'link' | 'summary' | null>(null);
@@ -460,7 +455,9 @@ export function ReaderView({
   const resolveDefaultTranslateIdx = () => {
     const prefLang =
       book.preferredExplanationLanguage ||
-      (book.language === 'hi-IN' ? 'en-IN' : languagePreferences.preferredExplanationLanguage);
+      (languagePreferences.preferredExplanationLanguage !== book.language
+        ? languagePreferences.preferredExplanationLanguage
+        : book.language === 'hi-IN' ? 'en-IN' : 'hi-IN');
     const prefStyle = languagePreferences.preferredExplanationStyle || 'code-mixed';
     const exact = TARGET_LANGUAGES.findIndex((t) => t.code === prefLang && t.style === prefStyle);
     if (exact >= 0) return exact;
@@ -468,14 +465,11 @@ export function ReaderView({
     return byLang >= 0 ? byLang : 0;
   };
 
-  const resolveDefaultSpeaker = () => {
-    const prefAudio = book.preferredAudioLanguage || (book.language === 'hi-IN' ? 'hi-IN' : languagePreferences.preferredAudioLanguage);
-    if (prefAudio === 'hi-IN') return 'kavya_hi_conversational';
-    return languagePreferences.preferredTtsSpeaker || 'simran_en_customer';
-  };
 
   const [showAudioDock, setShowAudioDock] = useState(autoListen);
-  const [speaker, setSpeaker] = useState(resolveDefaultSpeaker);
+  // The voice that reads is the voice that talks, so nothing changes when Mempa speaks up mid-page.
+  const speaker = voiceChoice(languagePreferences.preferredTtsSpeaker);
+  const voiceLanguage = languagePreferences.preferredExplanationLanguage;
   const [pace, setPace] = useState(1.0);
   const [playingBlockId, setPlayingBlockId] = useState<string | null>(null);
   // Someone listening may look anywhere, so the camera rests meanwhile.
@@ -603,7 +597,6 @@ export function ReaderView({
     setPhysPageDraft(String(book.currentPage || 0));
     setPhysChapterDraft(book.chapterTitle || '');
     loggedAudioForBookRef.current = false;
-    setSpeaker(resolveDefaultSpeaker());
     setTranslateTargetIdx(resolveDefaultTranslateIdx());
     if (autoListen) {
       setShowAudioDock(true);
@@ -817,11 +810,8 @@ export function ReaderView({
       ? Math.max(0, speakableBlocks.findIndex((b) => b.id === startBlockId))
       : 0;
 
-    const selectedSpeakerObj = SPEAKERS.find((s) => s.id === speaker) || SPEAKERS[0];
-    const langCode =
-      book.preferredAudioLanguage ||
-      languagePreferences.preferredAudioLanguage ||
-      (book.language === 'hi-IN' ? 'hi-IN' : selectedSpeakerObj.lang);
+    // A book is read in its own language unless the reader picked another one for it.
+    const langCode = book.preferredAudioLanguage || book.language;
 
     for (let i = startIdx; i < speakableBlocks.length; i += 1) {
       if (stopFlagRef.current) break;
@@ -838,19 +828,23 @@ export function ReaderView({
               targetLanguageCode: langCode,
               style: langCode === 'hi-IN' ? 'code-mixed' : 'modern-colloquial',
             });
-            if (tr.translatedText) spokenText = tr.translatedText;
+            if (!tr.translatedText) throw new Error('empty');
+            spokenText = tr.translatedText;
           } catch {
-            // fallback to original text
+            // Going back to the original here would change the language in the middle of a page.
+            throw new Error(t('Could not translate the next part just now. Tap play to try again.', 'Agla hissa abhi translate nahi ho paya. Phir se play dabaiye.'));
           }
         }
         const res = await synthesizeBulbulSpeech({
           text: spokenText,
           languageCode: langCode,
+          voiceLanguage,
           speaker,
           pace,
           dictId: book.pronunciationDictId || null,
         });
         setAudioLoading(false);
+        if (res.limitMessage) throw new Error(t('Free voice is finished for today. It is back tomorrow.', 'Aaj ki free voice khatam ho gayi. Kal phir milegi.'));
         if (stopFlagRef.current) break;
         await playBase64OrBrowser(res.audioBase64, spokenText, langCode, pace);
       } catch (err) {
@@ -1153,56 +1147,6 @@ export function ReaderView({
             <Headphones size={14} /> {playingBlockId ? t('Stop', 'Roko') : t('Listen', 'Suno')}
           </button>
 
-          {/* Aa Appearance Popover (Theme + Font Size) */}
-          <div style={{ position: 'relative' }}>
-            <button
-              type="button"
-              className={`btn btn-sm ${openMenu === 'appearance' ? 'btn-primary' : 'btn-ghost'}`}
-              onClick={() => setOpenMenu((m) => (m === 'appearance' ? null : 'appearance'))}
-              aria-expanded={openMenu === 'appearance'}
-            >
-              <Type size={13} /> Aa
-            </button>
-            {openMenu === 'appearance' && (
-              <div className="reader-popover reader-popover-right" role="dialog" aria-label="Appearance settings">
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--ink-muted)' }}>Theme</div>
-                <div style={{ display: 'flex', gap: '0.35rem' }}>
-                  {(
-                    [
-                      ['paper', '#FDFBF7', 'Paper'],
-                      ['sepia', '#F4EBD9', 'Sepia'],
-                      ['night', '#161816', 'Night'],
-                    ] as const
-                  ).map(([t, swatch, label]) => (
-                    <button
-                      key={t}
-                      type="button"
-                      className={`btn btn-sm ${theme === t ? 'btn-primary' : ''}`}
-                      onClick={() => onUpdatePreferences({ theme: t })}
-                      style={{ gap: '0.35rem' }}
-                    >
-                      <span style={{ inlineSize: '12px', blockSize: '12px', borderRadius: '999px', background: swatch, border: '1px solid #b5b0a3' }} />
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--ink-muted)', marginBlockStart: '0.35rem' }}>Text Size</div>
-                <div style={{ display: 'flex', gap: '0.25rem' }}>
-                  {(['S', 'M', 'L', 'XL'] as const).map((sz) => (
-                    <button
-                      key={sz}
-                      type="button"
-                      className={`btn btn-sm ${fontSize === sz ? 'btn-primary' : ''}`}
-                      onClick={() => onUpdatePreferences({ fontSize: sz })}
-                    >
-                      {sz}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
           {book.pdfStorageKey && (
             <div style={{ display: 'inline-flex', background: 'var(--bg-surface-low)', padding: '0.14rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-hairline)', gap: '0.1rem' }}>
               <button
@@ -1368,7 +1312,6 @@ export function ReaderView({
                           onChange={(e) => {
                             const code = e.target.value as SupportedLanguageCode;
                             onUpdateBookLanguages(book.id, { preferredAudioLanguage: code });
-                            setSpeaker(code === 'hi-IN' || code === 'mr-IN' ? 'kavya_hi_conversational' : 'simran_en_customer');
                           }}
                           style={{ padding: '0.24rem 0.35rem', borderRadius: '6px', border: '1px solid var(--border-hairline)', background: 'var(--bg-paper)', fontSize: '0.73rem' }}
                         >
@@ -1902,8 +1845,8 @@ export function ReaderView({
                 </button>
               )}
 
-              <select aria-label="Narrator voice" value={speaker} onChange={(e) => setSpeaker(e.target.value)}>
-                {SPEAKERS.map((s) => (
+              <select aria-label="Narrator voice" value={speaker} onChange={(e) => onChangeVoice(e.target.value)}>
+                {VOICE_CHOICES.map((s) => (
                   <option key={s.id} value={s.id}>{s.label}</option>
                 ))}
               </select>
@@ -2027,6 +1970,13 @@ export function ReaderView({
           </div>
         )}
 
+        <PageLook
+          theme={theme}
+          fontSize={fontSize}
+          isPdf={Boolean(book.pdfStorageKey && viewMode === 'pdf')}
+          onChange={onUpdatePreferences}
+        />
+
         {/* Direct Rendered PDF View (with Text Selection, Pinned Highlights, Page Notes & Closing Recall Ritual) */}
         {book.pdfStorageKey && viewMode === 'pdf' ? (
           <>
@@ -2057,15 +2007,20 @@ export function ReaderView({
                   loggedAudioForBookRef.current = true;
                   onLogAudioSession();
                 }
-                const selectedSpeakerObj = SPEAKERS.find((s) => s.id === speaker) || SPEAKERS[0];
-                const langCode = book.language === 'hi-IN' ? 'hi-IN' : selectedSpeakerObj.lang;
+                const langCode = book.language;
                 const res = await synthesizeBulbulSpeech({
                   text: selectedText,
                   languageCode: langCode,
+                  voiceLanguage,
                   speaker,
                   pace,
                   dictId: book.pronunciationDictId || null,
                 });
+                if (res.limitMessage) {
+                  setShowAudioDock(true);
+                  setAudioNotice(t('Free voice is finished for today. It is back tomorrow.', 'Aaj ki free voice khatam ho gayi. Kal phir milegi.'));
+                  return;
+                }
                 await playBase64OrBrowser(res.audioBase64, selectedText, langCode, pace);
               }}
               onDiscussSelection={(selectedText) => {
@@ -2543,7 +2498,7 @@ export function ReaderView({
                 </h2>
               </div>
 
-              <div style={{ display: 'inline-flex', background: 'var(--bg-subtle)', padding: '0.16rem', borderRadius: '9px', gap: '0.12rem' }}>
+              <div style={{ display: 'inline-flex', flexWrap: 'wrap', background: 'var(--bg-subtle)', padding: '0.16rem', borderRadius: '9px', gap: '0.12rem' }}>
                 {(
                   [
                     ['all', `All (${bookRecalls.length + bookReflections.length + book.highlights.length})`],

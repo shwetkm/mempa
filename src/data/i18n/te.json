@@ -133,6 +133,7 @@
  "Phone calls reach invited numbers for now. More soon.": "ప్రస్తుతానికి ఇన్వైట్ చేసిన నంబర్లకు మాత్రమే ఫోన్ కాల్స్ వెళ్తాయి. త్వరలో అందరికీ.",
  "Do not want calls? Use a daily calendar reminder instead. It works for everyone today.": "కాల్స్ వద్దు అనుకుంటున్నారా? దానికి బదులుగా డైలీ క్యాలెండర్ రిమైండర్ వాడండి. ఇది ఈరోజు అందరికీ వర్కౌట్ అవుతుంది.",
  "A short film about Mempa": "Mempa గురించి ఒక షార్ట్ ఫిల్మ్",
+ "Move through the film": "ఫిల్మ్ ముందుకు వెనక్కి మార్చు",
  "Watch again": "మళ్లీ చూడండి",
  "Turn sound on": "సౌండ్ ఆన్ చేయండి",
  "Mute": "మ్యూట్",
@@ -415,7 +416,7 @@
  "Remember": "గుర్తుంచుకోండి",
  "{0} ready to say again": "{0} మళ్లీ చెప్పడానికి రెడీగా ఉంది",
  "Mempa explains in": "Mempa ఇందులో వివరిస్తుంది",
- "Reset the demo": "డెమోని రీసెట్ చేయండి",
+ "Exit the demo": "డెమో నుండి బయటకు రండి",
  "It feels too long": "ఇది చాలా పొడవుగా అనిపిస్తోంది",
  "{0} minutes at a time": "ఒకసారికి {0} నిమిషాలు",
  "I do not want it right now": "నాకు ఇప్పుడు అది వద్దు",
@@ -423,6 +424,8 @@
  "I was just busy": "నేను కొంచెం బిజీగా ఉన్నాను",
  "Stays where it is": "ఉన్న చోటే ఉంటుంది",
  "“{0}” keeps moving. What is getting in the way?": "“{0}” కదులుతూనే ఉంది. ఏది అడ్డుపడుతోంది?",
+ "Could not translate the next part just now. Tap play to try again.": "ఇప్పుడు తర్వాతి భాగాన్ని అనువదించలేకపోయాను. మళ్లీ ప్రయత్నించడానికి ప్లే ట్యాప్ చేయండి.",
+ "Free voice is finished for today. It is back tomorrow.": "ఈ రోజు ఫ్రీ వాయిస్ పూర్తయింది. రేపు మళ్లీ వస్తుంది.",
  "Note saved": "నోట్ సేవ్ అయింది",
  "Back": "బ్యాక్",
  "Stop": "స్టాప్",
@@ -607,5 +610,5 @@
  "This is enough to finish it.": "దీన్ని పూర్తి చేయడానికి ఇంత సరిపోతుంది.",
  "The time you set in your plan.": "మీరు మీ ప్లాన్‌లో సెట్ చేసిన సమయం.",
  "A short part, as you asked.": "మీరు అడిగినట్లుగా ఒక చిన్న భాగం.",
- "Move through the film": "ఫిల్మ్ ముందుకు వెనక్కి మార్చు"
+ "1 more minute. Enjoy.": "ఇంకా 1 నిమిషం. ఎంజాయ్ చేయండి."
 }

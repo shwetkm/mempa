@@ -67,7 +67,7 @@ export function createDemoState(): MempaReadState {
       preferredExplanationLanguage: 'en-IN',
       preferredExplanationStyle: 'code-mixed',
       preferredAudioLanguage: 'en-IN',
-      preferredTtsSpeaker: 'simran_en_customer',
+      preferredTtsSpeaker: 'simran_enhi_companion',
     },
     dailyLog: sampleDailyLog,
     autoLearnMemory: true,

@@ -1,3 +1,4 @@
+import { sayRead } from './sayRead.js';
 import crypto from 'node:crypto';
 import { getLocalSql } from './localDb.js';
 import { sendToDevices } from './push.js';
@@ -168,7 +169,7 @@ export async function placeCall({ userId, number, details }) {
           app_version: Number(env('SARVAM_CALLS_AGENT_VERSION')) || 1,
           connection_config: { connection_id: env('SARVAM_CALLS_CONNECTION'), agent_phone_number: env('SARVAM_CALLS_FROM') },
           agent_variables: { book: details.book, page: String(details.page || ''), minutes: String(details.minutes) },
-          app_overrides: { initial_bot_message: line, initial_language_name: LANGUAGES[details.lang][0] },
+          app_overrides: { initial_bot_message: sayRead(line), initial_language_name: LANGUAGES[details.lang][0] },
         },
         user_config: { user_phone_number: number },
         ...(site.startsWith('https://')

@@ -18,23 +18,105 @@ browser, keeps you company while you read, and asks what you remember. It works 
 > Phone calls reach invited numbers only for now. Everyone else can use a daily calendar reminder with a link that opens
 > their book.
 
-## What it does
+## At a glance
 
-- **Calls you to read.** It rings once more, about 5 minutes later, if you miss the call, and skips days you have already read. You can stop the calls at any time.
-- **Fits the session to you.** The first is 8 minutes. After that, Mempa makes them longer or shorter based on how your reading goes.
-- **Suggests what to read.** It looks at your goals, plans, progress and the books you keep stopping. It always gives a reason, and you can say "not this one".
-- **Plans your reading.** The Plan tab spreads everything on your shelf over the next 7 days and 4 weeks, using your goals, your usual minutes and any finish dates. Move a book to another day, set days off, or say "move this to Saturday". Today, the calls and the plan always agree. It says why each book is there, and if you keep putting one off, Mempa asks what is in the way and remembers the answer.
-- **Makes adding simple.** Paste a link, choose a file, or type the name of a paper book. A Goodreads export brings in up to 300 books at once.
-- **Works by voice.** Ask it to open a chapter, save a highlight, explain a line or change a plan.
+| | |
+|---|---|
+| **Problem** | People save books, articles and PDFs, and rarely finish them. Reading apps store the pile. They do not get you to sit down and read. |
+| **Solution** | A voice companion that calls you at your reading time, stays with you while you read, and helps you remember. |
+| **Who it is for** | Anyone in India with a pile of unread things, in the language they speak at home. |
+| **Languages** | English, Hinglish, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu, for the voice and the main screens. A few labels are still in English. |
+| **Runs on** | Any modern browser, on a phone or a computer. Nothing to install. |
+| **AI** | Sarvam AI for speech, conversation, translation, scanned pages, checking answers and phone calls. |
+| **Status** | Live, with a 3-minute guided demo that needs no sign-up. |
+
+**What makes it different**
+
+- It **starts the reading**, with a call, instead of waiting for you to open an app.
+- It **notices when you drift off**, by camera or when you switch tabs, and pauses the timer.
+- It **checks what you remember against the book**, then asks again on another day.
+- It **changes with you**: how long you read, what comes next and how things are explained.
+
+## Features
+
+### Getting you to read
+
+- **Calls at your reading time.** On your phone, or on the Mempa screen if it is open. Say yes, "call me in 20 minutes" or not today.
+- **Knows when to stop.** A missed phone call is tried once more, about 5 minutes later. Mempa skips days off and days you have already read, and you can stop the calls at any time.
+- **Page ready on your device.** While your phone rings, a notification on your phone or computer opens the right page in one tap.
+- **Calendar reminders.** Add your reading time to Google, Apple or Outlook calendar, with a link that opens your book.
+- **Sessions that fit you.** The first is 8 minutes. After that Mempa makes them longer or shorter from how your reading really goes, and tells you why.
+- **More time when you want it.** When time is up, Mempa asks out loud. Pick the extra minutes with a button, or just say "10 more minutes".
+
+### Choosing and planning
+
+- **One suggestion, with a reason.** Mempa looks at your goals, plan, progress and the books you keep stopping. Say "not this one" and it asks why, then offers another.
+- **A plan for your whole shelf.** Your reading is spread over the next 7 days and 4 weeks, using your goals, usual minutes, days off and finish dates.
+- **Changes by voice.** Say "move this to Saturday" or "only 5 minutes a day". Today, the calls and the plan always agree.
+- **Help when you keep putting a book off.** Mempa asks what is in the way, and can offer shorter parts, a rest, or letting it go.
+- **Small parts.** Break a long book into checkpoints without changing its chapters.
+
+### Adding things to read
+
+- **Web articles** from a link, or by pasting the text.
+- **PDF and EPUB files**, and **photos of pages**, which are turned into text.
+- **Paper books**, by name. Log your page, or add photos of pages as you go.
+- **Kindle and Goodreads exports.** Goodreads brings in up to 300 books at once.
+- **Shelves inside shelves.** Mempa can sort your books for you, and "Clear the pile" helps you decide what to keep.
+
+### The reader
+
+- **Paper, Sepia and Night pages** and four text sizes, always in view above the page.
+- **PDFs as they were printed**, with zoom, full screen, highlights and page notes, or as plain text.
+- **Highlights in four colours, notes and bookmarks**, by touch or by voice.
+- **Listen instead.** Mempa reads the book aloud, in another language if you like.
+- **Translate** any passage you select.
+- **A two-person audio summary** of what you are reading.
+- **Links between books.** Mempa quietly points out when a page agrees or disagrees with something you read before.
+- **Share** a link to what you are reading.
+
+### Reading with you
+
+- **Talk to Mempa.** Ask what a line means, or ask it to open a chapter, highlight a sentence, save a note or change your plan. It has 23 actions it can take in the app.
+- **Interrupt it** while it is speaking, as you would a friend. You can always type instead.
+- **Mixes languages like people do.** Change language in the middle of a conversation and Mempa follows.
+- **Notices distraction by camera.** It pauses the timer after about 5 seconds if you leave, pick up your phone, look away or close your eyes. It is on once your browser allows it, and easy to turn off for one session or for good. The video never leaves your device and is never saved.
+- **Notices when you switch tabs or windows.** No camera needed. The timer stops at once, and after 10 seconds Mempa asks you back out loud.
 - **Ignores background noise.** Speech is detected in your browser, so silence and a distant TV should not be sent anywhere.
-- **Keeps you company on camera.** On by default once the browser allows it, and easy to turn off for one session or for good. It pauses the timer after about 5 seconds if you leave, pick up your phone, look away from the page or close your eyes. The video stays on your device and is never saved.
-- **Remembers in your words.** See what you have said about each book, try to recall it, and edit or delete anything Mempa knows about you.
+
+### Remembering
+
+- **Say it in your own words.** Mempa asks one question about what you read, by voice or text.
+- **Checked against the book.** If the answer is wrong or partly right, Mempa says so kindly and explains. A wrong answer is never saved as something you know.
+- **Asked again at the right time.** The first review is the next day. After that, the gap grows as you remember more and shrinks if you are losing it.
+- **No pressure.** Turn questions off for any book you are reading just for pleasure.
+
+### Knowing you, with you in control
+
+- **Learns your goals, reading habits and how you like things explained**, from what you say and how you read.
+- **Nothing hidden.** See, correct or delete what Mempa knows about you, and download your notes and ideas.
+- **Your library on every device** when you sign in with Google. PDF files themselves stay on the device where you added them.
+- **Light and dark themes.**
+
+## Current limits
+
+- Phone calls reach **invited numbers only** for now. Everyone else can use the on-screen call and calendar reminders.
+- Voice has a daily limit per person, so that one busy day cannot use up the budget.
+- The on-screen call needs Mempa to be open in a tab. Phone calls and calendar reminders do not.
 
 ## Try it
 
-Open [www.mempa.online](https://www.mempa.online) and tap **Try it in 3 minutes, no sign-up**. A first visit is walked through one real call in five steps: answer, read a short story, get distracted on purpose so Mempa catches it, ask a question, and say what you remember. The camera is on by default here too, once the browser allows it. The try can be skipped, and **How it works** in the account menu replays it. Guests get Swami Vivekananda's 1893 Chicago speech, and everything they do stays
-in their browser. Sign in with Google to back up your library and set up daily calls. Anything you
-added as a guest comes with you.
+Open [www.mempa.online](https://www.mempa.online) and tap **Try it in 3 minutes, no sign-up**. You are walked through one
+real session in five steps:
+
+1. Answer the call.
+2. Read a short story, from Swami Vivekananda's 1893 Chicago speech.
+3. Get distracted on purpose, and see Mempa catch it.
+4. Ask a question about the story.
+5. Say what you remember.
+
+You can skip it, or tap **Exit the demo** to go back to the homepage. What guests add stays in their browser. Sign in with
+Google to back up your library and set up daily calls, and anything you added as a guest can come with you.
 
 ## Run it on your computer
 
@@ -64,7 +146,7 @@ Only `SARVAM_API_KEY` is needed to start.
 | `MEMPA_SITE_URL` | The live address, starting with `https` |
 | `MEMPA_PUSH_PUBLIC_KEY`, `MEMPA_PUSH_PRIVATE_KEY` | "Your page is ready" notifications on a live site |
 | `MEMPA_PHONE_CALLS`, `MEMPA_CALL_NUMBERS`, `SARVAM_CALLS_*` | Real phone calls. See [Phone calls](docs/PHONE_CALLS.md) |
-| `MEMPA_GUEST_DEMO`, `MEMPA_LANDING_CALL` | Set to `off` to turn off guest visits or the homepage call |
+| `MEMPA_GUEST_DEMO`, `MEMPA_LANDING_CALL` | Set to `off` to turn off guest visits, or the API for a short call on the homepage (not on the page at the moment) |
 
 Without the phone settings, calls run in practice mode: Mempa shows what it would say and no phone rings.
 
@@ -87,16 +169,25 @@ React 19, TypeScript and Vite in the browser, Vercel Functions for the API, and 
 |---|---|
 | `sarvam-105b` | Conversation, choosing actions, matching goals to books |
 | `saaras:v4` | Speech to text |
-| `bulbul:v4-flash` | Mempa's voice |
-| `sarvam-prism` | Checking what you remember |
-| `sarvam-vision` | Reading scanned pages |
+| `bulbul:v4-flash` | Mempa's voice. One bilingual voice for English, Hindi and Punjabi, and one native voice for each other language (`api/_lib/voices.js`). Money, phone numbers, times and short forms are rewritten for speech in `api/_lib/speech.js` |
+| `sarvam-prism` | Checking what you remember against the book |
+| `sarvam-vision` | Turning scanned pages and photos into text |
 | `mayura:v1`, `sarvam-translate:v1` | Translation |
 | Voice Agents | Phone calls |
+
+**How the harder parts work**
+
+- **One voice agent.** Calls, reading and recall are one conversation, so "yes" or "a little more" is understood from what Mempa just asked. Short replies in every language are recognised by meaning, not only by word lists.
+- **Recall is graded by a separate model.** `sarvam-prism` scores the answer against the source passage, and the score sets the next review date (`src/lib/srs.ts`).
+- **Distraction detection runs in the browser.** MediaPipe models find the face, gaze and phone. It first learns how each reader sits, so a glance away is not counted (`src/lib/focusWatch.ts`).
+- **Speech detection runs in the browser** with Silero VAD, plus a check that the voice is as close and loud as the reader's (`src/lib/noiseGate.ts`).
+- **Text is prepared for speech.** For example, "read" is said as "reed" or "red" depending on the sentence (`api/_lib/sayRead.js`).
+- **Spending is capped.** Each paid request sets its cost aside first, with limits for each person, network and day (`api/_lib/creditGuard.js`).
 
 | Folder | What is inside |
 |---|---|
 | `src/` | The web app. Translations are in `src/data/i18n/` |
-| `api/` | Server functions: `sarvam/` (voice and answers), `calls/` (phone calls), `auth/`, `landing/` (homepage call) |
+| `api/` | Server functions: `sarvam/` (voice and answers), `calls/` (phone calls), `auth/`, `landing/` (short homepage call) |
 | `db/` | Database migrations |
 | `public/` | Icons, notifications, and the speech and camera models that run in the browser |
 | `docs/` | [Phone calls](docs/PHONE_CALLS.md) and the [voice guide](docs/VOICE_GUIDE.md) |
@@ -118,6 +209,7 @@ published from a separate folder with the Vercel CLI.
 
 ## Privacy
 
+- Camera video is checked on your device. It is never recorded, saved or sent.
 - Guest libraries stay in the browser. Signed-in libraries are backed up, and only their owner can open them.
 - What you say, and the text needed to answer you, is sent to Sarvam.
 - For phone calls, Mempa keeps your number, reading time, book, page and answer, but not what was said. Sarvam keeps its own record of each call.

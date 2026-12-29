@@ -1,7 +1,8 @@
-/** One warm voice per language, made for that language. An English voice reading Tamil sounds foreign. */
+/** Mempa is one person in English, Hindi and Hinglish. Each other language has one native voice. */
+const MEMPA = 'simran_enhi_companion';
 const VOICES = {
-  'en-IN': 'simran_en_customer',
-  'hi-IN': 'kavya_hi_conversational',
+  'en-IN': MEMPA,
+  'hi-IN': MEMPA,
   'bn-IN': 'roopa_bn_conversational',
   'gu-IN': 'pooja_gu_conversational',
   'kn-IN': 'chaitra_kn_conversation',
@@ -9,7 +10,7 @@ const VOICES = {
   'mr-IN': 'ishita_mr_conversational',
   'od-IN': 'ipsita_or_customer',
   // Sarvam's Punjabi voices are men, and Mempa speaks as a woman.
-  'pa-IN': 'kavya_hi_conversational',
+  'pa-IN': MEMPA,
   'ta-IN': 'nila_ta_customer',
   'te-IN': 'kavitha_te_conversation',
 };
@@ -27,16 +28,29 @@ const SCRIPTS = [
 
 export const SPOKEN_LANGUAGES = Object.keys(VOICES);
 
-/** Keeps the voice someone chose when it can speak this language, and otherwise uses a native one. */
-export function speakerFor(languageCode, requested) {
-  const tag = String(requested || '').split('_')[1] || '';
-  const own = languageCode === 'od-IN' ? 'or' : String(languageCode).slice(0, 2);
-  const fits = tag === own || (tag === 'enhi' && (own === 'en' || own === 'hi'));
-  return fits ? requested : VOICES[languageCode] || VOICES['en-IN'];
+const isBilingual = (speaker) => /_enhi_/.test(String(speaker || ''));
+const speaksEnglishOrHindi = (code) => code === 'en-IN' || code === 'hi-IN';
+
+/**
+ * The voice belongs to the conversation, not to the line: an English title in a Tamil talk is still read by the Tamil voice.
+ * Older saved choices could speak only one language, so they become Mempa's own voice.
+ */
+export function voiceFor(languageCode, { chosen, voiceLanguage } = {}) {
+  const own = isBilingual(chosen) ? chosen : MEMPA;
+  if (!speaksEnglishOrHindi(languageCode)) return VOICES[languageCode] || own;
+  if (voiceLanguage && !speaksEnglishOrHindi(voiceLanguage)) return VOICES[voiceLanguage] || own;
+  return own;
 }
 
-/** "।" is left out of the Hindi range: Bengali, Punjabi and Odia use it too. The voice must match the script. Hindi and Marathi share one, so the expected language decides. */
+/**
+ * Which language a line is mostly written in. One Hindi title does not make an English sentence Hindi.
+ * "।" is left out of the Hindi range: Bengali, Punjabi and Odia use it too. Hindi and Marathi share a script, so the expected language decides.
+ */
 export function languageOfText(text, expected) {
-  if (/[\u0900-\u0963\u0966-\u097F]/.test(text)) return expected === 'mr-IN' ? 'mr-IN' : 'hi-IN';
-  return SCRIPTS.find(([, script]) => script.test(text))?.[0] || 'en-IN';
+  const line = String(text || '');
+  const words = (re) => line.split(/\s+/).filter((word) => re.test(word)).length;
+  const deva = words(/[\u0900-\u0963\u0966-\u097F]/);
+  const [best, count] = [[expected === 'mr-IN' ? 'mr-IN' : 'hi-IN', deva], ...SCRIPTS.map(([code, script]) => [code, words(script)])].sort((a, b) => b[1] - a[1])[0];
+  // Indian languages borrow many English words, so a third of the words is enough.
+  return count > 0 && count * 2 >= words(/[A-Za-z]/) ? best : 'en-IN';
 }

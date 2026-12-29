@@ -43,6 +43,7 @@ export function TryGuide({
   onAddOwn,
   onSignedIn,
   onLeave,
+  onExit,
 }: {
   call: MempaCall;
   turns: VoiceCompanionTurn[];
@@ -57,6 +58,8 @@ export function TryGuide({
   onAddOwn: () => void;
   onSignedIn: (user: AuthUser) => void;
   onLeave: () => void;
+  /** Back to the homepage */
+  onExit: () => void;
 }) {
   const t = useT();
   const [part, setPart] = useState<'read' | 'distract' | 'ask'>('read');
@@ -120,6 +123,9 @@ export function TryGuide({
           {googleClientId && <GoogleButton clientId={googleClientId} onSignedIn={onSignedIn} onError={setError} />}
           <button type="button" className="recall-link" onClick={onLeave}>
             {t('Explore the sample', 'Sample dekho')}
+          </button>
+          <button type="button" className="recall-link" onClick={onExit}>
+            {t('Exit the demo', 'Demo se bahar jao')}
           </button>
         </div>
         <h3>{t('More you can do', 'Aur kya kar sakte ho')}</h3>
