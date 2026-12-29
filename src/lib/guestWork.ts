@@ -62,8 +62,8 @@ export function mergeGuestWork(library: MempaReadState, guest: MempaReadState, a
   };
   // Days off and minutes set as a guest move too, unless this account already has its own plan.
   if (guest.readingPlanner && !library.readingPlanner) {
-    const { startOn, later, ...rest } = guest.readingPlanner;
-    next.readingPlanner = { ...rest, startOn: startOn.filter((s) => moved.has(s.bookId)), later: later.filter((id) => moved.has(id)), short: rest.short?.filter((id) => moved.has(id)), putOff: rest.putOff?.filter((p) => moved.has(p.bookId)) };
+    const { startOn, later, top, ...rest } = guest.readingPlanner;
+    next.readingPlanner = { ...rest, startOn: startOn.filter((s) => moved.has(s.bookId)), later: later.filter((id) => moved.has(id)), top: top && moved.has(top) ? top : null, extra: rest.extra?.filter((x) => moved.has(x.bookId)), notOn: rest.notOn?.filter((x) => moved.has(x.bookId)), short: rest.short?.filter((id) => moved.has(id)), putOff: rest.putOff?.filter((p) => moved.has(p.bookId)) };
   }
   for (const key of PER_BOOK) {
     const extra = ((guest[key] || []) as Array<{ bookId: string }>).filter((r) => moved.has(r.bookId));

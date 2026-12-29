@@ -1,3 +1,4 @@
+import { minutesLeftNow } from './minutesLeft';
 import type { Book, BookSkip, BookSkipReason, GoalFit, GuidedSession, ReadingCommitment } from '../types/mempa';
 import { assessBookWithPersonalization, SKIP_MEMORY_PREFIX, type PersonalizationProfile } from './personalizationMemory';
 import { getReadingStatus } from './coach';
@@ -157,8 +158,8 @@ export function pickBook(params: {
   }
   if (parts.length === 0) {
     parts.push(
-      book.minutesLeft > 0 && book.minutesLeft <= 15
-        ? [`you can finish it in ${Math.ceil(book.minutesLeft)} minutes`, `yeh ${Math.ceil(book.minutesLeft)} minute mein poori ho jayegi`]
+      book.minutesLeft > 0 && minutesLeftNow(book) <= 15
+        ? [`you can finish it in ${Math.ceil(minutesLeftNow(book))} minutes`, `yeh ${Math.ceil(minutesLeftNow(book))} minute mein poori ho jayegi`]
         : ['it is on your shelf and not started yet', 'yeh aapki shelf par hai, abhi shuru nahi hui'],
     );
   }
@@ -181,6 +182,9 @@ export function pickBook(params: {
 function toKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+/** Said when it is the one book the reader put first. */
+export const TOP_REASON: [string, string] = ['It is your top priority.', 'Yeh aapki sabse zaroori hai.'];
 
 /** Said when the reader put this book on today themselves. */
 export const CHOSEN_REASON: [string, string] = ['You chose this one for today.', 'Aapne aaj ke liye yahi chuni thi.'];

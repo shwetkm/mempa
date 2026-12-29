@@ -239,15 +239,16 @@ export function buildPersonalizationProfile(params: {
   } = params;
 
   const priorities: PersonalMemoryEntry[] = [];
+  const pastGoals: PersonalMemoryEntry[] = [];
   const patterns: PersonalMemoryEntry[] = [];
   const workingStyles: PersonalMemoryEntry[] = [];
   const seen = new Set<string>();
 
-  const pushEntry = (entry: PersonalMemoryEntry) => {
+  const pushEntry = (entry: PersonalMemoryEntry, isPast = false) => {
     const key = entry.content.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 56);
     if (!key || seen.has(key)) return;
     seen.add(key);
-    if (entry.facet === 'priority') priorities.push(entry);
+    if (entry.facet === 'priority') (isPast ? pastGoals : priorities).push(entry);
     else if (entry.facet === 'pattern') patterns.push(entry);
     else workingStyles.push(entry);
   };
@@ -270,7 +271,7 @@ export function buildPersonalizationProfile(params: {
             : 'Mempa’s guess, please check',
       editable: true,
       updatedAt: sm.updatedAt || sm.createdAt,
-    });
+    }, Boolean(sm.replacedAt));
   }
 
   // 2. Legacy UserMemory items (goal -> priority, habit -> pattern, preference/interest -> working_style)
@@ -290,7 +291,7 @@ export function buildPersonalizationProfile(params: {
             : 'Learned by Mempa',
       editable: false,
       updatedAt: um.updatedAt || um.createdAt,
-    });
+    }, Boolean(um.replacedAt));
   }
 
   const observedPatterns = computeObservedReadingPatterns({
@@ -304,6 +305,7 @@ export function buildPersonalizationProfile(params: {
 
   return {
     priorities,
+    pastGoals,
     patterns,
     workingStyles,
     observedPatterns,

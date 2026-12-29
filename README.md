@@ -51,7 +51,10 @@ browser, keeps you company while you read, and asks what you remember. It works 
 ### Choosing and planning
 
 - **One suggestion, with a reason.** Mempa looks at your goals, plan, progress and the books you keep stopping. Say "not this one" and it asks why, then offers another.
-- **A plan for your whole shelf.** Your reading is spread over the next 7 days and 4 weeks, using your goals, usual minutes, days off and finish dates.
+- **A plan built from your goals.** Say what you want to finish this week, next week or within a month, and which one matters most. Mempa works out the days from the length of each one and where you stopped, and your top priority comes first on every one.
+- **It follows when your priorities change.** Say "I am done with self improvement, evals are my priority now" and the plan reorders itself. The old goal is kept aside, and one tap brings it back.
+- **It tells you when a goal will not fit.** Mempa compares the minutes you need with the minutes you have. One tap then reads a little more each day, or moves something to a later week.
+- **Change any day.** Swap an article or add one, from a list you can search.
 - **Changes by voice.** Say "move this to Saturday" or "only 5 minutes a day". Today, the calls and the plan always agree.
 - **Help when you keep putting a book off.** Mempa asks what is in the way, and can offer shorter parts, a rest, or letting it go.
 - **Small parts.** Break a long book into checkpoints without changing its chapters.

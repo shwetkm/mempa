@@ -3,13 +3,20 @@ import { BookOpen, Check, Mic, Minus, Plus } from 'lucide-react';
 import type { Book, ReadingPlannerSettings } from '../types/mempa';
 import { detectIndicScriptClass } from '../lib/indicTypography';
 import { shortTitle } from '../lib/mempaCall';
-import { fromKey, type LatePlan, type PlanDay, type ReadingPlan } from '../lib/readingPlan';
+import { fromKey, type GoalWeek, type PlanDay, type ReadingPlan } from '../lib/readingPlan';
 import { MAX_SESSION, MIN_SESSION } from '../lib/sessionPlan';
 import { useT, useUiLang } from '../lib/uiText';
+import { PlanCover } from './PlanCover';
+import { PlanGoals } from './PlanGoals';
+import { PlanPicker, type PickRequest } from './PlanPicker';
 
 type Line = [en: string, hinglish: string];
 type PlannerViewProps = {
   plan: ReadingPlan;
+  weeks: GoalWeek[];
+  /** Everything unfinished that can be planned, best first */
+  books: Book[];
+  minutesThatFit: (bookIds: string[]) => number | null;
   settings: ReadingPlannerSettings;
   /** What Mempa would choose, from how they really read */
   learned: { weekday: number; weekend: number };
@@ -23,21 +30,22 @@ type PlannerViewProps = {
   /** A date moves it there. Null keeps it out of the plan. */
   onMove: (bookId: string, date: string | null) => void;
   onBringBack: (bookId: string) => void;
-  onMoveTarget: (bookId: string, date: string) => void;
+  /** To finish by this date. Null takes the date away. */
+  onSetGoal: (bookIds: string[], by: string | null) => void;
+  onSetTop: (bookId: string | null) => void;
+  /** Puts another book on this day. With no book to replace, it is read as well. */
+  onPutOnDay: (bookId: string, date: string, insteadOf: string | null) => void;
   onRead: (bookId: string) => void;
   onAdd: () => void;
   onAskMempa: () => void;
 };
 
-const Cover = ({ book }: { book: Book }) => (
-  <span className={`plan-cover cover-${book.coverTone}`} aria-hidden="true">
-    {book.coverImage && <img src={book.coverImage} alt="" />}
-  </span>
-);
-
 /** The whole shelf, spread over the days ahead. */
 export function PlannerView({
   plan,
+  weeks,
+  books,
+  minutesThatFit,
   settings,
   learned,
   suggestedDayOff,
@@ -47,24 +55,27 @@ export function PlannerView({
   onChange,
   onMove,
   onBringBack,
-  onMoveTarget,
+  onSetGoal,
+  onSetTop,
+  onPutOnDay,
   onRead,
   onAdd,
   onAskMempa,
 }: PlannerViewProps) {
   const t = useT();
   const lang = useUiLang();
-  const [span, setSpan] = useState<'week' | 'month'>('week');
-  const [showAll, setShowAll] = useState(false);
+  const [span, setSpan] = useState<'goals' | 'days'>('goals');
+  const [request, setRequest] = useState<PickRequest | null>(null);
 
   const locale = `${lang === 'hinglish' ? 'en' : lang === 'od' ? 'or' : lang}-IN`;
   const format = (key: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, options).format(fromKey(key));
   const dayMonth = (key: string) => format(key, { day: 'numeric', month: 'short' });
+  const formatDay = (key: string) => format(key, { weekday: 'short', day: 'numeric', month: 'short' });
   const weekdayName = (day: number, weekday: 'short' | 'long') => new Intl.DateTimeFormat(locale, { weekday }).format(new Date(2026, 1, 1 + day, 12));
   const dayName = (i: number, day: PlanDay) => (i === 0 ? t('Today', 'Aaj') : i === 1 ? t('Tomorrow', 'Kal') : weekdayName(day.weekday, 'long'));
 
   const week = plan.days.slice(0, 7);
-  const total = new Set([...plan.days.flatMap((d) => d.items.map((x) => x.book.id)), ...plan.waiting.map((b) => b.id)]).size;
+  const top = books.find((b) => b.id === settings.top) || null;
   const weekdayMinutes = settings.minutesPerDay ?? learned.weekday;
   const setMinutes = (by: number) => onChange({ minutesPerDay: Math.min(MAX_SESSION, Math.max(MIN_SESSION, weekdayMinutes + by)) });
   const toggleDay = (day: number) => {
@@ -72,7 +83,7 @@ export function PlannerView({
     if (next.length < 7) onChange({ daysOff: next });
   };
 
-  const mover = (book: Book, current?: string) => (
+  const mover = (book: Book, current: string) => (
     <select
       className="plan-move"
       value=""
@@ -80,14 +91,14 @@ export function PlannerView({
       onChange={(e) => onMove(book.id, e.target.value === 'later' ? null : e.target.value)}
     >
       <option value="" disabled>
-        {current ? t('Move', 'Badlo') : t('Choose a day', 'Din chuno')}
+        {t('Move', 'Badlo')}
       </option>
       {week.map((d, i) => (d.date === current ? null : <option key={d.date} value={d.date}>{dayName(i, d)}</option>))}
-      {current && <option value="later">{t('Not now', 'Abhi nahi')}</option>}
+      <option value="later">{t('Not now', 'Abhi nahi')}</option>
     </select>
   );
 
-  if (total === 0 && laterBooks.length === 0) {
+  if (books.length === 0 && laterBooks.length === 0) {
     return (
       <div className="page-container plan-page">
         <h1>{t('Your reading plan', 'Aapka reading plan')}</h1>
@@ -99,13 +110,18 @@ export function PlannerView({
     );
   }
 
-  const lateLine = ({ book, targetDate, minutesNeeded }: LatePlan) =>
-    minutesNeeded > MAX_SESSION
-      ? t(`“${shortTitle(book.title)}” cannot be finished by ${dayMonth(targetDate)}.`, `“${shortTitle(book.title)}” ${dayMonth(targetDate)} tak poori nahi ho payegi.`)
-      : t(
-          `“${shortTitle(book.title)}” needs ${minutesNeeded} minutes a day to finish by ${dayMonth(targetDate)}.`,
-          `“${shortTitle(book.title)}” ko ${dayMonth(targetDate)} tak poora karne ke liye roz ${minutesNeeded} minute chahiye.`,
-        );
+  const pickFor = (day: PlanDay, insteadOf: Book | null) =>
+    setRequest({
+      title: insteadOf
+        ? t(`What instead of “${shortTitle(insteadOf.title)}”?`, `“${shortTitle(insteadOf.title)}” ki jagah kya?`)
+        : t(`What else on ${dayMonth(day.date)}?`, `${dayMonth(day.date)} ko aur kya?`),
+      isMany: false,
+      hide: day.items.map((x) => x.book.id),
+      onPick: ([id]) => {
+        setRequest(null);
+        onPutOnDay(id, day.date, insteadOf?.id || null);
+      },
+    });
 
   const seen = new Set<string>();
   return (
@@ -114,40 +130,36 @@ export function PlannerView({
         <div>
           <h1>{t('Your reading plan', 'Aapka reading plan')}</h1>
           <p className="plan-lead">
-            {total === 1
-              ? t('Mempa spreads your reading over your days.', 'Mempa aapki padhai ko aapke dinon mein baant deti hai.')
-              : t(`${total} things to read, spread over your days.`, `${total} cheezein padhni hain, aapke dinon mein bati hui.`)}
+            {t('Say what you want to finish. Mempa works out the days.', 'Batao kya poora karna hai. Din Mempa dekh legi.')}
           </p>
         </div>
-        <div className="plan-span" role="group" aria-label={t('How far ahead', 'Kitne din ka')}>
-          <button type="button" aria-pressed={span === 'week'} onClick={() => setSpan('week')}>
-            {t('7 days', '7 din')}
+        <div className="plan-span" role="group" aria-label={t('Show the plan as', 'Plan kaise dikhe')}>
+          <button type="button" aria-pressed={span === 'goals'} onClick={() => setSpan('goals')}>
+            {t('My goals', 'Mere goals')}
           </button>
-          <button type="button" aria-pressed={span === 'month'} onClick={() => setSpan('month')}>
-            {t('4 weeks', '4 hafte')}
+          <button type="button" aria-pressed={span === 'days'} onClick={() => setSpan('days')}>
+            {t('Day by day', 'Din ke hisaab se')}
           </button>
         </div>
       </header>
 
-      {plan.late.map((late) => (
-        <section key={late.book.id} className="plan-late">
-          <p>{lateLine(late)}</p>
-          <div>
-            {late.minutesNeeded <= MAX_SESSION && (
-              <button type="button" className="btn btn-sm" onClick={() => onChange({ minutesPerDay: late.minutesNeeded })}>
-                {t(`Read ${late.minutesNeeded} minutes a day`, `Roz ${late.minutesNeeded} minute padho`)}
-              </button>
-            )}
-            {late.finishOn && (
-              <button type="button" className="btn btn-sm" onClick={() => onMoveTarget(late.book.id, late.finishOn!)}>
-                {t(`Finish by ${dayMonth(late.finishOn)} instead`, `${dayMonth(late.finishOn)} tak karo`)}
-              </button>
-            )}
-          </div>
-        </section>
-      ))}
-
-      {span === 'week' ? (
+      {span === 'goals' ? (
+        <PlanGoals
+          plan={plan}
+          weeks={weeks}
+          books={books}
+          top={top}
+          minutesThatFit={minutesThatFit}
+          formatDay={formatDay}
+          formatWeekday={(key) => format(key, { weekday: 'short' })}
+          onPick={(next) => setRequest({ ...next, onPick: (ids) => { setRequest(null); next.onPick(ids); } })}
+          onSetGoal={onSetGoal}
+          onSetTop={onSetTop}
+          onNotNow={(id) => onMove(id, null)}
+          onMinutes={(minutesPerDay) => onChange({ minutesPerDay })}
+          onRead={onRead}
+        />
+      ) : (
         <ol className="plan-days">
           {week.map((day, i) => (
             <li key={day.date} data-today={i === 0}>
@@ -168,7 +180,7 @@ export function PlannerView({
                   const why = whyThis(book);
                   return (
                     <article key={book.id}>
-                      <Cover book={book} />
+                      <PlanCover book={book} />
                       <div>
                         <h3 className={detectIndicScriptClass(book.title)}>{shortTitle(book.title)}</h3>
                         <p>
@@ -177,9 +189,9 @@ export function PlannerView({
                         </p>
                         {isFirst && (
                           <p className="plan-why">
-                            {chosenByReader ? t('You chose this day.', 'Yeh din aapne chuna.') : t(...why.reason)}
+                            {chosenByReader ? t('You chose this day.', 'Yeh din aapne chuna.') : book.id === top?.id ? t('Your top priority.', 'Aapki sabse zaroori.') : t(...why.reason)}
                             {settings.short?.includes(book.id) && ` ${t('In short parts, as you asked.', 'Chhote hisson mein, jaisa aapne kaha.')}`}
-                            {!chosenByReader && why.from && (
+                            {!chosenByReader && book.id !== top?.id && why.from && (
                               <>
                                 {' '}
                                 <button type="button" className="recall-link" onClick={() => onChangeWhy(why.from!, book.id)}>
@@ -196,59 +208,21 @@ export function PlannerView({
                             <BookOpen size={18} aria-hidden="true" /> {t('Read now', 'Abhi padho')}
                           </button>
                         )}
+                        <button type="button" className="btn btn-sm" aria-label={t(`Change “${book.title}”`, `“${book.title}” badlo`)} onClick={() => pickFor(day, book)}>
+                          {t('Change', 'Badlo')}
+                        </button>
                         {mover(book, day.date)}
                       </div>
                     </article>
                   );
                 })}
+                <button type="button" className="plan-add" onClick={() => pickFor(day, null)}>
+                  <Plus size={18} aria-hidden="true" /> {day.isOff ? t('Read something anyway', 'Phir bhi kuch padho') : t('Add to this day', 'Is din mein daalo')}
+                </button>
               </div>
             </li>
           ))}
         </ol>
-      ) : (
-        <>
-          <p className="plan-could">
-            {plan.finishes.length > 0
-              ? t(`At this pace, you finish ${plan.finishes.length} in 4 weeks.`, `Is raftaar se 4 hafte mein ${plan.finishes.length} poori hongi.`)
-              : t('You will be partway through these after 4 weeks.', '4 hafte baad yeh aadhe raaste par hongi.')}
-          </p>
-          <ol className="plan-weeks">
-            {[0, 1, 2, 3].map((w) => {
-              const days = plan.days.slice(w * 7, w * 7 + 7);
-              const items = days.flatMap((d) => d.items.map((x) => ({ ...x, date: d.date })));
-              const books = [...new Map(items.map((x) => [x.book.id, x.book])).values()];
-              return (
-                <li key={days[0].date}>
-                  <h2>
-                    {dayMonth(days[0].date)} – {dayMonth(days[6].date)}
-                    <span>{t(`${items.reduce((sum, x) => sum + x.minutes, 0)} minutes`, `${items.reduce((sum, x) => sum + x.minutes, 0)} minute`)}</span>
-                  </h2>
-                  <ul>
-                    {books.map((book) => {
-                      const done = items.find((x) => x.book.id === book.id && x.finishes);
-                      return (
-                        <li key={book.id}>
-                          <Cover book={book} />
-                          <span className={detectIndicScriptClass(book.title)}>{shortTitle(book.title)}</span>
-                          <em data-done={Boolean(done)}>
-                            {done ? (
-                              <>
-                                <Check size={16} aria-hidden="true" /> {t(`Finish on ${dayMonth(done.date)}`, `${dayMonth(done.date)} ko poori`)}
-                              </>
-                            ) : (
-                              t('Keep going', 'Chalti rahegi')
-                            )}
-                          </em>
-                        </li>
-                      );
-                    })}
-                    {books.length === 0 && <li>{t('Nothing left to read', 'Padhne ko kuch nahi bacha')}</li>}
-                  </ul>
-                </li>
-              );
-            })}
-          </ol>
-        </>
       )}
 
       <section className="plan-fit" aria-labelledby="plan-fit">
@@ -303,34 +277,13 @@ export function PlannerView({
         </button>
       </section>
 
-      {plan.waiting.length > 0 && (
-        <section className="plan-waiting">
-          <h2>{t(`${plan.waiting.length} waiting for their turn`, `${plan.waiting.length} apni baari ke intezaar mein`)}</h2>
-          <p>{t('They come in as you finish the others. Want one sooner? Choose a day.', 'Baaki poori hone par yeh aayengi. Koi pehle chahiye? Din chuno.')}</p>
-          <ul>
-            {(showAll ? plan.waiting : plan.waiting.slice(0, 5)).map((book) => (
-              <li key={book.id}>
-                <Cover book={book} />
-                <span className={detectIndicScriptClass(book.title)}>{shortTitle(book.title)}</span>
-                {mover(book)}
-              </li>
-            ))}
-          </ul>
-          {plan.waiting.length > 5 && !showAll && (
-            <button type="button" className="recall-link" onClick={() => setShowAll(true)}>
-              {t(`Show all ${plan.waiting.length}`, `Saari ${plan.waiting.length} dikhao`)}
-            </button>
-          )}
-        </section>
-      )}
-
       {laterBooks.length > 0 && (
         <section className="plan-waiting">
           <h2>{t('Not now', 'Abhi nahi')}</h2>
           <ul>
             {laterBooks.map((book) => (
               <li key={book.id}>
-                <Cover book={book} />
+                <PlanCover book={book} />
                 <span className={detectIndicScriptClass(book.title)}>{shortTitle(book.title)}</span>
                 <button type="button" className="recall-link" onClick={() => onBringBack(book.id)}>
                   {t('Bring it back', 'Wapas lao')}
@@ -340,6 +293,15 @@ export function PlannerView({
           </ul>
         </section>
       )}
+      <PlanPicker
+        request={request}
+        books={books}
+        onAddNew={() => {
+          setRequest(null);
+          onAdd();
+        }}
+        onClose={() => setRequest(null)}
+      />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import type { GoalSpan } from './readingPlan';
 import { readReaderChange, type ReaderChange } from './readerLook';
 import { LANGUAGES } from './languages';
 import { findChapterByNumber, getChapterPages } from './chapterNav';
@@ -45,6 +46,8 @@ export type VoiceAgentToolHandlers = {
       | { action: 'move'; bookId: string; date: string | null }
       | { action: 'minutes'; minutes: number | null }
       | { action: 'days_off'; daysOff: number[] }
+      | { action: 'top'; bookId: string }
+      | { action: 'finish'; bookId: string; span: GoalSpan }
       | { action: 'answer'; bookId: string; answer: 'shorter' | 'keep' },
   ) => void;
   onSkipBook?: (bookId: string, reason: BookSkipReason) => void;
@@ -91,7 +94,8 @@ export type VoiceAgentToolHandlers = {
     opts: { quotes?: string[]; clearAll?: boolean; pageNumber?: number },
   ) => number;
   onToggleBookmark: (bookId: string, bookmark: Omit<ReadingBookmark, 'id' | 'createdAt'>) => void;
-  onAddMemory: (item: Omit<StructuredMemoryItem, 'id' | 'createdAt' | 'updatedAt'>) => void;
+  /** `replaces` holds the exact words of goals this one takes the place of */
+  onAddMemory: (item: Omit<StructuredMemoryItem, 'id' | 'createdAt' | 'updatedAt'>, replaces?: string[]) => void;
   onAddDerivedInsight?: (draft: {
     kind: DerivedInsightKind;
     theme?: string;
@@ -465,6 +469,18 @@ export function executeVoiceAgentTools(
         }
         const book = resolveBook(h.books, h.focusBook, args.bookId, args.title);
         if (!book) break;
+        if (action === 'finish') {
+          const span = ({ this_week: 'this', next_week: 'next', month: 'month' } as Record<string, GoalSpan>)[String(args.by)];
+          if (!span) break;
+          h.onPlanReading({ action: 'finish', bookId: book.id, span });
+          receipts.push({ id: receiptId, tool: 'plan_reading', label: { this: 'To finish this week', next: 'To finish next week', month: 'To finish within a month' }[span], detail: book.title, bookId: book.id, tab: 'plan' });
+          break;
+        }
+        if (action === 'top') {
+          h.onPlanReading({ action: 'top', bookId: book.id });
+          receipts.push({ id: receiptId, tool: 'plan_reading', label: 'Your top priority', detail: book.title, bookId: book.id, tab: 'plan' });
+          break;
+        }
         if (action === 'shorter' || action === 'keep') {
           h.onPlanReading({ action: 'answer', bookId: book.id, answer: action });
           receipts.push({ id: receiptId, tool: 'plan_reading', label: action === 'shorter' ? 'Short parts from now on' : 'Kept in your plan', detail: book.title, bookId: book.id, tab: 'plan' });
@@ -1178,7 +1194,7 @@ export function executeVoiceAgentTools(
           sourceBookTitle: srcBook?.title,
           confidence: said ? 1.0 : 0.7,
           userConfirmed: said,
-        });
+        }, said && profileFacet === 'priority' && Array.isArray(args.replaces) ? args.replaces.map(String) : []);
         const facetLabel =
           profileFacet === 'priority'
             ? 'Saved as your goal'

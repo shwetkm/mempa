@@ -30,6 +30,7 @@ export async function matchGoals(cfg, rawGoals, rawBooks) {
                 'For each book that helps, give the ONE goal it helps most and a strength:\n' +
                 '3 = the book is mainly about this goal. 2 = a large part of it helps. 1 = a loose but real link.\n' +
                 'Leave out books that do not help. Sharing a word is not enough. If you do not know a book, judge only from the details given. Most books should be left out.\n' +
+                'A goal may also say what the reader does NOT want now. Books about that part do not help.\n' +
                 'Return ONLY JSON: {"fits":[{"book":<number>,"goal":<number>,"strength":1|2|3}]}',
             },
             {

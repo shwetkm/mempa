@@ -1,3 +1,4 @@
+import { minutesLeftNow } from './minutesLeft';
 import { useSyncExternalStore } from 'react';
 import { isGoogleReader, signInAsGuest } from './googleAuth';
 import { getChapterPages } from './chapterNav';
@@ -395,7 +396,7 @@ export async function pickBestReadWithPrism(mood: string, books: Book[]) {
       sourceKind: b.sourceKind,
       format: b.format,
       language: b.language,
-      minutesLeft: b.minutesLeft,
+      minutesLeft: minutesLeftNow(b),
       progressPct: b.progressPct,
       retentionPct: b.retentionPct,
     })),
@@ -791,7 +792,7 @@ export async function runBacklogRescue(params: {
       format: b.format,
       sourceKind: b.sourceKind,
       progressPct: b.progressPct,
-      minutesLeft: b.minutesLeft,
+      minutesLeft: minutesLeftNow(b),
       finished: Boolean(b.finished),
       readingMode: b.readingMode || 'remember',
       dueForRecall: Boolean(b.dueForRecall),
@@ -1613,7 +1614,7 @@ export async function refreshPersonalizationMemory(params: {
       progressPct: b.progressPct,
       finished: Boolean(b.finished),
       archived: Boolean(b.archived),
-      minutesLeft: b.minutesLeft,
+      minutesLeft: minutesLeftNow(b),
       partCount: (b.chapters || []).length,
       highlightCount: (b.highlights || []).length,
       noteCount: (b.notes || []).filter((n) => !n.deleted).length,
@@ -1859,7 +1860,7 @@ export async function runVoiceAgentTurn(params: {
           minutes: cp.minutes,
           completed: Boolean(cp.completed),
         })),
-        minutesLeft: b.minutesLeft,
+        minutesLeft: minutesLeftNow(b),
         tags: (b.tags || []).slice(0, 8),
         collectionNames: colIds.map((cid) => colNameById.get(cid)).filter(Boolean),
         highlights: b.highlights.slice(0, 8),

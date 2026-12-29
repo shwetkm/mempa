@@ -95,7 +95,7 @@ import {
 } from './lib/sessionPlan';
 import { MEMPA_VOICE, toCode } from './lib/languages';
 import { useT, useUiLang, voiceLangOf, isLangNew, isUiLang, markLangSaved, markLangSettled, showUiLang } from './lib/uiText';
-import { getGoalFitKey, getStatedGoals, CHOSEN_REASON, pickBook, rankBooks, skipMemoryId } from './lib/bookPick';
+import { getGoalFitKey, getStatedGoals, CHOSEN_REASON, TOP_REASON, pickBook, rankBooks, skipMemoryId } from './lib/bookPick';
 import { matchGoalsToBooks } from './lib/sarvamApi';
 import { NotThisOneDialog } from './components/NotThisOneDialog';
 import { ACTIVE_SESSION_KEY, MempaCallPanel, type CameraSeen, type ActiveSession } from './components/MempaCallPanel';
@@ -165,7 +165,8 @@ import { advancePdfProgress } from './lib/pdfProgress';
 import type { AccountabilityCheckInPrompt } from './lib/accountability';
 import { PlannerView } from './components/PlannerView';
 import { PutOffDialog, type PutOffAnswer } from './components/PutOffDialog';
-import { buildReadingPlan, dateKey, fromKey, isPuttingOff, learnDailyMinutes, NO_PLANNER, PUT_OFF_LIMIT, SHORT_PART, suggestDayOff } from './lib/readingPlan';
+import { minutesLeftNow } from './lib/minutesLeft';
+import { buildReadingPlan, dateKey, fromKey, groupGoals, minutesThatFit, isPuttingOff, learnDailyMinutes, NO_PLANNER, PUT_OFF_LIMIT, SHORT_PART, suggestDayOff } from './lib/readingPlan';
 import { AddBookDialog, type ImportSourceTab } from './components/AddBookDialog';
 import { callLine } from './lib/mempaCall';
 import { setFullScreen, useFullScreen } from './lib/fullScreen';
@@ -2726,6 +2727,7 @@ export default function App() {
   // Structured Persistent Memory CRUD (Milestone 4: create, edit/correct, confirm, delete)
   const handleAddStructuredMemory = (
     item: Omit<StructuredMemoryItem, 'id' | 'createdAt' | 'updatedAt'>,
+    replaces: string[] = [],
   ) => {
     const safe = enforceEpistemicHonesty(item);
     const now = new Date().toISOString();
@@ -2737,7 +2739,14 @@ export default function App() {
       updatedAt: now,
     };
     setState((prev) => {
-      const existing = prev.structuredMemories || [];
+      const step = <T extends { content: string; replacedAt?: string }>(m: T): T =>
+        m.content.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 64) === normKey
+          ? { ...m, replacedAt: undefined }
+          : replaces.includes(m.content)
+            ? { ...m, replacedAt: now }
+            : m;
+      const existing = (prev.structuredMemories || []).map(step);
+      const userMemories = (prev.userMemories || []).map(step);
       // Prevent duplicate memory saves when user confirms a previously saved memory
       if (
         normKey &&
@@ -2745,13 +2754,20 @@ export default function App() {
           (m) => m.content.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 64) === normKey,
         )
       ) {
-        return prev;
+        return { ...prev, structuredMemories: existing, userMemories };
       }
       return {
         ...prev,
+        userMemories,
         structuredMemories: [created, ...existing],
       };
     });
+  };
+
+  /** A goal they had moved on from counts again. */
+  const handleReuseGoal = (content: string) => {
+    const back = <T extends { content: string; replacedAt?: string }>(m: T): T => (m.content === content ? { ...m, replacedAt: undefined } : m);
+    setState((prev) => ({ ...prev, structuredMemories: (prev.structuredMemories || []).map(back), userMemories: (prev.userMemories || []).map(back) }));
   };
 
   const handleUpdateStructuredMemory = (
@@ -3557,7 +3573,8 @@ export default function App() {
     ? getStatedNotes(state.structuredMemories || [], state.userMemories || [])
     : [];
   const planner = state.readingPlanner || NO_PLANNER;
-  const getPlan = (book: Book, now?: Date): SessionPlan => {
+  const getPlan = (asked: Book, now?: Date): SessionPlan => {
+    const book = { ...asked, minutesLeft: minutesLeftNow(asked) };
     const suggested = planNextSession({ sessions: guidedSessions, book, notes: statedNotes, now });
     const hasDate = Boolean(getActiveCommitmentForBook(state.readingCommitments, book.id)?.targetDate);
     if (planner.short?.includes(book.id) && !hasDate && suggested.minutes > SHORT_PART) return { ...suggested, minutes: SHORT_PART, reason: SHORT_PART_REASON };
@@ -3584,14 +3601,14 @@ export default function App() {
   const usualMinutes = planNextSession({ sessions: guidedSessions, book: null, notes: statedNotes, now: fromKey(dateKey(new Date())) }).minutes;
   const learnedMinutes = learnDailyMinutes(guidedSessions, usualMinutes, findStatedLimit(statedNotes));
   const minutesReadToday = getLastSevenDays(state.readingSessions || [], guidedSessions)[6].minutes;
-  const getReadingPlan = (excludeId?: string) =>
-    buildReadingPlan({
-      ranked: rankBooks({ ...pickParams, excludeId }),
-      commitments: pickParams.commitments,
-      settings: planner,
-      minutes: learnedMinutes,
-      minutesReadToday,
-    });
+  const planParams = (excludeId?: string) => ({
+    ranked: rankBooks({ ...pickParams, excludeId }),
+    commitments: pickParams.commitments,
+    settings: planner,
+    minutes: learnedMinutes,
+    minutesReadToday,
+  });
+  const getReadingPlan = (excludeId?: string) => buildReadingPlan(planParams(excludeId));
   const readingPlan = getReadingPlan();
   const whyThis = (book: Book) => pickBook({ ...pickParams, books: [book] });
   const savePlanner = (change: (prev: ReadingPlannerSettings) => ReadingPlannerSettings) =>
@@ -3606,8 +3623,86 @@ export default function App() {
       ...prev,
       startOn: [...prev.startOn.filter((s) => s.bookId !== bookId && s.date >= localDateIso(0)), ...(date ? [{ bookId, date }] : [])],
       later: [...prev.later.filter((id) => id !== bookId), ...(date ? [] : [bookId])],
+      top: !date && prev.top === bookId ? null : prev.top,
+      extra: prev.extra?.filter((x) => x.bookId !== bookId && x.date >= localDateIso(0)),
+      notOn: prev.notOn?.filter((x) => !(x.bookId === bookId && x.date === date) && x.date >= localDateIso(0)),
       // Setting it aside answers the question, so the count starts again.
       putOff: [...(prev.putOff || []).filter((p) => p.bookId !== bookId), ...(date && times ? [{ bookId, times }] : [])],
+    }));
+  };
+  /** Wanting a book again undoes "not now" and an earlier skip. */
+  const wantAgain = (bookIds: string[]) =>
+    bookIds.filter((id) => state.bookSkips?.some((s) => s.bookId === id)).forEach((id) => handleDeleteStructuredMemory(skipMemoryId(id)));
+  const setTopPriority = (bookId: string | null) => {
+    if (bookId) wantAgain([bookId]);
+    savePlanner((prev) => ({ ...prev, top: bookId, later: prev.later.filter((id) => id !== bookId) }));
+  };
+  /** What to finish by a date. The days follow from it. Null keeps the books, without a date. */
+  const setFinishBy = (bookIds: string[], by: string | null) => {
+    if (by) wantAgain(bookIds);
+    const now = new Date().toISOString();
+    setState((prev) => {
+      const list = prev.readingCommitments || [];
+      const isActive = (c: ReadingCommitment, id: string) => c.bookId === id && (c.status === 'active' || c.status === 'paused');
+      const known = new Set(bookIds.filter((id) => list.some((c) => isActive(c, id))));
+      const settings = prev.readingPlanner || NO_PLANNER;
+      const added: ReadingCommitment[] = !by
+        ? []
+        : bookIds
+            .filter((id) => !known.has(id))
+            .map((bookId) => ({
+              id: `commit-${Date.now()}-${bookId}`,
+              bookId,
+              scopeType: 'whole_item',
+              scopeLabel: 'Whole item',
+              targetMinutesPerSession: settings.minutesPerDay ?? learnedMinutes.weekday,
+              cadence: 'daily',
+              preferredTimeWindow: '',
+              targetDate: by,
+              estimatedSessions: 1,
+              checkInEnabled: false,
+              status: 'active',
+              rescheduleCount: 0,
+              rescheduleHistory: [],
+              createdAt: now,
+              updatedAt: now,
+            }));
+      return {
+        ...prev,
+        readingCommitments: [
+          ...added,
+          ...list.map((c) =>
+            bookIds.some((id) => isActive(c, id))
+              ? { ...c, ...withLoggedTargetMove(c, by, 'modal', now), targetDate: by, status: by ? ('active' as const) : ('cancelled' as const), updatedAt: now }
+              : c,
+          ),
+        ],
+        readingPlanner: {
+          ...settings,
+          later: settings.later.filter((id) => !bookIds.includes(id)),
+          // A start day after the finish date would make it impossible.
+          startOn: by ? settings.startOn.filter((s) => !bookIds.includes(s.bookId) || s.date <= by) : settings.startOn,
+        },
+      };
+    });
+  };
+  /** Another book on one day, in place of one or as well. */
+  const putOnDay = (bookId: string, date: string, insteadOf: string | null) => {
+    wantAgain([bookId]);
+    const isLeft = (x: { bookId: string; date: string }, id: string) => x.date >= localDateIso(0) && !(x.bookId === id && x.date === date);
+    savePlanner((prev) => ({
+      ...prev,
+      later: prev.later.filter((id) => id !== bookId),
+      ...(insteadOf
+        ? {
+            startOn: [...prev.startOn.filter((s) => s.bookId !== bookId && isLeft(s, insteadOf)), { bookId, date }],
+            extra: prev.extra?.filter((x) => isLeft(x, insteadOf)),
+            notOn: [...(prev.notOn || []).filter((x) => isLeft(x, bookId)), { bookId: insteadOf, date }],
+          }
+        : {
+            extra: [...(prev.extra || []).filter((x) => isLeft(x, bookId)), { bookId, date }],
+            notOn: prev.notOn?.filter((x) => isLeft(x, bookId)),
+          }),
     }));
   };
   const answerPutOff = (bookId: string, answer: PutOffAnswer) => {
@@ -3621,9 +3716,13 @@ export default function App() {
   /** Today's book is whatever the plan says. Once today is read, or on a day off, it is simply the best fit. */
   const getPick = (excludeId?: string) => {
     const planned = (excludeId ? getReadingPlan(excludeId) : readingPlan).days[0].items[0];
-    if (!planned) return pickBook({ ...pickParams, books: pickParams.books.filter((b) => !planner.later.includes(b.id)), excludeId });
+    if (!planned) {
+      const top = pickParams.books.find((b) => b.id === planner.top && b.id !== excludeId && !b.archived && !b.finished);
+      if (top) return { ...pickBook({ ...pickParams, books: [top] }), reason: TOP_REASON };
+      return pickBook({ ...pickParams, books: pickParams.books.filter((b) => !planner.later.includes(b.id)), excludeId });
+    }
     const pick = pickBook({ ...pickParams, books: [planned.book] });
-    return planned.chosenByReader ? { ...pick, reason: CHOSEN_REASON } : pick;
+    return planned.chosenByReader ? { ...pick, reason: CHOSEN_REASON } : planned.book.id === planner.top ? { ...pick, reason: TOP_REASON } : pick;
   };
   const describeDay = (date: string) =>
     date === localDateIso(0)
@@ -4008,6 +4107,7 @@ export default function App() {
       weekPlan: isTrying ? undefined : readingPlan.days
         .slice(0, 7)
         .map((d) => `${d.date} ${fromKey(d.date).toLocaleDateString('en-IN', { weekday: 'short' })}: ${d.isOff ? 'day off' : d.isDone ? 'done' : d.items.map((x) => `"${x.book.title.slice(0, 50)}" ${x.minutes} min${x.finishes ? ', finishes it' : ''}`).join(' + ') || 'nothing left'}`)
+        .concat(state.books.filter((b) => b.id === planner.top && !b.finished && !b.archived).map((b) => `TOP PRIORITY: "${b.title.slice(0, 50)}" (bookId="${b.id}")`))
         .concat(
           (planner.putOff || [])
             .filter((p) => p.times >= PUT_OFF_LIMIT)
@@ -4063,6 +4163,8 @@ export default function App() {
           if (change.action === 'minutes') savePlanner((prev) => ({ ...prev, minutesPerDay: change.minutes }));
           else if (change.action === 'days_off') savePlanner((prev) => ({ ...prev, daysOff: change.daysOff }));
           else if (change.action === 'answer') answerPutOff(change.bookId, change.answer);
+          else if (change.action === 'top') setTopPriority(change.bookId);
+          else if (change.action === 'finish') setFinishBy([change.bookId], groupGoals(planParams(), readingPlan).find((w) => w.span === change.span)!.by);
           else planBook(change.bookId, change.date);
         },
         onAddBook: (title) => {
@@ -4665,6 +4767,13 @@ export default function App() {
           {activeTab === 'plan' && (
             <PlannerView
               plan={readingPlan}
+              weeks={groupGoals(planParams(), readingPlan)}
+              books={(() => {
+                const best = planParams().ranked;
+                const rest = pickParams.books.filter((b) => !b.archived && !b.finished && !best.includes(b));
+                return [...best, ...rest].filter((b) => !planner.later.includes(b.id));
+              })()}
+              minutesThatFit={(ids) => minutesThatFit(planParams(), ids)}
               settings={planner}
               learned={learnedMinutes}
               suggestedDayOff={suggestDayOff(guidedSessions, planner.daysOff)}
@@ -4678,15 +4787,9 @@ export default function App() {
                 setActiveTab('memory');
               }}
               onBringBack={(bookId) => savePlanner((prev) => ({ ...prev, later: prev.later.filter((id) => id !== bookId) }))}
-              onMoveTarget={(bookId, targetDate) => {
-                const plan = getActiveCommitmentForBook(state.readingCommitments, bookId);
-                if (!plan) return;
-                const now = new Date().toISOString();
-                setState((prev) => ({
-                  ...prev,
-                  readingCommitments: (prev.readingCommitments || []).map((c) => (c.id === plan.id ? { ...c, ...withLoggedTargetMove(c, targetDate, 'modal', now, true), targetDate, updatedAt: now } : c)),
-                }));
-              }}
+              onSetGoal={setFinishBy}
+              onSetTop={setTopPriority}
+              onPutOnDay={putOnDay}
               onRead={(bookId) => {
                 const book = state.books.find((b) => b.id === bookId);
                 if (book) mempaCall.start(book.id, getPlan(book).minutes);
@@ -4876,6 +4979,7 @@ export default function App() {
               }}
               onOpenSettings={() => setSettingsOpen(true)}
               onAddMemory={handleAddStructuredMemory}
+              onReuseGoal={handleReuseGoal}
               onUpdateMemory={handleUpdateStructuredMemory}
               onDeleteMemory={handleDeleteStructuredMemory}
               onDeleteUserMemory={handleDeleteUserMemory}

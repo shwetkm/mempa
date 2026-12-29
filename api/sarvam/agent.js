@@ -1,3 +1,5 @@
+import { mayStateGoal, readGoalChange } from '../_lib/goalChange.js';
+import { goalReply, settleGoalCalls } from '../_lib/goalCalls.js';
 import { withCredits } from '../_lib/creditGuard.js';
 import {
   extractJsonObject,
@@ -65,15 +67,37 @@ const VALID_TOOLS = new Set([
 ]);
 
 /** Last word on the reply: true to what was done, and in the right language. */
-async function settleReply(cfg, outcome, code, look, message) {
-  outcome.toolCalls = settleReaderCalls(outcome.toolCalls || [], message);
+async function settleReply(cfg, outcome, code, look, message, books, goals) {
+  outcome.toolCalls = settleGoalCalls(settleReaderCalls(outcome.toolCalls || [], message), message, books, outcome.reply);
   // Now and then it says the letters have changed without changing them.
   if (!outcome.toolCalls.length && look && mentionsLetters(message)) {
     const textSize = await askSizeWish(cfg, message);
     if (textSize) outcome.toolCalls = [{ tool: 'adjust_reader', args: { textSize } }];
   }
   const said = readerReply({ message, reply: outcome.reply, toolCalls: outcome.toolCalls, look, isPdf: look.includes('A PDF is open'), language: code });
-  if (said) outcome.reply = said.line;
+  const goal = String(message).includes('?') ? null : goalReply({ toolCalls: outcome.toolCalls, books, language: code });
+  if (said || goal) outcome.reply = said?.line || goal;
+  let newGoal = outcome.toolCalls.find((call) => call.tool === 'save_memory' && call.args?.facet === 'priority');
+  // Now and then it agrees to a new goal and saves nothing.
+  if (newGoal || mayStateGoal(message)) {
+    const { isGoal, replaces } = await readGoalChange(cfg, message, goals);
+    if (!newGoal && isGoal) {
+      newGoal = { tool: 'save_memory', args: { category: 'personal', facet: 'priority', content: String(message).slice(0, 400) } };
+      // A subject is not one book: a star Mempa put on a guess would hide the goal.
+      outcome.toolCalls = [...outcome.toolCalls.filter((call) => call.tool !== 'save_memory' && !(call.tool === 'plan_reading' && call.args?.action === 'top')), newGoal];
+    }
+    if (newGoal) delete newGoal.args.replaces;
+    // Reworded, it would count as a guess of ours and not as their goal.
+    if (newGoal && (isGoal || replaces.length)) {
+      newGoal.args.content = String(message).trim().slice(0, 400);
+      delete newGoal.args.evidenceQuote;
+    }
+    if (newGoal && replaces.length) {
+      newGoal.args.replaces = replaces;
+      if (code === 'en-IN') outcome.reply = `Your plan now follows this goal instead. ${outcome.reply}`;
+      if (code === 'hi-IN') outcome.reply = `अब आपका प्लान इसी goal के हिसाब से चलेगा। ${outcome.reply}`;
+    }
+  }
   if (said?.isEnglish || needsRewrite(outcome.reply, code)) outcome.reply = await sayIn(cfg, outcome.reply, code);
 }
 
@@ -995,12 +1019,13 @@ AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested 
 20. schedule_call: {"inMinutes": number} — You ring them to read. 0 means right now. Use for "call me in 20 minutes" or "call me now". For every day, use update_preferences with remindersEnabled and reminderTime.
 21. end_call: {} — Hangs up the current call.
 22. add_book: {"title": "<name they said, or empty>"} — Opens the window for adding a book that is NOT in USER LIBRARY. Use it whenever they want to read or add something they do not have yet. Never say a book is added; say you are opening the window.
-23. plan_reading: {"action": "move"|"later"|"shorter"|"keep"|"minutes"|"days_off", "bookId": "<exact id>"?, "day": "today"|"tomorrow"|"sun"|"mon"|"tue"|"wed"|"thu"|"fri"|"sat"?, "date": "YYYY-MM-DD"?, "minutes": number|null?, "daysOff": ["sun"|"mon"|"tue"|"wed"|"thu"|"fri"|"sat", ...]?} — Changes the READING PLAN. "move" puts a book on one day: give "day", and "date" only when they name a date ("इसे Saturday को कर दो", "read this tomorrow"). "later" keeps it out of the plan ("not this month"). "shorter" reads that one book 5 minutes at a time ("it is too long"). "keep" leaves it as it is. "minutes" sets reading minutes for every day; null lets you choose again. "days_off" replaces ALL days off ("no reading on Sunday"; [] for none).
+23. plan_reading: {"action": "move"|"later"|"finish"|"top"|"shorter"|"keep"|"minutes"|"days_off", "bookId": "<exact id>"?, "day": "today"|"tomorrow"|"sun"|"mon"|"tue"|"wed"|"thu"|"fri"|"sat"?, "date": "YYYY-MM-DD"?, "by": "this_week"|"next_week"|"month"?, "minutes": number|null?, "daysOff": ["sun"|"mon"|"tue"|"wed"|"thu"|"fri"|"sat", ...]?} — Changes the READING PLAN. "move" puts a book on one day: give "day", and "date" only when they name a date ("इसे Saturday को कर दो", "read this tomorrow"). "later" keeps it out of the plan ("not this month"). "finish" with "by" sets which week to finish it in ("finish this one this week", "अगले हफ्ते तक ख़त्म करना है"). "top" makes it their one top priority, first on every reading day ("this matters most", "इसे सबसे पहले रखो"). "shorter" reads that one book 5 minutes at a time ("it is too long"). "keep" leaves it as it is. "minutes" sets reading minutes for every day; null lets you choose again. "days_off" replaces ALL days off ("no reading on Sunday"; [] for none).
 24. adjust_reader: {"textSize": "bigger"|"smaller"|"normal"|"biggest"|"smallest"?, "pageColour": "paper"|"sepia"|"night"?, "listen": true?, "fullScreen": true|false?} — Changes how the open page looks, opens or closes full screen (only the page, nothing else), or reads the book aloud ("read this to me", "मुझे पढ़कर सुनाओ"). Works for PDFs too, which zoom. It cannot change the reading speed or volume, so do not offer that.
 
 RULES FOR TOOL CALLS:
 - PAGE: font, text or letter size, zoom, full screen, and page or background colour are ALWAYS adjust_reader, in any language. You can do these yourself: never tell the user to tap an icon for them. "Dark mode" while CURRENT SCREEN is "reader" is adjust_reader with pageColour "night". One request is one step: "bigger" or "smaller". Only when PAGE LOOK says it cannot go further, say that instead. Trust PAGE LOOK, not what was said earlier.
-- FINISH DATE: "I want to finish X by Friday" ALWAYS needs set_reading_commitment with targetDate and targetDay in the same reply. Never say a date, plan or change is noted, set or saved unless you call its tool in this reply.
+- FINISH DATE: "I want to finish X by Friday" ALWAYS needs set_reading_commitment with targetDate and targetDay in the same reply. "This week", "next week" and "this month" are not dates: they need plan_reading "finish" (see GOALS FOR BOOKS). Never say a date, plan or change is noted, set or saved unless you call its tool in this reply.
+- GOALS FOR BOOKS: "finish X this week / next week / this month" is ALWAYS plan_reading {"action": "finish", "by": ...} in this same reply, without asking first and without judging whether it fits: the plan shows that. "X is my top priority / most important / first" is ALWAYS plan_reading {"action": "top"} when X is in USER LIBRARY, never save_memory. Wanting to finish a book does not make it the top priority: do not set or mention that unless they said it. A named day or date for finishing ("by Friday") stays set_reading_commitment.
 - MINUTES: "only 5 minutes a day" is plan_reading {"action": "minutes"}, not update_preferences.
 - PLAN: to move a book to another day use plan_reading, not set_reading_commitment. "I will read this tomorrow / on Sunday / कल पढ़ेंगे / later" is about ANOTHER day: call only plan_reading, never open_book or start_reading_session. Look dates up in NEXT 14 DAYS. When asked what is planned, answer from READING PLAN.
 - One screen at a time: never combine navigate_to or start_recall with open_book.
@@ -1575,7 +1600,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
           toolCalls: hadExplicitToolCalls ? sanitizedTools : fb.toolCalls,
           reply: finalReply,
         });
-      await settleReply(cfg, outcome, effectiveLangCode, surface === 'reader' ? String(preferences.pageLook || '') : '', message);
+      await settleReply(cfg, outcome, effectiveLangCode, surface === 'reader' ? String(preferences.pageLook || '') : '', message, Array.isArray(books) ? books : [], Array.isArray(personalizationProfile?.priorities) ? personalizationProfile.priorities : []);
       return res.status(200).json({
         mode: 'live',
         model: 'sarvam-105b',
@@ -1613,7 +1638,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
         reply: finalCleanedReply,
       });
     // The prompt is full of Hindi examples, so now and then a reply comes back in the wrong language.
-    await settleReply(cfg, outcome, effectiveLangCode, surface === 'reader' ? String(preferences.pageLook || '') : '', message);
+    await settleReply(cfg, outcome, effectiveLangCode, surface === 'reader' ? String(preferences.pageLook || '') : '', message, Array.isArray(books) ? books : [], Array.isArray(personalizationProfile?.priorities) ? personalizationProfile.priorities : []);
     return res.status(200).json({
       mode: 'live',
       model: 'sarvam-105b',

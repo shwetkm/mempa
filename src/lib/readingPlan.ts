@@ -1,5 +1,6 @@
 import type { Book, GuidedSession, ReadingCommitment, ReadingPlannerSettings } from '../types/mempa';
 import { estimateRemainingMinutesForScope, getAllActiveCommitments } from './commitments';
+import { minutesLeftNow } from './minutesLeft';
 import { MAX_SESSION, MIN_SESSION } from './sessionPlan';
 
 export const PLAN_DAYS = 28;
@@ -30,7 +31,7 @@ export const dateKey = (d: Date) =>
 export const fromKey = (key: string) => new Date(`${key}T12:00:00`);
 
 export const minutesToFinish = (book: Book) =>
-  Math.max(1, Math.round(book.minutesLeft > 0 ? book.minutesLeft : estimateRemainingMinutesForScope(book, 'whole_item')));
+  Math.max(1, Math.round(book.minutesLeft > 0 ? minutesLeftNow(book) : estimateRemainingMinutesForScope(book, 'whole_item')));
 
 const median = (nums: number[]) => [...nums].sort((a, b) => a - b)[Math.floor(nums.length / 2)];
 const isWeekend = (day: number) => day === 0 || day === 6;
@@ -72,14 +73,18 @@ export function buildReadingPlan(params: {
   const { commitments, settings, minutesReadToday } = params;
   const now = params.now || new Date();
   const today = dateKey(now);
-  const ranked = params.ranked.filter((b) => !settings.later.includes(b.id));
-  const left = new Map(ranked.map((b) => [b.id, minutesToFinish(b)]));
   const startOn = new Map(settings.startOn.filter((s) => s.date >= today).map((s) => [s.bookId, s.date]));
+  const wanted = params.ranked.filter((b) => !settings.later.includes(b.id));
   const targets = new Map(
-    getAllActiveCommitments(commitments, ranked)
+    getAllActiveCommitments(commitments, wanted)
       .filter(({ commitment }) => commitment.status === 'active' && commitment.targetDate && commitment.targetDate >= today)
       .map(({ commitment }) => [commitment.bookId, commitment.targetDate as string]),
   );
+  // The top priority, then what has a finish date, soonest first, then the best fit.
+  const turn = (b: Book) => (b.id === settings.top ? '0' : targets.get(b.id) || '9999');
+  // Two for the same date: the shorter first, so that if time runs out, one of them is finished.
+  const ranked = [...wanted].sort((a, b) => turn(a).localeCompare(turn(b)) || (targets.has(a.id) && targets.has(b.id) ? minutesToFinish(a) - minutesToFinish(b) : 0));
+  const left = new Map(ranked.map((b) => [b.id, minutesToFinish(b)]));
   const planDays = new Map(
     getAllActiveCommitments(commitments, ranked)
       .filter(({ commitment }) => commitment.status === 'active')
@@ -102,28 +107,27 @@ export function buildReadingPlan(params: {
     const date = dateKey(day);
     const weekday = day.getDay();
     const isChosen = (b: Book) => startOn.get(b.id) === date;
-    // Something moved to a day off turns it back into a reading day.
-    const isOff = settings.daysOff.includes(weekday) && !ranked.some(isChosen);
+    const extras = (settings.extra || []).filter((x) => x.date === date).flatMap((x) => ranked.filter((b) => b.id === x.bookId));
+    // Something moved to a day off turns it back into a reading day. Something added is all that is read on it.
+    const isRest = settings.daysOff.includes(weekday) && !ranked.some(isChosen);
     const usual = minutesOn(weekday);
     let room = usual - (i === 0 ? minutesReadToday : 0);
     const isDone = i === 0 && minutesReadToday > 0 && room < MIN_SESSION;
     const items: PlanItem[] = [];
-    if (!isOff && !isDone) {
+    if (!isRest && !isDone) {
       const isOtherDay = Math.floor(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / DAY_MS) % 3 === 2;
       while (room >= MIN_SESSION && items.length < MAX_PER_DAY) {
         const open = ranked.filter(
-          (b) => (left.get(b.id) || 0) > 0 && (startOn.get(b.id) || '') <= date && (isChosen(b) || (planDays.get(b.id)?.includes(weekday) ?? true)) && !items.some((x) => x.book.id === b.id),
+          (b) => (left.get(b.id) || 0) > 0 && !settings.notOn?.some((x) => x.bookId === b.id && x.date === date) && (startOn.get(b.id) || '') <= date && (isChosen(b) || (planDays.get(b.id)?.includes(weekday) ?? true)) && !items.some((x) => x.book.id === b.id),
         );
         if (open.length === 0) break;
-        const urgent = open
-          .filter((b) => targets.has(b.id) && targets.get(b.id)! >= date)
-          // It takes over once only one spare day is left before its date.
-          .filter((b) => Math.ceil(left.get(b.id)! / usual) >= readingDaysUntil(day, targets.get(b.id)!) - 1)
-          .sort((a, b) => targets.get(a.id)!.localeCompare(targets.get(b.id)!))[0];
         const isLong = (b: Book) => left.get(b.id)! > LONG_READ;
-        const other = isOtherDay && items.length === 0 ? open.find((b) => isLong(b) !== isLong(open[0])) : undefined;
+        // Only among books nobody is waiting for: what the reader asked for keeps its days.
+        const isFree = open[0].id !== settings.top && !targets.has(open[0].id);
+        const top = open.find((b) => b.id === settings.top);
+        const other = isFree && isOtherDay && items.length === 0 ? open.find((b) => isLong(b) !== isLong(open[0])) : undefined;
         const chosen = open.find(isChosen);
-        const book = chosen || urgent || other || open[0];
+        const book = chosen || top || other || open[0];
         const remaining = left.get(book.id)!;
         // Never leave a scrap of a minute or two for another day.
         // A finish date needs the full time, so short parts wait until there is none.
@@ -137,7 +141,16 @@ export function buildReadingPlan(params: {
         items.push({ book, minutes, finishes: finishes_, chosenByReader: book === chosen });
       }
     }
-    days.push({ date, weekday, isOff, isDone, items });
+    for (const book of extras) {
+      const remaining = left.get(book.id)!;
+      if (remaining <= 0 || items.some((x) => x.book.id === book.id)) continue;
+      const minutes = remaining - usual < MIN_SESSION ? remaining : usual;
+      left.set(book.id, remaining - minutes);
+      planned.add(book.id);
+      if (minutes >= remaining) finishes.push({ book, date });
+      items.push({ book, minutes, finishes: minutes >= remaining, chosenByReader: true });
+    }
+    days.push({ date, weekday, isOff: isRest && items.length === 0, isDone: isDone && items.length === 0, items });
   }
 
   const late: LatePlan[] = [];
@@ -148,6 +161,62 @@ export function buildReadingPlan(params: {
     late.push({ book, targetDate, finishOn, minutesNeeded: Math.ceil(minutesToFinish(book) / readingDaysUntil(now, targetDate)) });
   }
   return { days, finishes, late, waiting: ranked.filter((b) => !planned.has(b.id)) };
+}
+
+export type GoalSpan = 'this' | 'next' | 'month';
+export type GoalWeek = {
+  span: GoalSpan;
+  /** Reading days are counted from here */
+  from: string;
+  /** What it has to be finished by, always a Sunday */
+  by: string;
+  goals: Array<{ book: Book; targetDate: string; finishOn: string | null; status: 'fits' | 'late' | 'passed' }>;
+  minutesNeeded: number;
+  minutesThere: number;
+};
+
+/** The same plan seen as goals: what the reader wants to finish this week, next week and within a month. */
+export function groupGoals(params: Parameters<typeof buildReadingPlan>[0], plan: ReadingPlan): GoalWeek[] {
+  const { settings, commitments, minutes, minutesReadToday } = params;
+  const now = params.now || new Date();
+  const today = dateKey(now);
+  const plus = (days: number) => dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, 12));
+  const toSunday = (7 - now.getDay()) % 7;
+  const books = params.ranked.filter((b) => !settings.later.includes(b.id));
+  const goals = getAllActiveCommitments(commitments, books)
+    .filter(({ commitment: c }) => c.status === 'active' && c.targetDate)
+    .map(({ commitment: c, book }) => {
+      const targetDate = c.targetDate!;
+      const finishOn = plan.finishes.find((f) => f.book.id === book.id)?.date || null;
+      // Beyond the four weeks laid out, there is nothing to warn about yet.
+      const isFar = !finishOn && targetDate > plan.days[plan.days.length - 1].date;
+      const status = targetDate < today ? ('passed' as const) : isFar || (finishOn && finishOn <= targetDate) ? ('fits' as const) : ('late' as const);
+      return { book, targetDate, finishOn, status };
+    })
+    .sort((a, b) => Number(b.book.id === settings.top) - Number(a.book.id === settings.top) || a.targetDate.localeCompare(b.targetDate));
+  const spans: Array<[GoalSpan, number, number]> = [['this', 0, toSunday], ['next', toSunday + 1, toSunday + 7], ['month', toSunday + 8, toSunday + 21]];
+  return spans.map(([span, start, end], i) => {
+    const [from, by] = [plus(start), plus(end)];
+    const own = goals.filter((g) => (i === 0 || g.targetDate >= from) && (i === 2 || g.targetDate <= by));
+    let minutesThere = 0;
+    for (let d = start; d <= end; d += 1) {
+      const weekday = (now.getDay() + d) % 7;
+      if (settings.daysOff.includes(weekday)) continue;
+      const usual = settings.minutesPerDay ?? (isWeekend(weekday) ? minutes.weekend : minutes.weekday);
+      minutesThere += Math.max(0, usual - (d === 0 ? minutesReadToday : 0));
+    }
+    return { span, from, by, goals: own, minutesNeeded: own.reduce((sum, g) => sum + minutesToFinish(g.book), 0), minutesThere };
+  });
+}
+
+/** The fewest minutes a day that finish every one of these books on time. Null when no sensible amount would. */
+export function minutesThatFit(params: Parameters<typeof buildReadingPlan>[0], bookIds: string[]): number | null {
+  const start = params.settings.minutesPerDay ?? Math.min(params.minutes.weekday, params.minutes.weekend);
+  for (let minutesPerDay = start + 1; minutesPerDay <= MAX_SESSION; minutesPerDay += 1) {
+    const { late } = buildReadingPlan({ ...params, settings: { ...params.settings, minutesPerDay } });
+    if (!late.some((x) => bookIds.includes(x.book.id))) return minutesPerDay;
+  }
+  return null;
 }
 
 /** True when this move puts the book later than the plan had it. Bringing one forward is not putting it off. */

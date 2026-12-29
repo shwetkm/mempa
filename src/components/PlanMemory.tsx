@@ -35,6 +35,8 @@ export function PlanMemory({
       text: t(`No reading on ${format(new Date(2026, 1, 1 + day, 12), { weekday: 'long' })}`, `${format(new Date(2026, 1, 1 + day, 12), { weekday: 'long' })} ko padhai nahi`),
       undo: (p) => ({ ...p, daysOff: p.daysOff.filter((d) => d !== day) }),
     });
+  const topTitle = settings.top && titleOf(settings.top);
+  if (topTitle) rows.unshift({ key: 'top', text: t(`“${topTitle}” is your top priority`, `“${topTitle}” aapki sabse zaroori hai`), undo: (p) => ({ ...p, top: null }) });
   for (const id of settings.short || []) {
     const title = titleOf(id);
     if (title) rows.push({ key: `short-${id}`, text: t(`“${title}” feels long, so ${SHORT_PART} minutes at a time`, `“${title}” lambi lagti hai, isliye ek baar mein ${SHORT_PART} minute`), undo: (p) => ({ ...p, short: (p.short || []).filter((x) => x !== id) }) });

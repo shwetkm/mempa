@@ -75,6 +75,7 @@ type MyMemoryViewProps = {
   onAskMempaPrioritize?: (prompt: string) => void;
   onOpenSettings?: () => void;
   onAddMemory: (item: Omit<StructuredMemoryItem, 'id' | 'createdAt' | 'updatedAt'>) => void;
+  onReuseGoal: (content: string) => void;
   onUpdateMemory: (
     memoryId: string,
     patch: Partial<
@@ -124,6 +125,7 @@ export function MyMemoryView({
   onAskMempaPrioritize,
   onOpenSettings,
   onAddMemory,
+  onReuseGoal,
   onUpdateMemory,
   onDeleteMemory,
   onDeleteUserMemory,
@@ -386,6 +388,22 @@ export function MyMemoryView({
           <div className="memory-pref-list">
             {profile.priorities.map(renderEntryRow)}
           </div>
+        )}
+
+        {profile.pastGoals.length > 0 && (
+          <details className="past-goals">
+            <summary>{t('Goals you moved on from', 'Purane goals')}</summary>
+            <ul>
+              {profile.pastGoals.map((goal) => (
+                <li key={goal.id}>
+                  <span>{goal.content}</span>
+                  <button type="button" className="btn btn-sm" onClick={() => onReuseGoal(goal.content)}>
+                    {t('Use again', 'Phir se rakho')}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
 
         <form

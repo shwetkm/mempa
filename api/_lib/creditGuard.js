@@ -20,6 +20,18 @@ export function dailyLimits() {
   return { site, guests: site * 0.7, network: site * 0.5, guest: Math.min(5, site), member: Math.min(15, site) };
 }
 
+/** Rupees a day set aside for one signed-in reader, from MEMPA_MEMBER_RUPEES="name@example.com:100, other@example.com:50". */
+export function ownAllowance(email) {
+  const wanted = String(email || '').trim().toLowerCase();
+  if (!wanted) return null;
+  for (const entry of String(process.env.MEMPA_MEMBER_RUPEES || '').split(',')) {
+    const at = entry.lastIndexOf(':');
+    const rupees = Number(entry.slice(at + 1).trim() || NaN);
+    if (at > 0 && entry.slice(0, at).trim().toLowerCase() === wanted && Number.isFinite(rupees) && rupees >= 0) return rupees;
+  }
+  return null;
+}
+
 const scramble = (value) =>
   crypto
     .createHmac('sha256', process.env.AUTH_SESSION_SECRET || process.env.SARVAM_API_KEY || 'mempa-local-dev')
@@ -156,11 +168,16 @@ async function withBook(run) {
 const current = new AsyncLocalStorage();
 const SITE = 'site';
 
-function peopleFor(req, session) {
+export function peopleFor(req, session) {
   const limits = dailyLimits();
   const row = (who, rupees) => ({ who, cap: Math.round(rupees * RUPEE) });
   const site = row(SITE, limits.site);
-  if (session && session.provider !== 'demo') return [site, row(`member:${scramble(session.sub)}`, limits.member)];
+  if (session && session.provider !== 'demo') {
+    const member = `member:${scramble(session.sub)}`;
+    const own = ownAllowance(session.email);
+    // Their allowance is on top of the site's budget, so using it all leaves everyone else's voice alone.
+    return own === null ? [site, row(member, limits.member)] : [row(member, own)];
+  }
   const network = networkOf(req);
   // A guest pass from before passes had their own number shares one allowance per network.
   const guest = session?.guest ? scramble(session.guest) : `net-${network}`;

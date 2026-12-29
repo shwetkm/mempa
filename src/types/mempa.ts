@@ -221,6 +221,8 @@ export type StructuredMemoryItem = {
   confidence: number;
   userConfirmed: boolean;
   userCorrected?: boolean;
+  /** A goal the reader moved on from. Kept, but it no longer shapes the plan. */
+  replacedAt?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -308,6 +310,12 @@ export type ReadingPlannerSettings = {
   short?: string[];
   /** How often each book was put off to a later day since Mempa last asked why */
   putOff?: Array<{ bookId: string; times: number }>;
+  /** The one book that comes first on every reading day */
+  top?: string | null;
+  /** Added to one day on top of its usual reading */
+  extra?: Array<{ bookId: string; date: string }>;
+  /** Swapped for something else on one day, but still in the plan on others */
+  notOn?: Array<{ bookId: string; date: string }>;
 };
 
 export type GoalFit = { bookId: string; goal: string; strength: number };
@@ -333,6 +341,8 @@ export type UserMemory = {
   confirmationStatus?: MemoryConfirmationStatus;
   sourceExplanation?: string;
   confidence?: number;
+  /** A goal the reader moved on from. Kept, but it no longer shapes the plan. */
+  replacedAt?: string;
   createdAt: string;
   updatedAt: string;
 };
