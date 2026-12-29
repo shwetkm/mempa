@@ -134,7 +134,9 @@
  "Do not want calls? Use a daily calendar reminder instead. It works for everyone today.": "calls வேண்டாம்னு நினைக்கிறீங்களா? அதுக்கு பதிலா daily calendar reminder யூஸ் பண்ணுங்க. இது இன்னைக்கு எல்லாருக்கும் வேலை செய்யும்.",
  "A short film about Mempa": "Mempa பற்றிய ஒரு குறும்படம்",
  "Watch again": "மீண்டும் பாருங்கள்",
+ "Turn sound on": "சத்தத்தை ஆன் செய்",
  "Mute": "மியூட்",
+ "Volume": "வால்யூம்",
  "Pause": "பாஸ்",
  "Play": "ப்ளே",
  "Your goals": "உங்க goals",
@@ -605,6 +607,5 @@
  "This is enough to finish it.": "இதை முடிக்க இதுவே போதும்.",
  "The time you set in your plan.": "உங்க பிளான்ல நீங்க செட் பண்ணியிருக்கிற நேரம்.",
  "A short part, as you asked.": "நீங்கள் கேட்டபடி, ஒரு சிறிய பகுதி",
- "Turn sound on": "சத்தத்தை ஆன் செய்",
- "Volume": "வால்யூம்"
+ "Move through the film": "திரைப்படத்தை நகர்த்தவும்"
 }

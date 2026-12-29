@@ -134,7 +134,9 @@
  "Do not want calls? Use a daily calendar reminder instead. It works for everyone today.": "കോളുകൾ വേണ്ടേ? പകരം ഒരു ഡെയ്‌ലി കലണ്ടർ റിമൈൻഡർ ഉപയോഗിക്കുക. അത് ഇന്ന് എല്ലാവർക്കും പ്രവർത്തിക്കുന്നുണ്ട്.",
  "A short film about Mempa": "Mempa-യെക്കുറിച്ചുള്ള ഒരു ചെറിയ സിനിമ",
  "Watch again": "വീണ്ടും കാണുക",
+ "Turn sound on": "ശബ്ദം ഓൺ ചെയ്യുക",
  "Mute": "മ്യൂട്ട്",
+ "Volume": "വോളിയം",
  "Pause": "പോസ്",
  "Play": "പ്ലേ",
  "Your goals": "നിങ്ങളുടെ ലക്ഷ്യങ്ങൾ",
@@ -605,6 +607,5 @@
  "This is enough to finish it.": "ഇത് തീർക്കാൻ ഇത് മതി.",
  "The time you set in your plan.": "നിങ്ങളുടെ പ്ലാനിൽ സെറ്റ് ചെയ്ത സമയം.",
  "A short part, as you asked.": "നിങ്ങൾ ആവശ്യപ്പെട്ടതുപോലെ ഒരു ചെറിയ ഭാഗം.",
- "Turn sound on": "ശബ്ദം ഓൺ ചെയ്യുക",
- "Volume": "വോളിയം"
+ "Move through the film": "ഫിലിം മൂവ് ചെയ്യുക"
 }

@@ -134,7 +134,9 @@
  "Do not want calls? Use a daily calendar reminder instead. It works for everyone today.": "Call नहीं चाहिए? रोज़ का calendar reminder लगाइए। यह अभी सबके लिए चलता है।",
  "A short film about Mempa": "Mempa के बारे में एक छोटी सी फिल्म",
  "Watch again": "फिर से देखें",
+ "Turn sound on": "साउंड ऑन करें",
  "Mute": "म्यूट",
+ "Volume": "वॉल्यूम",
  "Pause": "पॉज़",
  "Play": "प्ले",
  "Your goals": "आपके गोल्स",
@@ -605,6 +607,5 @@
  "This is enough to finish it.": "इतना काफी है इसे खत्म करने के लिए।",
  "The time you set in your plan.": "आपके प्लान में जो टाइम सेट किया है।",
  "A short part, as you asked.": "एक छोटा हिस्सा, जैसा आपने कहा।",
- "Turn sound on": "साउंड ऑन करें",
- "Volume": "वॉल्यूम"
+ "Move through the film": "फिल्म आगे-पीछे करें"
 }

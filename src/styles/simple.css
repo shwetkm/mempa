@@ -625,7 +625,7 @@ dialog.add-dialog { inline-size: min(560px, calc(100dvw - 1.5rem)); border-radiu
 .memory-about { scroll-margin-block-start: 5rem; }
 .lp-film { position: relative; inline-size: 100%; max-inline-size: 30rem; justify-self: center; border-radius: 28px; overflow: hidden; background: #032517; box-shadow: 0 18px 48px rgba(3, 37, 23, 0.16); }
 .lp-film video { display: block; inline-size: 100%; block-size: auto; aspect-ratio: 9 / 10; }
-.lp-film-bar { display: flex; justify-content: space-between; align-items: center; min-block-size: 64px; padding: 0.5rem 0.8rem; }
+.lp-film-bar { position: relative; display: flex; justify-content: space-between; align-items: center; min-block-size: 64px; padding: 0.5rem 0.8rem; }
 .lp-film-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; min-inline-size: 44px; min-block-size: 44px; padding: 0 0.8rem; border: 0; border-radius: 999px; background: rgba(252, 249, 244, 0.12); color: #fcf9f4; font: 600 0.95rem var(--font-sans); cursor: pointer; }
 .lp-film-btn:focus-visible { outline: 3px solid #f5d97e; outline-offset: 2px; }
 .lp-film-sound { padding-inline: 1.1rem; background: #d5fae2; color: #032517; }
@@ -634,11 +634,19 @@ dialog.add-dialog { inline-size: min(560px, calc(100dvw - 1.5rem)); border-radiu
 .lp-plan-line { margin-block-start: 2.25rem; }
 .lp-knows .lp-plan-line p { margin-block-start: 0.4rem; color: var(--ink-secondary); }
 .lp-folds .lp-reader { padding-block: 0 2.5rem; }
-.lp-film-volume { display: flex; align-items: center; gap: 0.7rem; }
-.lp-film-volume input { appearance: none; inline-size: 8.5rem; block-size: 44px; margin: 0; background: none; cursor: pointer; }
-.lp-film-volume input::-webkit-slider-runnable-track { block-size: 6px; border-radius: 9px; background: linear-gradient(90deg, #d5fae2 var(--level), rgba(252, 249, 244, 0.28) var(--level)); }
-.lp-film-volume input::-webkit-slider-thumb { appearance: none; inline-size: 20px; block-size: 20px; margin-block-start: -7px; border-radius: 50%; background: #d5fae2; }
-.lp-film-volume input::-moz-range-track { block-size: 6px; border-radius: 9px; background: rgba(252, 249, 244, 0.28); }
-.lp-film-volume input::-moz-range-progress { block-size: 6px; border-radius: 9px; background: #d5fae2; }
-.lp-film-volume input::-moz-range-thumb { inline-size: 20px; block-size: 20px; border: 0; border-radius: 50%; background: #d5fae2; }
-.lp-film-volume input:focus-visible { outline: 3px solid #f5d97e; outline-offset: 2px; border-radius: 9px; }
+.lp-film-volume { display: flex; align-items: center; gap: 0.5rem; }
+.lp-film-range { --line: 3px; --dot: 12px; appearance: none; inline-size: 4.5rem; block-size: 44px; margin: 0; background: none; cursor: pointer; }
+.lp-film-range::-webkit-slider-runnable-track { block-size: var(--line); border-radius: 9px; background: linear-gradient(90deg, rgba(252, 249, 244, 0.6) var(--level), rgba(252, 249, 244, 0.18) var(--level)); }
+.lp-film-range::-webkit-slider-thumb { appearance: none; inline-size: var(--dot); block-size: var(--dot); margin-block-start: calc((var(--line) - var(--dot)) / 2); border-radius: 50%; background: #fcf9f4; opacity: 0; transition: opacity 0.15s; }
+.lp-film-range::-moz-range-track { block-size: var(--line); border-radius: 9px; background: rgba(252, 249, 244, 0.18); }
+.lp-film-range::-moz-range-progress { block-size: var(--line); border-radius: 9px; background: rgba(252, 249, 244, 0.6); }
+.lp-film-range::-moz-range-thumb { inline-size: var(--dot); block-size: var(--dot); border: 0; border-radius: 50%; background: #fcf9f4; opacity: 0; transition: opacity 0.15s; }
+.lp-film-range:is(:hover, :active, :focus-visible)::-webkit-slider-thumb { opacity: 1; }
+.lp-film-range:is(:hover, :active, :focus-visible)::-moz-range-thumb { opacity: 1; }
+.lp-film-range:focus-visible { outline: 2px solid #f5d97e; outline-offset: -8px; border-radius: 12px; }
+.lp-film-seek { position: absolute; inset-inline: 0; inset-block-start: -11px; inline-size: 100%; block-size: 24px; touch-action: pan-y; }
+@media (hover: none) {
+  .lp-film-range { --dot: 9px; }
+  .lp-film-range::-webkit-slider-thumb { opacity: 0.8; }
+  .lp-film-range::-moz-range-thumb { opacity: 0.8; }
+}

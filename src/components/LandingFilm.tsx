@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { useT, useUiLang } from '../lib/uiText';
 
 const START_VOLUME = 0.5;
+const SKIP_SECONDS = 5;
+
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 /** The film that explains Mempa. It plays with sound where the browser allows it, and otherwise from the first tap on the page. */
 export function LandingFilm({ startButton }: { startButton: ReactNode }) {
@@ -18,6 +21,8 @@ export function LandingFilm({ startButton }: { startButton: ReactNode }) {
   const [mutedByChoice, setMutedByChoice] = useState(false);
   const wantsSound = useRef(true);
   const [ended, setEnded] = useState(false);
+  const [time, setTime] = useState(0);
+  const [length, setLength] = useState(0);
 
   const start = async (video: HTMLVideoElement, withSound: boolean) => {
     video.muted = !withSound;
@@ -37,6 +42,7 @@ export function LandingFilm({ startButton }: { startButton: ReactNode }) {
     const video = videoRef.current;
     if (!video) return;
     setEnded(false);
+    setTime(0);
     video.volume = START_VOLUME;
     setVolume(START_VOLUME);
     // iPhones keep volume on the side buttons and ignore this, so the slider would do nothing there.
@@ -88,6 +94,23 @@ export function LandingFilm({ startButton }: { startButton: ReactNode }) {
     setSilent(!on);
   };
 
+  const seek = (to: number) => {
+    const video = videoRef.current;
+    if (!video || !length) return;
+    const next = Math.min(Math.max(to, 0), length);
+    video.currentTime = next;
+    setTime(next);
+    // Going back from the last frame carries on playing, as nothing else on screen would restart it.
+    if (ended && next < length) play(false);
+  };
+
+  // Phones move a slider only by its small dot, so let a finger land anywhere on the line.
+  const seekByTouch = (e: PointerEvent<HTMLInputElement>) => {
+    if (e.pointerType !== 'touch' || (e.type === 'pointermove' && !e.buttons)) return;
+    const line = e.currentTarget.getBoundingClientRect();
+    seek(((e.clientX - line.left) / line.width) * length);
+  };
+
   const blocked = silent && !mutedByChoice;
 
   return (
@@ -104,9 +127,31 @@ export function LandingFilm({ startButton }: { startButton: ReactNode }) {
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => setEnded(true)}
+        onLoadedMetadata={(e) => setLength(e.currentTarget.duration)}
+        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
       />
       {ended && <div className="lp-film-end">{startButton}</div>}
       <div className="lp-film-bar">
+        <input
+          type="range"
+          className="lp-film-range lp-film-seek"
+          min={0}
+          max={length || 1}
+          step={0.1}
+          value={time}
+          aria-label={t('Move through the film', 'Film aage-peeche karo')}
+          aria-valuetext={`${clock(time)} / ${clock(length)}`}
+          style={{ '--level': `${length ? (time / length) * 100 : 0}%` } as CSSProperties}
+          onChange={(e) => seek(Number(e.target.value))}
+          onPointerDown={seekByTouch}
+          onPointerMove={seekByTouch}
+          onKeyDown={(e) => {
+            const step = { ArrowRight: SKIP_SECONDS, ArrowUp: SKIP_SECONDS, ArrowLeft: -SKIP_SECONDS, ArrowDown: -SKIP_SECONDS }[e.key];
+            if (!step) return;
+            e.preventDefault();
+            seek(time + step);
+          }}
+        />
         {ended ? (
           <button type="button" className="lp-film-btn" onClick={() => play(true)}>
             <RotateCcw size={18} aria-hidden="true" /> {t('Watch again', 'Phir se dekho')}
@@ -125,6 +170,7 @@ export function LandingFilm({ startButton }: { startButton: ReactNode }) {
             {canSetVolume && !blocked && (
               <input
                 type="range"
+                className="lp-film-range"
                 min={0}
                 max={100}
                 step={5}
