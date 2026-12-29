@@ -894,3 +894,20 @@ html[data-full-screen] .reader-shell:has(.pdf-page-card) { max-inline-size: 1080
   .shelves :is(form, footer), .shelves-list { padding-inline: 1rem; }
   .shelf-problem { margin-inline: 1rem; }
 }
+
+/* The call log: quiet, folded away */
+.call-log { padding-inline: 2rem; }
+.call-log > ol { display: grid; margin: 0.25rem 0 0; padding: 0; list-style: none; }
+.call-log li { display: grid; gap: 0.2rem; padding-block: 0.85rem; border-block-start: 1px solid var(--border-hairline); }
+.call-log li p { display: flex; flex-wrap: wrap; gap: 0.15rem 0.5rem; margin: 0; font-size: 0.92rem; color: var(--ink-secondary); }
+.call-log li p span { display: inline-flex; align-items: center; gap: 0.3rem; font-size: inherit; }
+.call-log li strong { font-weight: 600; color: var(--ink-primary); overflow-wrap: anywhere; }
+.call-log [data-read='true'] { font-weight: 600; color: var(--brand-forest); }
+.call-log li summary { padding-block: 0.5rem; font-size: 0.92rem; }
+.call-log dl { display: grid; gap: 0.6rem; max-block-size: 20rem; margin: 0.25rem 0 0; padding-inline-start: 0.9rem; overflow-y: auto; border-inline-start: 2px solid var(--border-hairline); }
+.call-log dl div { display: grid; grid-template-columns: 4rem minmax(0, 1fr); gap: 0.6rem; font-size: 0.95rem; }
+.call-log dt { color: var(--ink-secondary); }
+.call-log dd { margin: 0; overflow-wrap: anywhere; }
+.call-log-foot { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+.call-log-foot .recall-link { min-block-size: 44px; }
+@media (max-width: 640px) { .call-log { padding-inline: 0.25rem; } }

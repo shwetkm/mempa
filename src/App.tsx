@@ -46,6 +46,7 @@ import type {
   VoiceCompanionSurface,
   VoiceCompanionTurn,
   WeeklyReflectionEntry,
+  CallLogEntry,
 } from './types/mempa';
 import {
   distillLivingTheme,
@@ -64,6 +65,7 @@ import {
   openLibraryOf,
   loadSarvamDemoState,
   saveMempaState,
+  hasOtherTabSaved,
   saveSarvamDemoState,
 } from './lib/storage';
 import { deletePdfBinary } from './lib/pdfStore';
@@ -74,7 +76,8 @@ import {
   getBookCollectionIds,
   getCurrentWeekKey,
 } from './lib/coach';
-import { getLastSyncedAt, pullCloudSnapshot, pushCloudSnapshot, setSyncAccount } from './lib/cloudSync';
+import { mergeLibrary } from './lib/mergeLibrary';
+import { getLastSyncedAt, pullCloudSnapshot, pullIfNewer, pushCloudSnapshot, setSyncAccount } from './lib/cloudSync';
 import { requestNotificationPermission, sendReadingReminderNotification } from './lib/notifications';
 import { getChapterPages } from './lib/chapterNav';
 import {
@@ -104,6 +107,7 @@ import type { VoiceConversation } from './hooks/useMempaVoiceCompanion';
 import { shortTitle, type MempaCall } from './lib/mempaCall';
 import { hasDeclinedCalls, type PhoneDetails } from './lib/phoneCall';
 import { usePhoneCall } from './hooks/usePhoneCall';
+import { endCall, logCall } from './lib/callLog';
 import { PhoneRinging } from './components/PhoneRinging';
 import { IncomingCall } from './components/IncomingCall';
 import { decodeSharedReadParam } from './lib/shareDiscuss';
@@ -340,6 +344,11 @@ export default function App() {
   const [notices, setNotices] = useState<CalmNotice[]>([]);
   const queuedNoticesRef = useRef<Array<Omit<CalmNotice, 'id'>>>([]);
   const cloudSyncTimerRef = useRef<number | null>(null);
+  const failedSavesRef = useRef(0);
+  /** Taken from another tab, which has already saved it */
+  const adoptedRef = useRef<MempaReadState | null>(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   const isSarvamDemoUser = authSession.authenticated && authSession.user?.provider === 'demo';
 
@@ -441,9 +450,15 @@ export default function App() {
     let isCurrent = true;
     void pullCloudSnapshot().then((cloud) => {
       if (!isCurrent) return;
-      const isNewer = Boolean(cloud.updatedAt && syncedAt && Date.parse(cloud.updatedAt) - Date.parse(syncedAt) > 5000);
-      if (cloud.found && cloud.snapshot && Array.isArray(cloud.snapshot.books) && (!isKnownHere || isNewer)) {
-        showLibraryRef.current(adoptSnapshot(cloud.snapshot), accountId);
+      const isNewer = Boolean(cloud.updatedAt && syncedAt && Date.parse(cloud.updatedAt) > Date.parse(syncedAt));
+      if (cloud.found && cloud.snapshot && Array.isArray(cloud.snapshot.books)) {
+        if (!isKnownHere) showLibraryRef.current(adoptSnapshot(cloud.snapshot), accountId);
+        else {
+          const here = stateRef.current;
+          // Nothing that is only in one of the two copies gets lost.
+          const next = isNewer ? mergeLibrary(cloud.snapshot, here, syncedAt || '') : mergeLibrary(here, cloud.snapshot);
+          if (next !== here) setState(adoptSnapshot(next));
+        }
       } else if (!isKnownHere) {
         showLibraryRef.current(createBlankState(), accountId);
       }
@@ -491,6 +506,12 @@ export default function App() {
 
   useEffect(() => {
     if (!isLibraryReady) return;
+    if (state === adoptedRef.current) return;
+    // Another tab saved since this one last looked. Keep both, instead of writing over it.
+    if (!isSarvamDemoUser && hasOtherTabSaved()) {
+      setState(mergeLibrary(loadMempaState(), state, getLastSyncedAt() || ''));
+      return;
+    }
     const res = isSarvamDemoUser ? saveSarvamDemoState(state) : saveMempaState(state);
     if (res.warning) {
       setStorageWarning(res.warning);
@@ -499,10 +520,54 @@ export default function App() {
     if (canUploadRef.current && !isSarvamDemoUser) {
       if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current);
       cloudSyncTimerRef.current = window.setTimeout(() => {
-        void pushCloudSnapshot(state);
+        void pushCloudSnapshot(state, (result) => {
+          if (result.newer) setState((now) => mergeLibrary(result.newer!, now, result.since || ''));
+          failedSavesRef.current = result.error ? failedSavesRef.current + 1 : 0;
+          if (failedSavesRef.current === 3) {
+            enqueueNotice(t('Your library is not backing up right now', 'Library ka backup abhi nahi ho raha'), t('It is safe in this browser. Mempa keeps trying.', 'Is browser mein safe hai. Mempa koshish karta rahega.'));
+          }
+        });
       }, 4500);
     }
   }, [state, isSarvamDemoUser, isLibraryReady]);
+
+  // Coming back to a device that was left open: see what the others saved meanwhile.
+  useEffect(() => {
+    if (!isLibraryReady || isSarvamDemoUser) return;
+    let askedAt = Date.now();
+    const look = () => {
+      if (document.visibilityState === 'hidden' || !canUploadRef.current || Date.now() - askedAt < 20_000) return;
+      askedAt = Date.now();
+      void pullIfNewer().then((cloud) => {
+        if (cloud && canUploadRef.current) setState((now) => mergeLibrary(cloud.snapshot, now, cloud.since));
+      });
+    };
+    document.addEventListener('visibilitychange', look);
+    window.addEventListener('focus', look);
+    return () => {
+      document.removeEventListener('visibilitychange', look);
+      window.removeEventListener('focus', look);
+    };
+  }, [isLibraryReady, isSarvamDemoUser]);
+
+  // Two tabs show the same library: when one saves, the other catches up.
+  useEffect(() => {
+    if (!isLibraryReady || isSarvamDemoUser) return;
+    const catchUp = () => {
+      if (document.visibilityState === 'hidden' || !hasOtherTabSaved()) return;
+      const next = loadMempaState();
+      adoptedRef.current = next;
+      setState(next);
+    };
+    window.addEventListener('storage', catchUp);
+    document.addEventListener('visibilitychange', catchUp);
+    window.addEventListener('focus', catchUp);
+    return () => {
+      window.removeEventListener('storage', catchUp);
+      document.removeEventListener('visibilitychange', catchUp);
+      window.removeEventListener('focus', catchUp);
+    };
+  }, [isLibraryReady, isSarvamDemoUser]);
 
   useEffect(
     () => () => {
@@ -1451,6 +1516,7 @@ export default function App() {
       const nextState: MempaReadState = {
         ...prev,
         books: prev.books.filter((b) => b.id !== bookId),
+        removedBooks: [...(prev.removedBooks || []), { id: bookId, at: new Date().toISOString() }].slice(-500),
         recalls: prev.recalls.filter((r) => r.bookId !== bookId),
         reviewEvents: (prev.reviewEvents || []).filter((e) => e.bookId !== bookId),
         reviewSchedules: (prev.reviewSchedules || []).filter((s) => s.bookId !== bookId),
@@ -4036,6 +4102,40 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [ringingBookId, uiLang]);
 
+  // ---- The call log ----
+  const noteCall = (entry: CallLogEntry) => setState((prev) => ({ ...prev, callLog: logCall(prev.callLog, entry) }));
+  const ringIdRef = useRef('');
+  const noteRing = (book: Book, outcome: CallLogEntry['outcome']) =>
+    noteCall({ id: ringIdRef.current || `ring-${Date.now()}`, at: new Date().toISOString(), where: 'screen', bookId: book.id, title: book.title, outcome });
+  const isFirstTry = tryOut === 'ring';
+  useEffect(() => {
+    ringIdRef.current = ringingBookId ? `ring-${Date.now()}` : '';
+    const book = state.books.find((b) => b.id === ringingBookId);
+    // Missed until they answer. The demo's first ring counts only once it is answered.
+    if (book && isLibraryReady && sessionUserId && !isFirstTry) noteRing(book, 'missed');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ringingBookId, isLibraryReady, sessionUserId]);
+  const rangCallId = call?.rang ? call.id : '';
+  useEffect(() => {
+    if (!rangCallId) return;
+    return () => setState((prev) => ({ ...prev, callLog: endCall(prev.callLog, new Date().toISOString()) }));
+  }, [rangCallId]);
+  const lastPhoneCall = phoneCall.status?.saved;
+  useEffect(() => {
+    const { lastAt, lastStatus, lastReply } = lastPhoneCall || {};
+    if (!isLibraryReady || !lastAt || !['connected', 'no_answer', 'busy'].includes(lastStatus || '')) return;
+    const id = `phone-${lastAt}`;
+    const outcome = lastStatus !== 'connected' ? 'missed' : lastReply === 'yes' || lastReply === 'later' || lastReply === 'no' ? lastReply : 'answered';
+    setState((prev) => {
+      const known = prev.callLog?.find((c) => c.id === id);
+      if (known ? known.outcome === outcome : Boolean(prev.callLogClearedAt && lastAt <= prev.callLogClearedAt)) return prev;
+      const book = prev.books.find((b) => b.id === lastPhoneCall?.bookId);
+      const title = book?.title || lastPhoneCall?.book || 'Mempa';
+      return { ...prev, callLog: logCall(prev.callLog, known ? { ...known, outcome } : { id, at: lastAt, where: 'phone', bookId: book?.id || '', title, outcome }) };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastPhoneCall?.lastAt, lastPhoneCall?.lastStatus, lastPhoneCall?.lastReply, isLibraryReady]);
+
   const isTryDone = Boolean(call?.isTry && call.phase === 'done');
   useEffect(() => {
     if (!isTryDone) return;
@@ -4738,6 +4838,9 @@ export default function App() {
               onSkipBook={setSkipBookId}
               getPlan={getPlan}
               guidedSessions={guidedSessions}
+              callLog={state.callLog || []}
+              conversations={voiceChatSessions}
+              onClearCallLog={() => setState((prev) => ({ ...prev, callLog: [], callLogClearedAt: new Date().toISOString() }))}
               onStartSession={(bookId, minutes) => mempaCall.start(bookId, minutes)}
               dailyCall={{ ...dailyCall, phone: phoneCall }}
               onOpenBook={handleOpenBook}
@@ -5167,7 +5270,8 @@ export default function App() {
         onUpdateUserMemory={handleUpdateUserMemory}
         onDeleteUserMemory={handleDeleteUserMemory}
         onImportBackup={(next) => {
-          setState(syncStreakAndQuests(next));
+          // The copy replaces everything, so what is not in it was removed on purpose.
+          setState((prev) => syncStreakAndQuests({ ...next, removedBooks: [...(next.removedBooks || []), ...prev.books.map((b) => ({ id: b.id, at: new Date().toISOString() }))].filter((r) => !next.books.some((b) => b.id === r.id)).slice(-500) }));
           if (next.books[0]) setActiveBookId(next.books[0].id);
         }}
         onDeleteConversations={handleDeleteConversations}
@@ -5192,6 +5296,7 @@ export default function App() {
         reason={tryOut === 'ring' ? t('In 3 minutes: read a short story, get distracted on purpose, ask a question, and say what you remember.', '3 minute mein: ek chhoti kahani padho, jaan-boojhkar dhyan bhatkao, ek sawaal poochho, aur bolo kya yaad raha.') : t(...todayPick.reason)}
         onAnswer={() => {
           if (!ringingBook) return;
+          noteRing(ringingBook, 'yes');
           markCalledToday();
           setRingingBookId(null);
           if (tryOut === 'ring') {
@@ -5201,10 +5306,12 @@ export default function App() {
           } else mempaCall.answer(ringingBook.id);
         }}
         onLater={() => {
+          if (ringingBook && !tryOut) noteRing(ringingBook, 'later');
           scheduleCall(SNOOZE_MINUTES);
           setRingingBookId(null);
         }}
         onSkip={() => {
+          if (ringingBook && !tryOut) noteRing(ringingBook, 'no');
           if (tryOut) markWelcomeSeen();
           setTryOut(null);
           markCalledToday();

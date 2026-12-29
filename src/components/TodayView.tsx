@@ -15,6 +15,8 @@ import type {
   UserMemory,
   VoiceCompanionTurn,
   WeeklyReflectionEntry,
+  CallLogEntry,
+  VoiceChatSession,
 } from '../types/mempa';
 import {
   detectDueAccountabilityCheckIns,
@@ -28,6 +30,7 @@ import { isBookDueNow } from '../lib/srs';
 import { detectIndicScriptClass } from '../lib/indicTypography';
 import { useT, useUiLang } from '../lib/uiText';
 import { BookThumb } from './BookThumb';
+import { CallLog } from './CallLog';
 import { shortTitle, spokenTime } from '../lib/mempaCall';
 import { getLastSevenDays, getWeeklyMinutes, MAX_SESSION, MIN_SESSION, type SessionPlan } from '../lib/sessionPlan';
 import { DailyCall, type DailyCallProps } from './DailyCall';
@@ -63,6 +66,9 @@ type TodayViewProps = {
   onRingMe: () => void;
   /** How long the next sitting of this book should be, and why */
   getPlan: (book: Book) => SessionPlan;
+  callLog: CallLogEntry[];
+  conversations: VoiceChatSession[];
+  onClearCallLog: () => void;
   guidedSessions: GuidedSession[];
   onStartSession: (bookId: string, minutes: number) => void;
   dailyCall: DailyCallProps;
@@ -125,6 +131,9 @@ export function TodayView({
   onRingMe,
   getPlan,
   guidedSessions,
+  callLog,
+  conversations,
+  onClearCallLog,
   onStartSession,
   dailyCall,
   onOpenBook,
@@ -390,6 +399,8 @@ export function TodayView({
         </section>
         {book && step !== 'time' && <DailyCall key={dailyCall.time} {...dailyCall} />}
       </div>
+
+      <CallLog calls={callLog} sittings={guidedSessions} conversations={conversations} onClear={onClearCallLog} />
 
       {dueCheckIns.length > 0 && (
         <details className="today-more">

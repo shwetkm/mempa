@@ -6,6 +6,9 @@ export type PhoneStatus = {
     ending: string;
     time: string;
     daily: boolean;
+    /** What the call was about */
+    book?: string;
+    bookId?: string;
     lastStatus: string | null;
     lastReply: string | null;
     lastAt: string | null;

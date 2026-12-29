@@ -15,6 +15,8 @@ const describe = (row) =>
     ending: row.number.slice(-4),
     time: row.time,
     daily: row.daily !== false,
+    book: row.book || '',
+    bookId: row.bookId || '',
     lastStatus: row.lastStatus || null,
     lastReply: row.lastReply || null,
     lastAt: row.lastAt ? new Date(row.lastAt).toISOString() : null,

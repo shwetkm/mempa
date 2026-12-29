@@ -44,27 +44,6 @@ export async function checkVectorSupport(sql) {
   }
 }
 
-export async function fetchMempaSnapshot(sql, userId) {
-  try {
-    const rows = await sql`
-      SELECT snapshot_json, updated_at
-      FROM mempa.workspace_snapshots
-      WHERE user_id = ${userId}
-      LIMIT 1
-    `;
-    if (Array.isArray(rows) && rows.length > 0) {
-      return {
-        found: true,
-        snapshot: rows[0].snapshot_json,
-        updatedAt: rows[0].updated_at,
-      };
-    }
-  } catch {
-    // Table may not be migrated yet
-  }
-  return { found: false, snapshot: null, updatedAt: null };
-}
-
 export async function semanticSearchMempa(
   sql,
   { userId, query, scopeBookIds = [], limit = 6 },
@@ -152,6 +131,24 @@ export async function semanticSearchMempa(
   }
 }
 
+/** Parents before children, however the reader ordered them. A shelf whose parent is missing stands alone. */
+export function parentsFirst(cols) {
+  const byId = new Map(cols.map((c) => [c.id, c]));
+  const done = new Set();
+  const out = [];
+  const visit = (col, trail) => {
+    if (done.has(col.id)) return;
+    const parent = byId.get(col.parentId);
+    const isLoop = trail.has(col.parentId);
+    if (parent && !isLoop) visit(parent, new Set([...trail, col.id]));
+    done.add(col.id);
+    out.push({ ...col, parentId: parent && !isLoop && done.has(parent.id) ? parent.id : null });
+  };
+  for (const col of cols) visit(col, new Set([col.id]));
+  return out;
+}
+
+/** Copies of the parts used for search and reports. The library itself is kept in library.js. */
 export async function upsertMempaSnapshot(sql, userId, snapshot) {
   const profile = snapshot.readerProfile || {};
   const goal = snapshot.goal || {};
@@ -220,16 +217,7 @@ export async function upsertMempaSnapshot(sql, userId, snapshot) {
 
   // Upsert collections (parents first, then children)
   const cols = Array.isArray(snapshot.collections) ? snapshot.collections : [];
-  for (const col of cols.filter((c) => !c.parentId)) {
-    await sql`
-      INSERT INTO mempa.collections (id, user_id, parent_id, name, tone, default_reading_mode, updated_at)
-      VALUES (${col.id}, ${userId}, ${null}, ${col.name}, ${col.tone || 'forest'}, ${col.defaultReadingMode || null}, NOW())
-      ON CONFLICT (id) DO UPDATE SET
-        name = EXCLUDED.name, tone = EXCLUDED.tone,
-        default_reading_mode = EXCLUDED.default_reading_mode, updated_at = NOW()
-    `;
-  }
-  for (const col of cols.filter((c) => Boolean(c.parentId))) {
+  for (const col of parentsFirst(cols)) {
     await sql`
       INSERT INTO mempa.collections (id, user_id, parent_id, name, tone, default_reading_mode, updated_at)
       VALUES (${col.id}, ${userId}, ${col.parentId}, ${col.name}, ${col.tone || 'forest'}, ${col.defaultReadingMode || null}, NOW())
@@ -454,20 +442,6 @@ export async function upsertMempaSnapshot(sql, userId, snapshot) {
         source_explanation = EXCLUDED.source_explanation,
         updated_at = NOW()
     `;
-  }
-
-  // Upsert lossless workspace snapshot for cross-device pull (migration 0006)
-  try {
-    await sql`
-      INSERT INTO mempa.workspace_snapshots (user_id, schema_version, snapshot_json, updated_at)
-      VALUES (${userId}, 6, ${JSON.stringify(snapshot)}::jsonb, NOW())
-      ON CONFLICT (user_id) DO UPDATE SET
-        schema_version = EXCLUDED.schema_version,
-        snapshot_json = EXCLUDED.snapshot_json,
-        updated_at = NOW()
-    `;
-  } catch {
-    // Migration 0006 optional
   }
 
   // Upsert reading sessions & weekly reflections (migration 0006)

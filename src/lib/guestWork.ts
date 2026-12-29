@@ -5,7 +5,7 @@ import { isSampleBook as isSample, loadGuestLibrary, saveMempaState, saveSarvamD
 const TAB_KEY = 'mempa_guest_tab_v1';
 const NOT_MINE_KEY = 'mempa_guest_not_mine_v1';
 /** Everything that belongs to one book. The sample's own records never match, so they stay behind. */
-const PER_BOOK = ['recalls', 'reviewEvents', 'reviewSchedules', 'readingSessions', 'guidedSessions', 'bookSkips', 'readingCommitments', 'accountabilityCheckIns'] as const;
+const PER_BOOK = ['recalls', 'reviewEvents', 'reviewSchedules', 'readingSessions', 'guidedSessions', 'callLog', 'bookSkips', 'readingCommitments', 'accountabilityCheckIns'] as const;
 
 export const markGuestTab = () => {
   try {

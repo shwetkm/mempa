@@ -5,6 +5,7 @@ import { DEFAULT_COACH_PREFERENCES, getBookCollectionIds, inferSourceType } from
 import { createFreshDailyQuests, syncStreakAndQuests, todayKey } from './gamification';
 import { RECALL_PASS_THRESHOLD } from './srs';
 import { hydrateVoiceSessions } from './voiceSessions';
+import { MAX_CALLS } from './callLog';
 
 const DEFAULT_LANGUAGE_PREFS = {
   preferredExplanationLanguage: 'en-IN' as const,
@@ -136,14 +137,33 @@ export function claimOldLibrary(): boolean {
 }
 /** A cloud copy goes through the same clean-up as a saved one. */
 export function adoptSnapshot(snapshot: MempaReadState): MempaReadState {
-  window.localStorage.setItem(libraryKey(), JSON.stringify(snapshot));
+  const raw = JSON.stringify(snapshot);
+  try {
+    window.localStorage.setItem(libraryKey(), raw);
+  } catch {
+    // Too big for this browser's storage. It still opens, and the cloud has it.
+    return loadMempaState(raw);
+  }
   return loadMempaState();
 }
 
-export function loadMempaState(): MempaReadState {
-  if (!account) return createBlankState();
+/** The saved library as this tab last read or wrote it. Anything else there came from another tab. */
+let lastSeen: string | null = null;
+export function hasOtherTabSaved(): boolean {
+  if (!account) return false;
   try {
     const raw = window.localStorage.getItem(libraryKey());
+    return raw !== null && raw !== lastSeen;
+  } catch {
+    return false;
+  }
+}
+
+export function loadMempaState(unsaved?: string): MempaReadState {
+  if (!account) return createBlankState();
+  try {
+    const raw = unsaved ?? window.localStorage.getItem(libraryKey());
+    if (!unsaved) lastSeen = raw;
     if (!raw) {
       return createBlankState();
     }
@@ -268,6 +288,9 @@ export function loadMempaState(): MempaReadState {
       assistantThreads: Array.isArray(parsed.assistantThreads) ? parsed.assistantThreads : [],
       readingSessions: Array.isArray(parsed.readingSessions) ? parsed.readingSessions : [],
       guidedSessions: Array.isArray(parsed.guidedSessions) ? parsed.guidedSessions.slice(0, 120) : [],
+      removedBooks: Array.isArray(parsed.removedBooks) ? parsed.removedBooks : [],
+      callLogClearedAt: parsed.callLogClearedAt,
+      callLog: Array.isArray(parsed.callLog) ? parsed.callLog.slice(0, MAX_CALLS) : [],
       rhythmMemoryOff: Boolean(parsed.rhythmMemoryOff),
       bookSkips: Array.isArray(parsed.bookSkips) ? parsed.bookSkips : [],
       readingPlanner:
@@ -418,6 +441,7 @@ export function saveMempaState(state: MempaReadState): SaveStateResult {
   try {
     const serialized = JSON.stringify(state);
     window.localStorage.setItem(libraryKey(), serialized);
+    lastSeen = serialized;
     if (serialized.length > 3_800_000) {
       return {
         ok: true,
@@ -427,8 +451,9 @@ export function saveMempaState(state: MempaReadState): SaveStateResult {
     return { ok: true };
   } catch {
     try {
-      const compact = createCompactStateForStorage(state);
-      window.localStorage.setItem(libraryKey(), JSON.stringify(compact));
+      const compact = JSON.stringify(createCompactStateForStorage(state));
+      window.localStorage.setItem(libraryKey(), compact);
+      lastSeen = compact;
       return {
         ok: true,
         warning:

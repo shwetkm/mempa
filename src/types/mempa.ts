@@ -292,6 +292,18 @@ export type GuidedSession = {
   viaCall: boolean;
 };
 
+/** One call from Mempa. Reading time and words are looked up, not copied here. */
+export type CallLogEntry = {
+  id: string;
+  at: string;
+  /** On a real phone only the answer is known. The words are never kept. */
+  where: 'screen' | 'phone';
+  bookId: string;
+  title: string;
+  outcome: 'yes' | 'later' | 'no' | 'answered' | 'missed';
+  endedAt?: string;
+};
+
 export type BookSkipReason = 'boring' | 'hard' | 'mood';
 
 /** "Not this one", and why. At most one per book. */
@@ -898,6 +910,11 @@ export type MempaReadState = {
   assistantThreads?: AssistantConversation[];
   readingSessions?: ReadingSessionRecord[];
   guidedSessions?: GuidedSession[];
+  /** Books the reader removed, so an older copy of the library cannot bring them back */
+  removedBooks?: Array<{ id: string; at: string }>;
+  callLog?: CallLogEntry[];
+  /** So a cleared phone call does not come back from the server */
+  callLogClearedAt?: string;
   bookSkips?: BookSkip[];
   readingPlanner?: ReadingPlannerSettings;
   /** Sarvam's matches, kept until the goals or the shelf change */

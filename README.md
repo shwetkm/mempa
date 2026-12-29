@@ -43,6 +43,7 @@ browser, keeps you company while you read, and asks what you remember. It works 
 
 - **Calls at your reading time.** On your phone, or on the Mempa screen if it is open. Say yes, "call me in 20 minutes" or not today.
 - **Knows when to stop.** A missed phone call is tried once more, about 5 minutes later. Mempa skips days off and days you have already read, and you can stop the calls at any time.
+- **A quiet call log.** At the end of Today: when Mempa called, what you answered, what was said on screen, and how long you read afterwards.
 - **Page ready on your device.** While your phone rings, a notification on your phone or computer opens the right page in one tap.
 - **Calendar reminders.** Add your reading time to Google, Apple or Outlook calendar, with a link that opens your book.
 - **Sessions that fit you.** The first is 8 minutes. After that Mempa makes them longer or shorter from how your reading really goes, and tells you why.
@@ -161,7 +162,7 @@ Without the phone settings, calls run in practice mode: Mempa shows what it woul
 npm run db:migrate
 ```
 
-This creates the tables in `DATABASE_URL` and is safe to run again. Run it before deploying a version with new migrations: phone calls need `0011_mempa_days_off`. Without `DATABASE_URL`, libraries stay in the browser,
+This creates the tables in `DATABASE_URL` and is safe to run again. Run it before deploying a version with new migrations: phone calls need `0011_mempa_days_off`. Libraries keep one row per article, link, PDF or paper book in `mempa.library_items` (`0012_mempa_library_items`), which the app also creates by itself on first use. Without `DATABASE_URL`, libraries stay in the browser,
 and the dev server keeps phone calls in a small local database in `.data/`.
 
 `npm run db:rollback` **deletes Mempa's tables and everything in them.**
@@ -218,5 +219,6 @@ published from a separate folder with the Vercel CLI.
 - The homepage may suggest a language, using the state your connection comes from. Only the language is sent back, and the state is not saved.
 - Guest libraries stay in the browser. Signed-in libraries are backed up, and only their owner can open them.
 - What you say, and the text needed to answer you, is sent to Sarvam.
+- On-screen conversations are saved with your library. You can delete them in Settings, which also removes them from the call log.
 - For phone calls, Mempa keeps your number, reading time, book, page and answer, but not what was said. Sarvam keeps its own record of each call.
 - PDF files are stored only on the device where you added them. Scanned pages are sent to Sarvam to be read.
