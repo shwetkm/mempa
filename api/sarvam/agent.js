@@ -9,6 +9,7 @@ import {
 import { matchGoals } from '../_lib/goalMatch.js';
 import { applyConversationRules, detectStatedGoal, findSuggestedBook } from '../_lib/conversationRules.js';
 import { languageOfText } from '../_lib/voices.js';
+import { mentionsLetters, readerReply, settleReaderCalls, SIZE_WISHES } from '../_lib/readerReply.js';
 import { rankWorkspaceKnowledge } from '../_lib/embeddings.js';
 import { getMempaSqlClient, semanticSearchMempa } from '../_lib/mempaDb.js';
 import { getVerifiedSession } from '../_lib/authSession.js';
@@ -62,6 +63,47 @@ const VALID_TOOLS = new Set([
   'add_book',
   'adjust_reader',
 ]);
+
+/** Last word on the reply: true to what was done, and in the right language. */
+async function settleReply(cfg, outcome, code, look, message) {
+  outcome.toolCalls = settleReaderCalls(outcome.toolCalls || [], message);
+  // Now and then it says the letters have changed without changing them.
+  if (!outcome.toolCalls.length && look && mentionsLetters(message)) {
+    const textSize = await askSizeWish(cfg, message);
+    if (textSize) outcome.toolCalls = [{ tool: 'adjust_reader', args: { textSize } }];
+  }
+  const said = readerReply({ message, reply: outcome.reply, toolCalls: outcome.toolCalls, look, isPdf: look.includes('A PDF is open'), language: code });
+  if (said) outcome.reply = said.line;
+  if (said?.isEnglish || needsRewrite(outcome.reply, code)) outcome.reply = await sayIn(cfg, outcome.reply, code);
+}
+
+async function askSizeWish(cfg, message) {
+  try {
+    const resp = await sarvamFetchJson(
+      `${cfg.baseUrl}/v2/chat/completions`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'sarvam-105b',
+          reasoning_effort: 'none',
+          temperature: 0,
+          max_tokens: 8,
+          messages: [
+            { role: 'system', content: `Someone reading a page on a screen says this. Do they ask to change the size of the text? If the letters are too small for them, they want bigger. Answer with one word: ${SIZE_WISHES.join(', ')}, or none.` },
+            { role: 'user', content: String(message).slice(0, 300) },
+          ],
+        }),
+      },
+      cfg.apiKey,
+      5_000,
+    );
+    const word = String(resp.data?.choices?.[0]?.message?.content || '').toLowerCase().match(/[a-z]+/)?.[0];
+    return resp.ok && SIZE_WISHES.includes(word) ? word : null;
+  } catch {
+    return null;
+  }
+}
 
 async function sayIn(cfg, reply, code) {
   try {
@@ -666,7 +708,7 @@ async function handler(req, res) {
   const semanticMatchesSummary = semanticHits
     .map(
       (h) =>
-        `- [${h.kind}${h.theme ? ` · ${h.theme}` : ''}${h.sourceBookId ? ` · bookId="${h.sourceBookId}"` : ''}${h.sourceBookTitle ? ` · "${h.sourceBookTitle}"` : ''}] ${String(h.text || '').slice(0, 240)}`,
+        `- [${h.kind}${h.theme ? ` · ${h.theme}` : ''}${h.sourceBookId ? ` · bookId="${h.sourceBookId}"` : ''}${h.sourceBookTitle ? ` · "${h.sourceBookTitle}"` : ''}] ${String(h.text || '').slice(0, 360)}`,
     )
     .join('\n');
 
@@ -926,7 +968,7 @@ TODAY'S PICK: ${String(preferences.todayPick || 'none').slice(0, 420)}
 READING PLAN, next 7 days:
 ${String(preferences.weekPlan || 'none').slice(0, 1600)}
 IF REFUSED: ${String(preferences.nextPick || 'nothing else on the shelf').slice(0, 420)}
-PAGE LOOK: ${String(preferences.pageLook || 'not known').slice(0, 240)}
+PAGE LOOK: ${String(preferences.pageLook || 'not known').slice(0, 360)}
 LAST BOOK YOU SUGGESTED: ${lastSuggested ? `bookId="${lastSuggested.id}" "${String(lastSuggested.title).slice(0, 120)}"` : 'none'}
 
 AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested or clearly implied by the user):
@@ -1492,7 +1534,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
               messages: [
                 {
                   role: 'system',
-                  content: `You are Mempa, a calm, honest voice reading companion. Reply in 1-3 short natural spoken sentences in ${langLabel} (no markdown, no JSON). Only reference books literally listed below; never invent books.\n\nWORKSPACE STATE:\n${stateContext}`,
+                  content: `You are Mempa, a calm, honest voice reading companion. Reply in 1-3 short natural spoken sentences in ${langLabel} (no markdown, no JSON). Only reference books literally listed below; never invent books.${sanitizedTools.length ? ` You have JUST DONE this for the user: ${JSON.stringify(sanitizedTools).slice(0, 600)}. Say in one sentence that it is done. Never say you cannot do it.` : ''}\n\nWORKSPACE STATE:\n${stateContext}`,
                 },
                 ...priorTurns.slice(-4),
                 { role: 'user', content: message.slice(0, 1500) },
@@ -1533,7 +1575,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
           toolCalls: hadExplicitToolCalls ? sanitizedTools : fb.toolCalls,
           reply: finalReply,
         });
-      if (needsRewrite(outcome.reply, effectiveLangCode)) outcome.reply = await sayIn(cfg, outcome.reply, effectiveLangCode);
+      await settleReply(cfg, outcome, effectiveLangCode, surface === 'reader' ? String(preferences.pageLook || '') : '', message);
       return res.status(200).json({
         mode: 'live',
         model: 'sarvam-105b',
@@ -1571,7 +1613,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
         reply: finalCleanedReply,
       });
     // The prompt is full of Hindi examples, so now and then a reply comes back in the wrong language.
-    if (needsRewrite(outcome.reply, effectiveLangCode)) outcome.reply = await sayIn(cfg, outcome.reply, effectiveLangCode);
+    await settleReply(cfg, outcome, effectiveLangCode, surface === 'reader' ? String(preferences.pageLook || '') : '', message);
     return res.status(200).json({
       mode: 'live',
       model: 'sarvam-105b',

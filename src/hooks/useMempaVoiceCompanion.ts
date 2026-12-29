@@ -1,3 +1,4 @@
+import { withOpenPdf } from '../lib/readerLook';
 import { asksSomething } from '../lib/callWords';
 import { langOfText, toCode, toLang, voiceChoice } from '../lib/languages';
 import { hearLanguage, startTalk, type TalkLanguage } from '../lib/talkLanguage';
@@ -659,7 +660,7 @@ export function useMempaVoiceCompanion({
             weekPlan: agentPreferences?.weekPlan,
             sessionInProgress: agentPreferences?.sessionInProgress ?? false,
             callContext: agentPreferences?.getCallContext?.(),
-            pageLook: agentPreferences?.pageLook,
+            pageLook: withOpenPdf(agentPreferences?.pageLook),
             todayIso: localDateIso(0),
           },
           responseLanguage: talkCode(),

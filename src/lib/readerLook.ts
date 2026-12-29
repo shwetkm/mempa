@@ -7,6 +7,9 @@ export type TextSizeChange = FontSizeKey | 'bigger' | 'smaller';
 
 export const describeLook = (size: FontSizeKey, theme: ReaderTheme, isFull: boolean) =>
   `text is ${{ S: 'the smallest', M: 'normal', L: 'one step bigger than normal', XL: 'the biggest' }[size]}. ${size === 'XL' ? 'It cannot go bigger' : 'It CAN go bigger'}. ${size === 'S' ? 'It cannot go smaller' : 'It CAN go smaller'}. Page colour is ${theme}. Full screen is ${isFull ? 'on' : 'off'}.`;
+/** Read when asking, because a PDF can open or close without anything else changing. */
+export const withOpenPdf = (look?: string) =>
+  look && document.querySelector('.pdf-page-card') ? `A PDF is open: size requests zoom the page, and the text size limits do not apply. ${look}` : look;
 export type ReaderChange = { textSize?: TextSizeChange; pageColour?: ReaderTheme; listen?: boolean; fullScreen?: boolean };
 
 export function nextTextSize(now: FontSizeKey, change: TextSizeChange): FontSizeKey {
