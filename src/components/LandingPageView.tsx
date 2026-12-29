@@ -13,6 +13,7 @@ import { LandingFeatures } from './LandingFeatures';
 import { LandingKnows } from './LandingKnows';
 import { LandingReader } from './LandingReader';
 import { LangToggle } from './LangToggle';
+import { LanguageOffer } from './LanguageOffer';
 import { MempaBookmarkLogo } from './MempaCompanionVisuals';
 
 type LandingPageViewProps = {
@@ -130,6 +131,7 @@ export function LandingPageView({
         </span>
         <LangToggle />
       </header>
+      <LanguageOffer />
 
       <main>
         <section className="lp-hero">

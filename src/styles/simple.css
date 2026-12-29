@@ -764,3 +764,11 @@ html[data-full-screen] .reader-shell:has(.pdf-page-card) { max-inline-size: 1080
 .settings-notice { margin: 0; font-weight: 600; color: var(--brand-forest); }
 .settings-notice:not(:empty) { padding-block-start: 1rem; }
 .settings details:last-of-type { border: 0; padding-block-end: 0; }
+
+/* Homepage: a language to accept or not */
+.lang-offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; inline-size: min(1032px, calc(100% - 2rem)); margin: 0.25rem auto 0; padding: 0.85rem 1.1rem; border-radius: 16px; background: var(--bg-butter-soft); }
+.lang-offer p { display: grid; gap: 0.1rem; margin: 0; line-height: 1.45; }
+.lang-offer b { font-size: 1.1rem; }
+.lang-offer span { font-size: 0.92rem; color: var(--ink-secondary); }
+.lang-offer div { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.lang-offer .btn { min-block-size: 44px; padding-inline: 1.2rem; }

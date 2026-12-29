@@ -6,10 +6,14 @@ import { loadTranslations, translate } from './translate';
 export type UiLang = Lang | 'hinglish';
 
 const KEY = 'mempa_ui_lang_v1';
+/** The language question has been answered on this browser, with yes or no */
+const SETTLED_KEY = 'mempa_lang_settled_v1';
+/** Chosen here, but not yet saved with a library */
+const NEW_KEY = 'mempa_lang_new_v1';
 const listeners = new Set<() => void>();
 let current: UiLang | null = null;
 
-const isUiLang = (value: string | null): value is UiLang =>
+export const isUiLang = (value?: string | null): value is UiLang =>
   value === 'hinglish' || LANGUAGES.some((l) => l.lang === value);
 
 function read(): UiLang {
@@ -32,7 +36,34 @@ export async function prepareUiLang() {
   if (lang !== 'hinglish') await loadTranslations(lang);
 }
 
+const has = (key: string) => {
+  try {
+    return window.localStorage.getItem(key) !== null;
+  } catch {
+    return false;
+  }
+};
+const mark = (key: string, isOn: boolean) => {
+  try {
+    if (isOn) window.localStorage.setItem(key, '1');
+    else window.localStorage.removeItem(key);
+  } catch {
+    // Private mode: it may ask again next time.
+  }
+};
+export const needsLangOffer = () => !has(KEY) && !has(SETTLED_KEY);
+export const markLangSettled = () => mark(SETTLED_KEY, true);
+export const isLangNew = () => has(NEW_KEY);
+export const markLangSaved = () => mark(NEW_KEY, false);
+
+/** The reader picked a language. */
 export async function setUiLang(lang: UiLang) {
+  mark(NEW_KEY, true);
+  await showUiLang(lang);
+}
+
+/** Also used to bring back the language saved with an account. */
+export async function showUiLang(lang: UiLang) {
   if (lang !== 'hinglish') await loadTranslations(lang);
   current = lang;
   try {

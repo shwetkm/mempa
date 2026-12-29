@@ -29,6 +29,16 @@ function apiBase(): string {
   return '';
 }
 
+/** A language to suggest, from the state the visitor is in. Null when unsure. */
+export async function fetchRegionLang(): Promise<string | null> {
+  try {
+    const res = await fetch(`${apiBase()}/api/auth/region`);
+    return res.ok ? ((await res.json()) as { lang: string | null }).lang : null;
+  } catch {
+    return null;
+  }
+}
+
 let googleReader = false;
 export const isGoogleReader = () => googleReader;
 

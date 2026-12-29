@@ -80,6 +80,7 @@ browser, keeps you company while you read, and asks what you remember. It works 
 
 - **Talk to Mempa.** Ask what a line means, or ask it to open a chapter, highlight a sentence, save a note, make the text bigger, read aloud or change your plan. It has 24 actions it can take in the app.
 - **Interrupt it** while it is speaking, as you would a friend. You can always type instead.
+- **Suggests your language.** English is the default. The homepage offers the language of your state once, and you can accept or keep English. Your choice is saved with your account.
 - **Mixes languages like people do.** Change language in the middle of a conversation and Mempa follows.
 - **Notices distraction by camera.** It pauses the timer after about 3 seconds if you leave, pick up your phone, look away or close your eyes. It is on once your browser allows it, and easy to turn off for one session or for good. The video never leaves your device and is never saved.
 - **Notices when you switch tabs or windows.** No camera needed. The timer stops at once, and after 10 seconds Mempa asks you back out loud.
@@ -211,6 +212,7 @@ published from a separate folder with the Vercel CLI.
 ## Privacy
 
 - Camera video is checked on your device. It is never recorded, saved or sent.
+- The homepage may suggest a language, using the state your connection comes from. Only the language is sent back, and the state is not saved.
 - Guest libraries stay in the browser. Signed-in libraries are backed up, and only their owner can open them.
 - What you say, and the text needed to answer you, is sent to Sarvam.
 - For phone calls, Mempa keeps your number, reading time, book, page and answer, but not what was said. Sarvam keeps its own record of each call.

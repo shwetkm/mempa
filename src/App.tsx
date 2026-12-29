@@ -94,7 +94,7 @@ import {
   type SessionPlan,
 } from './lib/sessionPlan';
 import { MEMPA_VOICE, toCode } from './lib/languages';
-import { useT, useUiLang, voiceLangOf } from './lib/uiText';
+import { useT, useUiLang, voiceLangOf, isLangNew, isUiLang, markLangSaved, markLangSettled, showUiLang } from './lib/uiText';
 import { getGoalFitKey, getStatedGoals, CHOSEN_REASON, pickBook, rankBooks, skipMemoryId } from './lib/bookPick';
 import { matchGoalsToBooks } from './lib/sarvamApi';
 import { NotThisOneDialog } from './components/NotThisOneDialog';
@@ -342,14 +342,28 @@ export default function App() {
 
   const isSarvamDemoUser = authSession.authenticated && authSession.user?.provider === 'demo';
 
+  // Whose library is on screen. Nothing is saved or uploaded until this matches who is signed in.
+  const accountId = authSession.authenticated ? (isSarvamDemoUser ? 'demo' : authSession.user?.id || 'reader') : null;
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const isLibraryReady = !authLoading && accountId !== null && loadedFor === accountId;
   // Choosing Tamil for the screens means wanting Mempa to speak Tamil too. It is kept with the preferences,
   // because signing in swaps them. A voice language picked separately in the menu stays.
   const followedLang = state.languagePreferences?.screenLang;
   useEffect(() => {
-    if (followedLang === uiLang) return;
+    if (isLibraryReady) markLangSettled();
+    if (followedLang === uiLang) {
+      if (isLibraryReady) markLangSaved();
+      return;
+    }
+    const isNew = isLangNew();
+    // Signing in brings back the account's language, unless another was picked just before.
+    if (isLibraryReady && accountId !== 'demo' && isUiLang(followedLang) && !isNew) {
+      void showUiLang(followedLang);
+      return;
+    }
     // The first demo had Mempa explaining in Hindi and reading in English, whatever the screens said.
     const isOldDemoDefault = isSarvamDemoUser && state.languagePreferences?.preferredExplanationLanguage === 'hi-IN' && state.languagePreferences.preferredAudioLanguage === 'en-IN';
-    if (!followedLang && (uiLang === 'en' || uiLang === 'hinglish') && !isOldDemoDefault) return;
+    if (!followedLang && !isNew && (uiLang === 'en' || uiLang === 'hinglish') && !isOldDemoDefault) return;
     const code = toCode(voiceLangOf(uiLang));
     setState((prev) => ({
       ...prev,
@@ -363,12 +377,8 @@ export default function App() {
         screenLang: uiLang,
       },
     }));
-  }, [uiLang, followedLang, isSarvamDemoUser, state.languagePreferences?.preferredExplanationLanguage, state.languagePreferences?.preferredAudioLanguage]);
+  }, [uiLang, followedLang, isLibraryReady, accountId, isSarvamDemoUser, state.languagePreferences?.preferredExplanationLanguage, state.languagePreferences?.preferredAudioLanguage]);
 
-  // Whose library is on screen. Nothing is saved or uploaded until this matches who is signed in.
-  const accountId = authSession.authenticated ? (isSarvamDemoUser ? 'demo' : authSession.user?.id || 'reader') : null;
-  const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  const isLibraryReady = !authLoading && accountId !== null && loadedFor === accountId;
   /** The cloud has been asked, so an empty shelf really is empty */
   const [isLibrarySettled, setIsLibrarySettled] = useState(false);
   const canUploadRef = useRef(false);
