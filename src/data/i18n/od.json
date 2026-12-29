@@ -273,7 +273,7 @@
  "Ask": "ପଚାରନ୍ତୁ",
  "9:05 PM": "ରାତି 9:05",
  "You get distracted. It waits for you": "ଆପଣଙ୍କ ଧ୍ୟାନ ଅନ୍ୟଆଡେ ଗଲେ, Mempa ଆପଣଙ୍କ ପାଇଁ ଅପେକ୍ଷା କରେ",
- "The camera keeps you company while you read. If you pick up your phone, look away or leave for 3 seconds, Mempa pauses the timer and gently asks you back. You can turn it off any time.": "ଆପଣ ପଢ଼ିବା ସମୟରେ କ୍ୟାମେରା ଆପଣଙ୍କୁ ସାଥ୍ ଦିଏ। ଯଦି ଆପଣ ଫୋନ୍ ଉଠାନ୍ତି, ଅନ୍ୟଆଡ଼େ ଦେଖନ୍ତି କିମ୍ବା 3 ସେକେଣ୍ଡ ପାଇଁ ଉଠିକି ଯାଆନ୍ତି, Mempa ଟାଇମର୍ ପଜ୍ କରିଦିଏ ଏବଂ ଆପଣଙ୍କୁ ସ୍ନେହରେ ପୁଣି ପଢ଼ିବା ପାଇଁ କହେ। ଆପଣ ଏହାକୁ ଯେକୌଣସି ସମୟରେ ବନ୍ଦ କରିପାରିବେ।",
+ "The camera keeps you company while you read. If you pick up your phone, look away or leave for 2 seconds, Mempa pauses the timer and gently asks you back. You can turn it off any time.": "ଆପଣ ପଢ଼ିବା ସମୟରେ କ୍ୟାମେରା ଆପଣଙ୍କୁ ସାଥ୍ ଦିଏ। ଯଦି ଆପଣ ଫୋନ୍ ଉଠାନ୍ତି, ଅନ୍ୟଆଡ଼େ ଦେଖନ୍ତି କିମ୍ବା 2 ସେକେଣ୍ଡ ପାଇଁ ଉଠିକି ଯାଆନ୍ତି, Mempa ଟାଇମର୍ ପଜ୍ କରିଦିଏ ଏବଂ ଆପଣଙ୍କୁ ସ୍ନେହରେ ପୁଣି ପଢ଼ିବା ପାଇଁ କହେ। ଆପଣ ଏହାକୁ ଯେକୌଣସି ସମୟରେ ବନ୍ଦ କରିପାରିବେ।",
  "The video stays on your device. It is never saved or sent.": "ଭିଡିଓ ଆପଣଙ୍କ ଡିଭାଇସ୍‌ରେ ରହେ। ଏହା କେବେବି ସେଭ୍ କିମ୍ବା ପଠାଯାଏ ନାହିଁ।",
  "4:10 left": "4:10 ବାକି",
  "Paused": "ପଜ୍ ହୋଇଛି",
@@ -642,7 +642,7 @@
  "You left! The timer is paused until you are back.": "ଆପଣ ଚାଲିଗଲେ! ଆପଣ ଫେରିବା ପର୍ଯ୍ୟନ୍ତ ଟାଇମର୍ ପଜ୍ ରହିବ।",
  "Look at the page for a few seconds, so Mempa learns how you sit.": "କିଛି ସେକେଣ୍ଡ୍ ପାଇଁ ପେଜ୍‌କୁ ଦେଖନ୍ତୁ, ଯାହାଫଳରେ Mempa ଆପଣ କିପରି ବସନ୍ତି ତାହା ଶିଖିବ।",
  "You are back, so the timer can run again. Try another one, or go on.": "ଆପଣ ଫେରିଆସିଲେ, ତେଣୁ ଟାଇମର୍ ପୁଣି ଚାଲିପାରିବ। ଆଉ ଗୋଟିଏ ଚେଷ୍ଟା କରନ୍ତୁ, କିମ୍ବା ଆଗକୁ ବଢ଼ନ୍ତୁ।",
- "Try one of these for about 3 seconds.": "ଏଥିମଧ୍ୟରୁ ଗୋଟିଏ ପ୍ରାୟ ୩ ସେକେଣ୍ଡ୍ ପାଇଁ ଚେଷ୍ଟା କରନ୍ତୁ।",
+ "Try one of these for about 2 seconds.": "ଏଥିମଧ୍ୟରୁ ଗୋଟିଏ ପ୍ରାୟ ୨ ସେକେଣ୍ଡ୍ ପାଇଁ ଚେଷ୍ଟା କରନ୍ତୁ।",
  "Free voice is finished for today, so Mempa cannot answer right now. Usually you ask about any line here, then say what you remember. It is back tomorrow.": "ଆଜିର ଫ୍ରି ଭଏସ୍ ସରିଯାଇଛି, ତେଣୁ Mempa ବର୍ତ୍ତମାନ ଉତ୍ତର ଦେଇପାରିବ ନାହିଁ। ସାଧାରଣତଃ ଆପଣ ଏଠାରେ କୌଣସି ଲାଇନ୍ ବିଷୟରେ ପଚାରନ୍ତି, ତା'ପରେ ଆପଣଙ୍କର କ'ଣ ମନେ ଅଛି କୁହନ୍ତି। ଏହା ଆସନ୍ତାକାଲି ପୁଣି ଆସିବ।",
  "You can ask like this about any line, any time.": "ଆପଣ ଯେକୌଣସି ସମୟରେ, ଯେକୌଣସି ଲାଇନ୍ ବିଷୟରେ ଏମିତି ପଚାରିପାରିବେ।",
  "Now ask Mempa something. Tap a question, or use your own words.": "ବର୍ତ୍ତମାନ Mempa କୁ କିଛି ପଚାରନ୍ତୁ। ଗୋଟିଏ ପ୍ରଶ୍ନ ଟ୍ୟାପ୍ କରନ୍ତୁ, କିମ୍ବା ନିଜ ଶବ୍ଦରେ କୁହନ୍ତୁ।",
@@ -737,5 +737,7 @@
  "Kept to {0}, as you told Mempa.": "{0} ରେ ରଖାଯାଇଛି, ଯେପରି ଆପଣ Mempa ଙ୍କୁ କହିଥିଲେ।",
  "This is enough to finish it.": "ଏହାକୁ ଶେଷ କରିବା ପାଇଁ ଏତିକି ଯଥେଷ୍ଟ।",
  "The time you set in your plan.": "ଆପଣଙ୍କ ପ୍ଲାନ୍‌ରେ ସେଟ୍ କରିଥିବା ସମୟ।",
- "A short part, as you asked.": "ଆପଣ କହିବା ଅନୁସାରେ, ଗୋଟିଏ ଛୋଟ ଅଂଶ।"
+ "A short part, as you asked.": "ଆପଣ କହିବା ଅନୁସାରେ, ଗୋଟିଏ ଛୋଟ ଅଂଶ।",
+ "Open Mempa": "Mempa ଖୋଲ",
+ "Make Mempa small": "Mempa କୁ ଛୋଟ କର"
 }

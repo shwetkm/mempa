@@ -17,15 +17,15 @@ export type Setting = {
   isTouching: boolean;
 };
 
-/** Looks are up to a second apart, so this lands at about 3 seconds in all. */
-const PATIENCE_MS = 2500;
+/** With the time between looks, this lands at about 2 seconds in all. */
+const PATIENCE_MS = 1500;
 export const NUDGE_GAP_MS = 60_000;
 export const MAX_NUDGES = 5;
 /** Phones are small and often half hidden by a hand, so they score low and flicker. */
 const PHONE_SCORE = 0.3;
 const PHONE_MEMORY_MS = 4000;
-/** One low-scoring sighting may be a wallet or a remote. */
-const PHONE_SIGHTINGS = 2;
+/** One or two low-scoring sightings may be a wallet or a remote. */
+const PHONE_SIGHTINGS = 3;
 
 /** Cameras sit above, below or beside the page, so directions are judged against how this reader sits. */
 const LOOKS_TO_LEARN = 5;
@@ -79,7 +79,8 @@ export class FocusWatch {
       return { changed: true, nudge: false, lostMs: 0 };
     }
     this.backLooks = 0;
-    this.lostSince ??= now;
+    // The sightings that made sure it is a phone count towards the wait.
+    this.lostSince ??= seen === 'phone' ? this.phoneSeen[0] : now;
     const lostMs = now - this.lostSince;
     // A phone just put down is remembered for a moment, but only one still in view counts.
     const isGone = seen === 'phone' && !look.phone;

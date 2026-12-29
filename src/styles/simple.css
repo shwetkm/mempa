@@ -942,3 +942,11 @@ html[data-full-screen] .reader-shell:has(.pdf-page-card) { max-inline-size: 1080
 .daily-call-times span { display: inline-flex; align-items: center; }
 .daily-call-times span button { display: grid; place-items: center; inline-size: 36px; block-size: 36px; border: 0; border-radius: 50%; background: none; color: inherit; }
 .daily-call-times .recall-link { display: inline-flex; align-items: center; gap: 0.3rem; }
+
+/* Folded by hand, the bar has one more button, so on phones the mic is only its icon,
+   and "Stop here" waits until it is open or Mempa is done talking. */
+@media (max-width: 480px) {
+  .call-panel[data-folded='true'] .call-panel-mic { flex-shrink: 0; gap: 0; inline-size: 38px; padding: 0; justify-content: center; font-size: 0; }
+  .call-panel[data-folded='true'] .call-panel-end { inline-size: 32px; }
+  .call-panel[data-folded='true'] .call-panel-stop { display: none; }
+}

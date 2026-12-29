@@ -273,7 +273,7 @@
  "Ask": "ਪੁੱਛੋ",
  "9:05 PM": "ਰਾਤ 9:05 PM",
  "You get distracted. It waits for you": "ਧਿਆਨ ਭਟਕਿਆ? Mempa ਰੁਕ ਜਾਂਦੀ ਹੈ",
- "The camera keeps you company while you read. If you pick up your phone, look away or leave for 3 seconds, Mempa pauses the timer and gently asks you back. You can turn it off any time.": "ਪੜ੍ਹਦੇ ਸਮੇਂ ਕੈਮਰਾ ਤੁਹਾਡਾ ਸਾਥ ਦਿੰਦਾ ਹੈ। ਜੇ ਤੁਸੀਂ ਆਪਣਾ ਫ਼ੋਨ ਚੁੱਕਦੇ ਹੋ, ਕਿਤੇ ਹੋਰ ਦੇਖਦੇ ਹੋ ਜਾਂ 3 ਸੈਕਿੰਡ ਲਈ ਉੱਠ ਜਾਂਦੇ ਹੋ, ਤਾਂ Mempa ਟਾਈਮਰ ਨੂੰ ਰੋਕ ਦਿੰਦੀ ਹੈ ਅਤੇ ਪਿਆਰ ਨਾਲ ਤੁਹਾਨੂੰ ਵਾਪਸ ਬੁਲਾਉਂਦੀ ਹੈ। ਤੁਸੀਂ ਇਸਨੂੰ ਕਿਸੇ ਵੀ ਸਮੇਂ ਬੰਦ ਕਰ ਸਕਦੇ ਹੋ।",
+ "The camera keeps you company while you read. If you pick up your phone, look away or leave for 2 seconds, Mempa pauses the timer and gently asks you back. You can turn it off any time.": "ਪੜ੍ਹਦੇ ਸਮੇਂ ਕੈਮਰਾ ਤੁਹਾਡਾ ਸਾਥ ਦਿੰਦਾ ਹੈ। ਜੇ ਤੁਸੀਂ ਆਪਣਾ ਫ਼ੋਨ ਚੁੱਕਦੇ ਹੋ, ਕਿਤੇ ਹੋਰ ਦੇਖਦੇ ਹੋ ਜਾਂ 2 ਸੈਕਿੰਡ ਲਈ ਉੱਠ ਜਾਂਦੇ ਹੋ, ਤਾਂ Mempa ਟਾਈਮਰ ਨੂੰ ਰੋਕ ਦਿੰਦੀ ਹੈ ਅਤੇ ਪਿਆਰ ਨਾਲ ਤੁਹਾਨੂੰ ਵਾਪਸ ਬੁਲਾਉਂਦੀ ਹੈ। ਤੁਸੀਂ ਇਸਨੂੰ ਕਿਸੇ ਵੀ ਸਮੇਂ ਬੰਦ ਕਰ ਸਕਦੇ ਹੋ।",
  "The video stays on your device. It is never saved or sent.": "ਵੀਡੀਓ ਤੁਹਾਡੇ device 'ਤੇ ਹੀ ਰਹਿੰਦਾ ਹੈ। ਇਹ ਕਦੇ ਵੀ save ਜਾਂ send ਨਹੀਂ ਕੀਤਾ ਜਾਂਦਾ।",
  "4:10 left": "4:10 ਬਾਕੀ",
  "Paused": "ਰੁਕਿਆ ਹੋਇਆ",
@@ -642,7 +642,7 @@
  "You left! The timer is paused until you are back.": "ਤੁਸੀਂ ਚਲੇ ਗਏ! ਜਦੋਂ ਤੱਕ ਤੁਸੀਂ ਵਾਪਸ ਨਹੀਂ ਆਉਂਦੇ, timer pause ਰਹੇਗਾ।",
  "Look at the page for a few seconds, so Mempa learns how you sit.": "ਕੁਝ seconds ਲਈ page ਵੱਲ ਦੇਖੋ, ਤਾਂ ਜੋ Mempa ਸਿੱਖ ਸਕੇ ਕਿ ਤੁਸੀਂ ਕਿਵੇਂ ਬੈਠਦੇ ਹੋ।",
  "You are back, so the timer can run again. Try another one, or go on.": "ਤੁਸੀਂ ਵਾਪਸ ਆ ਗਏ ਹੋ, ਇਸ ਲਈ timer ਦੁਬਾਰਾ ਚੱਲ ਸਕਦਾ ਹੈ। ਇੱਕ ਹੋਰ try ਕਰੋ, ਜਾਂ ਅੱਗੇ ਵਧੋ।",
- "Try one of these for about 3 seconds.": "ਇਨ੍ਹਾਂ ਵਿੱਚੋਂ ਕਿਸੇ ਇੱਕ ਨੂੰ ਲਗਭਗ 3 seconds ਲਈ try ਕਰੋ।",
+ "Try one of these for about 2 seconds.": "ਇਨ੍ਹਾਂ ਵਿੱਚੋਂ ਕਿਸੇ ਇੱਕ ਨੂੰ ਲਗਭਗ 2 seconds ਲਈ try ਕਰੋ।",
  "Free voice is finished for today, so Mempa cannot answer right now. Usually you ask about any line here, then say what you remember. It is back tomorrow.": "ਅੱਜ ਦਾ ਫ੍ਰੀ ਵੌਇਸ ਖ਼ਤਮ ਹੋ ਗਿਆ ਹੈ, ਇਸ ਲਈ Mempa ਹੁਣੇ ਜਵਾਬ ਨਹੀਂ ਦੇ ਸਕਦੀ। ਆਮ ਤੌਰ 'ਤੇ ਤੁਸੀਂ ਇੱਥੇ ਕਿਸੇ ਵੀ ਲਾਈਨ ਬਾਰੇ ਪੁੱਛਦੇ ਹੋ, ਫਿਰ ਦੱਸਦੇ ਹੋ ਕਿ ਤੁਹਾਨੂੰ ਕੀ ਯਾਦ ਹੈ। ਇਹ ਕੱਲ੍ਹ ਵਾਪਸ ਆਵੇਗਾ।",
  "You can ask like this about any line, any time.": "ਤੁਸੀਂ ਕਿਸੇ ਵੀ ਲਾਈਨ ਬਾਰੇ, ਕਿਸੇ ਵੀ ਸਮੇਂ ਇਸ ਤਰ੍ਹਾਂ ਪੁੱਛ ਸਕਦੇ ਹੋ।",
  "Now ask Mempa something. Tap a question, or use your own words.": "ਹੁਣ Mempa ਨੂੰ ਕੁਝ ਪੁੱਛੋ। ਕੋਈ ਸਵਾਲ ਟੈਪ ਕਰੋ, ਜਾਂ ਆਪਣੇ ਸ਼ਬਦਾਂ ਦੀ ਵਰਤੋਂ ਕਰੋ।",
@@ -737,5 +737,7 @@
  "Kept to {0}, as you told Mempa.": "{0} ਹੀ ਰੱਖਿਆ ਹੈ, ਜਿਵੇਂ ਤੁਸੀਂ Mempa ਨੂੰ ਦੱਸਿਆ ਸੀ।",
  "This is enough to finish it.": "ਇਸਨੂੰ ਪੂਰਾ ਕਰਨ ਲਈ ਇੰਨਾ ਕਾਫ਼ੀ ਹੈ।",
  "The time you set in your plan.": "ਤੁਹਾਡੇ ਪਲਾਨ ਵਿੱਚ ਸੈੱਟ ਕੀਤਾ ਸਮਾਂ।",
- "A short part, as you asked.": "ਇੱਕ ਛੋਟਾ ਹਿੱਸਾ, ਜਿਵੇਂ ਤੁਸੀਂ ਕਿਹਾ ਸੀ।"
+ "A short part, as you asked.": "ਇੱਕ ਛੋਟਾ ਹਿੱਸਾ, ਜਿਵੇਂ ਤੁਸੀਂ ਕਿਹਾ ਸੀ।",
+ "Open Mempa": "Mempa ਖੋਲ੍ਹੋ",
+ "Make Mempa small": "Mempa ਨੂੰ ਛੋਟਾ ਕਰੋ"
 }

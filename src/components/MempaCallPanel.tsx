@@ -1,6 +1,6 @@
 import { useProblemText } from './LimitNote';
 import { useEffect, useRef, useState, type FormEvent, type MutableRefObject } from 'react';
-import { ArrowUp, Loader2, Mic, MicOff, Minus, PhoneOff, Plus, Quote, Square, Video, VideoOff, X } from 'lucide-react';
+import { ArrowUp, ChevronDown, ChevronUp, Loader2, Mic, MicOff, Minus, PhoneOff, Plus, Quote, Square, Video, VideoOff, X } from 'lucide-react';
 import type { Book, VoiceCompanionTurn } from '../types/mempa';
 import type { MempaCall } from '../lib/mempaCall';
 import { shortTitle } from '../lib/mempaCall';
@@ -315,7 +315,12 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
     wasAwayRef.current = isAway;
     props.onAway(isAway);
   }, [isAway, props]);
-  const isOpen = !isReading || (isTalking && !isShowingMark) || (clock.isUp && !call.isTry) || Boolean(passage) || isAskingCamera || (intro === 'said' && cameraWanted) || Boolean(cameraProblem);
+  const wantsOpen = !isReading || (isTalking && !isShowingMark) || (clock.isUp && !call.isTry) || Boolean(passage) || isAskingCamera || (intro === 'said' && cameraWanted) || Boolean(cameraProblem);
+  // Folded by hand, it stays small until they open it again or something new needs an answer.
+  const step = [call.phase, clock.isUp, isAskingCamera, cameraProblem, props.errorMsg, passage].join('|');
+  const [foldedStep, setFoldedStep] = useState<string | null>(null);
+  const isFolded = wantsOpen && foldedStep === step;
+  const isOpen = wantsOpen && !isFolded;
   const callTurns = turns.filter((turn) => turn.createdAt >= call.openedAt).slice(call.phase === 'done' ? -2 : -4);
   const lastId = callTurns[callTurns.length - 1]?.id;
 
@@ -382,6 +387,7 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
     <section
       className="call-panel"
       data-open={isOpen}
+      data-folded={isFolded}
       data-reader={props.isBookOpen}
       aria-label={t('Call with Mempa', 'Mempa ke saath call')}
     >
@@ -394,10 +400,11 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
         <span className="call-panel-status" role="status">
           {status}
         </span>
-        {isReading && !isOpen && props.isBookOpen && (
+        {!isOpen && (!isReading || props.isBookOpen) && (
           <button type="button" className="call-panel-mic"
             data-live={isMicOn}
             aria-pressed={isMicOn}
+            aria-label={isFolded ? (isMicOn ? t('Turn the mic off', 'Mic band karo') : t('Talk to Mempa', 'Mempa se bolo')) : undefined}
             title={isMicOn ? t('Mempa can hear you. Tap to turn the mic off.', 'Mempa sun sakti hai. Mic band karne ke liye tap karo.') : undefined}
             onClick={props.onMic}
           >
@@ -430,8 +437,20 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
           </button>
         )}
         {isReading && !clock.isUp && !call.isTry && (
-          <button type="button" className="btn btn-sm" onClick={props.onNext}>
+          <button type="button" className="btn btn-sm call-panel-stop" onClick={props.onNext}>
             {t('Stop here', 'Bas yahin')}
+          </button>
+        )}
+        {wantsOpen && (
+          <button
+            type="button"
+            className="call-panel-end"
+            aria-expanded={isOpen}
+            onClick={() => setFoldedStep(isFolded ? null : step)}
+            aria-label={isFolded ? t('Open Mempa', 'Mempa ko kholo') : t('Make Mempa small', 'Mempa ko chhota karo')}
+            title={isFolded ? t('Open Mempa', 'Mempa ko kholo') : t('Make Mempa small', 'Mempa ko chhota karo')}
+          >
+            {isFolded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
           </button>
         )}
         {!isReading && (

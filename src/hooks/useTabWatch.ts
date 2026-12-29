@@ -36,7 +36,7 @@ export function useOtherWindow(): boolean {
 }
 
 /** Long enough to look up a word or answer a quick message */
-const PATIENCE_MS = 10_000;
+const PATIENCE_MS = 6000;
 
 /**
  * Notices when the reader goes to another tab, window or app in the middle of reading. Needs no camera.

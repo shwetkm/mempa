@@ -86,8 +86,9 @@ browser, keeps you company while you read, and asks what you remember. It works 
 - **Interrupt it** while it is speaking, as you would a friend. You can always type instead.
 - **Suggests your language.** English is the default. The homepage offers the language of your state once, and you can accept or keep English. Your choice is saved with your account.
 - **Mixes languages like people do.** Change language in the middle of a conversation and Mempa follows.
-- **Notices distraction by camera.** It pauses the timer after about 3 seconds if you leave, pick up your phone, look away or close your eyes. It is on once your browser allows it, and easy to turn off for one session or for good. The video never leaves your device and is never saved.
-- **Notices when you switch tabs or windows.** No camera needed. The timer stops at once, and after 10 seconds Mempa asks you back out loud.
+- **Folds away.** Tap the small arrow on Mempa's box to shrink it to a slim bar while you read or talk.
+- **Notices distraction by camera.** It pauses the timer after about 2 seconds if you leave, pick up your phone, look away or close your eyes. It is on once your browser allows it, and easy to turn off for one session or for good. The video never leaves your device and is never saved.
+- **Notices when you switch tabs or windows.** No camera needed. The timer stops at once, and after 6 seconds Mempa asks you back out loud.
 - **Ignores background noise.** Speech is detected in your browser, so silence and a distant TV should not be sent anywhere.
 
 ### Remembering
