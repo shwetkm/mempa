@@ -49,8 +49,9 @@ export function LandingFilm({ startButton }: { startButton: ReactNode }) {
     setCanSetVolume(Math.abs(video.volume - START_VOLUME) < 0.01);
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const watcher = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) video.pause();
+      (entries) => {
+        // A quick scroll can deliver "gone" and "back" together, and only the last one is still true.
+        if (!entries[entries.length - 1].isIntersecting) video.pause();
         else if (!calm && !pausedByReader.current && !video.ended) void start(video, wantsSound.current);
       },
       { threshold: 0.4 },
