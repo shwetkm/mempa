@@ -38,7 +38,7 @@ export function ReadyDialog({ book, minutes, dailyCall, onStart, onClose }: {
       {book && (
         <>
           <h1 id="ready-title">{t(`${shortTitle(book.title)} is on your shelf`, `${shortTitle(book.title)} shelf par aa gayi`)}</h1>
-          {asksForTime.current && <DailyCall key={dailyCall.time} {...dailyCall} />}
+          {asksForTime.current && <DailyCall key={dailyCall.times.join()} {...dailyCall} />}
           <div className="welcome-more">
             <button type="button" className={asksForTime.current ? 'btn' : 'btn btn-primary'} onClick={onStart}>
               <BookOpen size={16} aria-hidden="true" /> {t(`Read for ${minutes} minutes now`, `Abhi ${minutes} minute padho`)}

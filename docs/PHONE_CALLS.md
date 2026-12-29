@@ -54,7 +54,7 @@ copy of the app can use that database at a time.
 After a call, Mempa asks Sarvam how it went:
 - **yes** opens the book if Mempa is open. If it is closed, a notification sent while the phone rang opens it in one tap
 - **later** books another call
-- **no** leaves it until the next daily call
+- **no** leaves it until the next day
 - **no answer or busy** rings once more after 5 minutes, then stops
 
 ## 4. On the live site
@@ -75,6 +75,7 @@ must first be added to the Home Screen. On the live site, create the keys once w
 
 ## Limits
 
-Mempa does not call on a day someone has already read, outside 8 AM to 9:30 PM for daily calls, or more than six times
+People can choose up to three reading times a day, at least an hour apart. Reading counts for the nearest time, so that
+call is skipped and the others still come. Mempa does not call outside 8 AM to 9:30 PM for daily calls, or more than six times
 a day per number (counted by each server on its own). It keeps the number, reading time, book, page and answer, never what was said. A number given
 for a single call is forgotten after a day.

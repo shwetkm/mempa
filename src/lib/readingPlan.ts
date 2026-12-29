@@ -68,6 +68,8 @@ export function buildReadingPlan(params: {
   settings: ReadingPlannerSettings;
   minutes: { weekday: number; weekend: number };
   minutesReadToday: number;
+  /** Reading times a day. Each has its own sitting. */
+  sittings?: number;
   now?: Date;
 }): ReadingPlan {
   const { commitments, settings, minutesReadToday } = params;
@@ -212,7 +214,7 @@ export function groupGoals(params: Parameters<typeof buildReadingPlan>[0], plan:
 /** The fewest minutes a day that finish every one of these books on time. Null when no sensible amount would. */
 export function minutesThatFit(params: Parameters<typeof buildReadingPlan>[0], bookIds: string[]): number | null {
   const start = params.settings.minutesPerDay ?? Math.min(params.minutes.weekday, params.minutes.weekend);
-  for (let minutesPerDay = start + 1; minutesPerDay <= MAX_SESSION; minutesPerDay += 1) {
+  for (let minutesPerDay = start + 1; minutesPerDay <= MAX_SESSION * (params.sittings || 1); minutesPerDay += 1) {
     const { late } = buildReadingPlan({ ...params, settings: { ...params.settings, minutesPerDay } });
     if (!late.some((x) => bookIds.includes(x.book.id))) return minutesPerDay;
   }

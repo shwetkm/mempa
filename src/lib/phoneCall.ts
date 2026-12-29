@@ -4,7 +4,7 @@ export type PhoneStatus = {
   canSave: boolean;
   saved: {
     ending: string;
-    time: string;
+    times: string[];
     daily: boolean;
     /** What the call was about */
     book?: string;
@@ -18,7 +18,7 @@ export type PhoneStatus = {
   pushKey?: string | null;
   call?: { status: 'practice' | 'ringing' | 'failed' | 'not_listed' | 'too_many'; line?: string };
 };
-export type PhoneDetails = { time: string; lang: string; book: string; bookId: string; page: number; minutes: number; readOn: string | null; daysOff: number[] };
+export type PhoneDetails = { times: string[]; lang: string; book: string; bookId: string; page: number; minutes: number; /** When they last started reading today: "2026-12-29 08:05" */ readOn: string | null; daysOff: number[] };
 export type PhoneError = 'number' | 'agree' | 'not_listed' | 'account' | 'time' | 'failed';
 
 async function send(method: 'GET' | 'POST' | 'DELETE', body?: object): Promise<PhoneStatus> {

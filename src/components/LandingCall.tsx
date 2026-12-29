@@ -246,7 +246,7 @@ export function LandingCall({ startButton }: { startButton: ReactNode }) {
                 )}`}
             </p>
           )}
-          {wish.time && <CalendarButtons time={wish.time} />}
+          {wish.time && <CalendarButtons times={[wish.time]} />}
           {startButton}
         </div>
       ) : (

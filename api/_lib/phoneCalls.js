@@ -30,6 +30,9 @@ export function cleanNumber(input) {
 export const isAllowedNumber = (number) =>
   env('MEMPA_CALL_NUMBERS').split(',').map(cleanNumber).filter(Boolean).includes(number);
 
+/** Up to three reading times a day. src/lib/callTimes.ts follows the same rules on screen. */
+const MAX_TIMES = 3;
+
 const LANGUAGES = {
   en: ['English', (b, p, m) => `Hello! This is Mempa. It is time for ${b}${p ? `, page ${p}` : ''}. Shall we read for ${m} minutes?`],
   hi: ['Hindi', (b, p, m) => `नमस्ते! मैं Mempa हूँ। ${b}${p ? ` का पेज ${p}` : ''} इंतज़ार कर रहा है। ${m} मिनट पढ़ें?`],
@@ -46,7 +49,9 @@ const LANGUAGES = {
 
 export function cleanDetails(body) {
   const lang = body.lang === 'hinglish' ? 'hi' : body.lang;
-  const isTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(body.time || '');
+  // A page from before several times existed sends one.
+  const asked = Array.isArray(body.times) ? body.times : [body.time];
+  const times = [...new Set(asked.filter((x) => typeof x === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x)))].sort().slice(0, MAX_TIMES);
   let zone = 'Asia/Kolkata';
   try {
     new Intl.DateTimeFormat('en', { timeZone: String(body.zone || '') });
@@ -55,14 +60,15 @@ export function cleanDetails(body) {
     // Keep the default.
   }
   return {
-    time: isTime ? body.time : null,
+    times: times.length ? times : null,
     zone,
     lang: LANGUAGES[lang] ? lang : 'en',
     book: String(body.book || '').replace(/[\r\n"{}<>]/g, ' ').trim().slice(0, 80) || 'your book',
     page: Math.min(9999, Math.max(0, Math.round(Number(body.page) || 0))),
     minutes: Math.min(90, Math.max(1, Math.round(Number(body.minutes) || 8))),
     bookId: /^[\w-]{1,120}$/.test(body.bookId || '') ? body.bookId : '',
-    readOn: /^\d{4}-\d{2}-\d{2}$/.test(body.readOn || '') ? body.readOn : null,
+    // When they last started reading today. An older page sends only the date.
+    readOn: /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(body.readOn || '') ? body.readOn : null,
     // Left alone when a page from before days off existed does not send any.
     ...(Array.isArray(body.daysOff) ? { daysOff: [...new Set(body.daysOff.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))] } : {}),
   };
@@ -93,20 +99,48 @@ const isDayOff = (row, date, ahead = 0) => {
   return (row.daysOff || []).includes(day.getUTCDay());
 };
 
+const minuteOf = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+/** "2026-12-29 13:00". Sorts by time, and is what readOn and calledOn hold. */
+const stampOf = (local) => `${local.date} ${String(Math.floor(local.minute / 60)).padStart(2, '0')}:${String(local.minute % 60).padStart(2, '0')}`;
+export const nowStamp = (zone, now = new Date()) => stampOf(localNow(zone, now));
+
+/** The reading times still to come today. One reading counts for the time nearest to it, not for the whole day. */
+function timesLeft(row, date) {
+  if (row.lastReply === 'no' && row.lastAt && localNow(row.zone, new Date(row.lastAt)).date === date) return [];
+  // A date without a time is from before several times existed, and stands for the whole day.
+  if (row.calledOn === date || row.readOn === date) return [];
+  let covered = '';
+  if (row.readOn?.startsWith(date)) {
+    const read = minuteOf(row.readOn.slice(11));
+    covered = row.times.reduce((best, x) => (Math.abs(minuteOf(x) - read) < Math.abs(minuteOf(best) - read) ? x : best));
+  }
+  return row.times.filter((x) => isCallableTime(x) && x > covered && `${date} ${x}` > (row.calledOn || ''));
+}
+
 /** The checker runs every 15 minutes and can start late, so a call is due for a while after its time. */
 const LATE_MINUTES = 35;
+const dueTime = (row, local) =>
+  timesLeft(row, local.date).filter((x) => local.minute >= minuteOf(x) && local.minute - minuteOf(x) < LATE_MINUTES).pop() || null;
+
 export function dueCall(row, now = new Date()) {
   const local = localNow(row.zone, now);
-  if (row.readOn === local.date) return null;
   if (local.minute < FIRST_MINUTE || local.minute > LAST_MINUTE + LATE_MINUTES) return null;
-  if (row.nextCallAt) {
+  // Reading since that call keeps the promise it was about.
+  const hasReadSince = row.readOn === local.date || Boolean(row.readOn && row.lastAt && row.readOn >= nowStamp(row.zone, new Date(row.lastAt)));
+  if (row.nextCallAt && !hasReadSince) {
     const late = (now - new Date(row.nextCallAt)) / 60000;
     if (late >= 0 && late < LATE_MINUTES) return 'later';
   }
-  if (row.daily === false || !isCallableTime(row.time) || row.calledOn === local.date || isDayOff(row, local.date)) return null;
-  const [h, m] = row.time.split(':').map(Number);
-  const late = local.minute - (h * 60 + m);
-  return late >= 0 && late < LATE_MINUTES ? 'daily' : null;
+  if (row.daily === false || isDayOff(row, local.date)) return null;
+  return dueTime(row, local) ? 'daily' : null;
+}
+
+/** What to note once a call is taken, so its time is not rung twice. */
+function claimStamp(row, kind, now) {
+  const local = localNow(row.zone, now);
+  if (kind === 'daily') return `${local.date} ${dueTime(row, local)}`;
+  // A promised call also stands in for a reading time that comes right after it.
+  return stampOf({ date: local.date, minute: Math.min(1439, local.minute + 30) });
 }
 
 /** When to look at this person again: a result to read, a promised call, or the next daily one. */
@@ -114,19 +148,20 @@ export function nextWake(row, now = new Date()) {
   if (!row) return null;
   // Nothing else can happen until this call's result is in.
   if (row.lastStatus === 'ringing') return new Date(now.getTime() + 60000);
-  const times = [];
-  if (row.nextCallAt) times.push(new Date(row.nextCallAt).getTime());
-  if (row.daily !== false && isCallableTime(row.time)) {
+  const wakes = [];
+  if (row.nextCallAt) wakes.push(new Date(row.nextCallAt).getTime());
+  if (row.daily !== false) {
     const local = localNow(row.zone, now);
-    const [h, m] = row.time.split(':').map(Number);
-    const wait = h * 60 + m - local.minute;
-    const isOver = row.calledOn === local.date || row.readOn === local.date || wait <= -LATE_MINUTES;
     const startOfMinute = Math.floor(now.getTime() / 60000) * 60000;
-    let ahead = isOver ? 1 : 0;
-    while (ahead < 8 && isDayOff(row, local.date, ahead)) ahead += 1;
-    if (ahead < 8) times.push(startOfMinute + Math.max(0, wait + ahead * 1440) * 60000 + 1000);
+    for (let ahead = 0; ahead < 8; ahead += 1) {
+      if (isDayOff(row, local.date, ahead)) continue;
+      const times = ahead ? row.times.filter(isCallableTime) : timesLeft(row, local.date).filter((x) => local.minute - minuteOf(x) < LATE_MINUTES);
+      if (!times.length) continue;
+      wakes.push(startOfMinute + Math.max(0, minuteOf(times[0]) - local.minute + ahead * 1440) * 60000 + 1000);
+      break;
+    }
   }
-  return times.length ? new Date(Math.min(...times)) : null;
+  return wakes.length ? new Date(Math.min(...wakes)) : null;
 }
 export const wakeFor = (row, now = new Date()) => scheduleWake(row?.userId, nextWake(row, now), now);
 
@@ -244,7 +279,7 @@ export async function settleCall(store, row, now = new Date()) {
 // ---- Who asked to be called ----
 const practice = (globalThis.__mempaPracticeCalls ||= new Map());
 const toRow = (r) => ({
-  userId: r.user_id, number: r.phone, time: r.call_time, zone: r.time_zone, lang: r.lang, book: r.book, page: r.page, minutes: r.minutes,
+  userId: r.user_id, number: r.phone, times: r.call_time.split(','), zone: r.time_zone, lang: r.lang, book: r.book, page: r.page, minutes: r.minutes,
   readOn: r.read_on, calledOn: r.called_on, nextCallAt: r.next_call_at, lastStatus: r.last_status, lastReply: r.last_reply, daily: r.daily, lastAttempt: r.last_attempt, lastAt: r.last_at, tries: r.tries, bookId: r.book_id, daysOff: typeof r.days_off === 'string' ? JSON.parse(r.days_off) : r.days_off || [], devices: typeof r.devices === 'string' ? JSON.parse(r.devices) : r.devices || [],
 });
 
@@ -256,10 +291,10 @@ export async function callStore() {
       save: async (id, row) => void practice.set(id, { ...practice.get(id), ...row, userId: id }),
       remove: async (id) => void practice.delete(id),
       all: async () => [...practice.values()],
-      claim: async (row, kind, date) => {
+      claim: async (row, kind, stamp) => {
         const now = practice.get(row.userId);
-        if (!now || (kind === 'daily' ? now.calledOn === date : now.nextCallAt !== row.nextCallAt)) return false;
-        practice.set(row.userId, { ...now, calledOn: date, nextCallAt: null });
+        if (!now || (kind === 'daily' ? (now.calledOn || '') >= stamp : now.nextCallAt !== row.nextCallAt)) return false;
+        practice.set(row.userId, { ...now, calledOn: (now.calledOn || '') > stamp ? now.calledOn : stamp, nextCallAt: null });
         return true;
       },
     };
@@ -267,6 +302,7 @@ export async function callStore() {
   return sqlStore((await getMempaSqlClient()) || (await getLocalSql()));
 }
 
+/** call_time holds every reading time, as "08:00,13:00,21:00". */
 export function sqlStore(sql) {
   if (!sql) return null;
   return {
@@ -279,7 +315,7 @@ export function sqlStore(sql) {
       const n = { ...(old ? toRow(old) : {}), ...r };
       await sql`
         INSERT INTO mempa.phone_calls (user_id, phone, call_time, time_zone, lang, book, page, minutes, daily, read_on, called_on, next_call_at, last_status, last_reply, last_attempt, last_at, tries, book_id, devices, days_off)
-        VALUES (${id}, ${n.number}, ${n.time}, ${n.zone}, ${n.lang}, ${n.book}, ${n.page}, ${n.minutes}, ${n.daily !== false}, ${n.readOn || null}, ${n.calledOn || null}, ${n.nextCallAt || null}, ${n.lastStatus || null}, ${n.lastReply || null}, ${n.lastAttempt || null}, ${n.lastAt || null}, ${n.tries || 0}, ${n.bookId || ''}, ${JSON.stringify(n.devices || [])}::jsonb, ${JSON.stringify(n.daysOff || [])}::jsonb)
+        VALUES (${id}, ${n.number}, ${n.times.join(',')}, ${n.zone}, ${n.lang}, ${n.book}, ${n.page}, ${n.minutes}, ${n.daily !== false}, ${n.readOn || null}, ${n.calledOn || null}, ${n.nextCallAt || null}, ${n.lastStatus || null}, ${n.lastReply || null}, ${n.lastAttempt || null}, ${n.lastAt || null}, ${n.tries || 0}, ${n.bookId || ''}, ${JSON.stringify(n.devices || [])}::jsonb, ${JSON.stringify(n.daysOff || [])}::jsonb)
         ON CONFLICT (user_id) DO UPDATE SET phone = EXCLUDED.phone, call_time = EXCLUDED.call_time, time_zone = EXCLUDED.time_zone, lang = EXCLUDED.lang,
           book = EXCLUDED.book, page = EXCLUDED.page, minutes = EXCLUDED.minutes, daily = EXCLUDED.daily, read_on = EXCLUDED.read_on, called_on = EXCLUDED.called_on,
           next_call_at = EXCLUDED.next_call_at, last_status = EXCLUDED.last_status, last_reply = EXCLUDED.last_reply, last_attempt = EXCLUDED.last_attempt,
@@ -288,11 +324,11 @@ export function sqlStore(sql) {
     remove: async (id) => void (await sql`DELETE FROM mempa.phone_calls WHERE user_id = ${id}`),
     all: async () => (await sql`SELECT * FROM mempa.phone_calls LIMIT 500`).map(toRow),
     // Only one runner can take a call, even if two overlap.
-    claim: async (row, kind, date) => {
+    claim: async (row, kind, stamp) => {
       const rows =
         kind === 'daily'
-          ? await sql`UPDATE mempa.phone_calls SET called_on = ${date}, next_call_at = NULL WHERE user_id = ${row.userId} AND called_on IS DISTINCT FROM ${date} RETURNING user_id`
-          : await sql`UPDATE mempa.phone_calls SET next_call_at = NULL, called_on = ${date} WHERE user_id = ${row.userId} AND next_call_at IS NOT NULL RETURNING user_id`;
+          ? await sql`UPDATE mempa.phone_calls SET called_on = ${stamp}, next_call_at = NULL WHERE user_id = ${row.userId} AND COALESCE(called_on, '') COLLATE "C" < ${stamp} RETURNING user_id`
+          : await sql`UPDATE mempa.phone_calls SET next_call_at = NULL, called_on = GREATEST(COALESCE(called_on, '') COLLATE "C", ${stamp}) WHERE user_id = ${row.userId} AND next_call_at IS NOT NULL RETURNING user_id`;
       return rows.length > 0;
     },
   };
@@ -366,7 +402,7 @@ async function ringIfDue(from, saved, now) {
   // Their last call is still going, or its answer is on the way. Ringing now would lose it.
   if (row.lastStatus === 'ringing') return null;
   const kind = dueCall(row, now);
-  if (!kind || !(await from.claim(row, kind, localNow(row.zone, now).date))) return null;
+  if (!kind || !(await from.claim(row, kind, claimStamp(row, kind, now)))) return null;
   // A new day starts fresh. A second call after a missed one does not.
   if (kind === 'daily') await from.save(row.userId, { tries: 0 });
   const { status } = await ringPerson(from, row, now);

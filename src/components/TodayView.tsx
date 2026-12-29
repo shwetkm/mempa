@@ -1,8 +1,6 @@
 import { useMemo, useState } from 'react';
 import { BookMarked, BookOpen, FileText, Globe, Headphones, Mic, Minus, Phone, Plus } from 'lucide-react';
 import type {
-  AccountabilityCheckInRecord,
-  AccountabilityResolution,
   Book,
   CoachPreferences,
   DailyLogEntry,
@@ -18,11 +16,6 @@ import type {
   CallLogEntry,
   VoiceChatSession,
 } from '../types/mempa';
-import {
-  detectDueAccountabilityCheckIns,
-  type AccountabilityCheckInPrompt,
-} from '../lib/accountability';
-import { AccountabilityCheckInCard } from './AccountabilityCheckInCard';
 import type { PersonalizationProfile } from '../lib/personalizationMemory';
 import type { BookPick } from '../lib/bookPick';
 import type { ImportSourceTab } from './AddBookDialog';
@@ -31,7 +24,8 @@ import { detectIndicScriptClass } from '../lib/indicTypography';
 import { useT, useUiLang } from '../lib/uiText';
 import { BookThumb } from './BookThumb';
 import { CallLog } from './CallLog';
-import { shortTitle, spokenTime } from '../lib/mempaCall';
+import { shortTitle, spokenTime, spokenTimes } from '../lib/mempaCall';
+import { nextCallTime } from '../lib/callTimes';
 import { getLastSevenDays, getWeeklyMinutes, MAX_SESSION, MIN_SESSION, type SessionPlan } from '../lib/sessionPlan';
 import { DailyCall, type DailyCallProps } from './DailyCall';
 import { getRememberedIdeas } from './RememberedIdeas';
@@ -49,7 +43,6 @@ type TodayViewProps = {
   isSampleShelf: boolean;
   books: Book[];
   readingCommitments?: ReadingCommitment[];
-  accountabilityCheckIns?: AccountabilityCheckInRecord[];
   recalls: RecallSession[];
   userMemories?: UserMemory[];
   personalizationProfile?: PersonalizationProfile;
@@ -60,6 +53,8 @@ type TodayViewProps = {
   /** What the plan says after today */
   nextUp: { title: string; day: string; isTomorrow: boolean } | null;
   onOpenPlan: () => void;
+  /** The first book the plan cannot finish by its date */
+  lateBook: Book | null;
   /** One thing at a time for someone new. 'call': no call yet. 'own': tried the sample only. 'time': no daily time yet. */
   step: 'call' | 'own' | 'time' | null;
   /** Mempa rings on this screen, now */
@@ -74,16 +69,6 @@ type TodayViewProps = {
   dailyCall: DailyCallProps;
   onOpenBook: (bookId: string, autoListen?: boolean) => void;
   onSplitBookIntoParts?: (bookId: string, numParts: number, minutesPerPart: number) => void;
-  onOpenCommitment?: (book: Book) => void;
-  onResolveAccountabilityCheckIn?: (params: {
-    prompt: AccountabilityCheckInPrompt;
-    resolution: AccountabilityResolution;
-    newTargetDate?: string | null;
-    userNote?: string;
-    logObstacleToMemory?: boolean;
-  }) => void;
-  onUpdateReminderFrequency?: (freq: NonNullable<CoachPreferences['reminderFrequency']>) => void;
-  onTalkThroughCheckIn?: (prompt: AccountabilityCheckInPrompt) => void;
   onOpenLibrary?: () => void;
   onOpenTalk?: () => void;
   voiceState?: CompanionVoiceState;
@@ -121,12 +106,12 @@ export function TodayView({
   books,
   recalls,
   readingCommitments = [],
-  accountabilityCheckIns = [],
   personalizationProfile,
   pick,
   onSkipBook,
   nextUp,
   onOpenPlan,
+  lateBook,
   step,
   onRingMe,
   getPlan,
@@ -138,9 +123,6 @@ export function TodayView({
   dailyCall,
   onOpenBook,
   onSplitBookIntoParts,
-  onResolveAccountabilityCheckIn,
-  onUpdateReminderFrequency,
-  onTalkThroughCheckIn,
   onStartRecall,
   onOpenAddBook,
   onStartBlankShelf,
@@ -148,28 +130,6 @@ export function TodayView({
 }: TodayViewProps) {
   const t = useT();
   const activeLibrary = useMemo(() => books.filter((b) => !b.archived), [books]);
-
-  const dueCheckIns = useMemo(
-    () =>
-      detectDueAccountabilityCheckIns({
-        commitments: readingCommitments,
-        books: activeLibrary,
-        dailyLog,
-        readingSessions,
-        checkIns: accountabilityCheckIns,
-        coachPreferences,
-        knownPatterns: personalizationProfile?.patterns.map((p) => p.content) || [],
-      }),
-    [
-      readingCommitments,
-      activeLibrary,
-      dailyLog,
-      readingSessions,
-      accountabilityCheckIns,
-      coachPreferences,
-      personalizationProfile,
-    ],
-  );
 
   const readyIdea = useMemo(
     () => getRememberedIdeas(recalls, books).find((i) => i.ready && i.book) || null,
@@ -194,7 +154,9 @@ export function TodayView({
   const hasReadToday = days[6].minutes > 0;
   const lang = useUiLang();
   const plainLang = lang === 'hinglish' ? 'en' : lang;
-  const at = spokenTime(dailyCall.time, plainLang);
+  const at = spokenTimes(dailyCall.times, plainLang);
+  const next = nextCallTime(dailyCall.times, guidedSessions);
+  const saidNotToday = callLog.some((c) => c.outcome === 'no' && new Date(c.at).toDateString() === new Date().toDateString());
   const dayName = (date: Date, weekday: 'short' | 'long') =>
     new Intl.DateTimeFormat(`${plainLang === 'od' ? 'or' : plainLang}-IN`, { weekday }).format(date);
   // Not when Mempa is about to ask for it: seeing the answer first would spoil the asking.
@@ -240,7 +202,7 @@ export function TodayView({
             </button>
           </div>
         </section>
-        {dailyCall.enabled && <DailyCall key={dailyCall.time} {...dailyCall} />}
+        {dailyCall.enabled && <DailyCall key={dailyCall.times.join()} {...dailyCall} />}
       </div>
     );
   }
@@ -290,7 +252,9 @@ export function TodayView({
             <BookThumb book={book} showTitle />
             <div>
               <p className="today-when">
-                {hasReadToday
+                {hasReadToday && dailyCall.enabled && !next.isTomorrow && !saidNotToday
+                  ? t(`You have read today. Next time: ${spokenTime(next.time, plainLang)}`, `Aaj padh liya. Agla time: ${spokenTime(next.time, plainLang)}`)
+                  : hasReadToday
                   ? t('You have read today. More if you like.', 'Aaj padh liya. Mann ho toh aur.')
                   : dailyCall.enabled
                     ? t(`Your reading time: ${at}`, `Padhne ka time: ${at}`)
@@ -353,7 +317,7 @@ export function TodayView({
 
       {book && step === 'time' && (
         <section className="today-time">
-          <DailyCall key={dailyCall.time} {...dailyCall} />
+          <DailyCall key={dailyCall.times.join()} {...dailyCall} />
         </section>
       )}
 
@@ -361,9 +325,12 @@ export function TodayView({
         <section className="today-ahead">
           <p>
             {nextUp.isTomorrow ? t('Tomorrow', 'Kal') : nextUp.day}: <strong className={detectIndicScriptClass(nextUp.title)}>{shortTitle(nextUp.title)}</strong>
+            {lateBook && (
+              <small>{t(`“${shortTitle(lateBook.title)}” will not be finished in time.`, `“${shortTitle(lateBook.title)}” time par poori nahi hogi.`)}</small>
+            )}
           </p>
           <button type="button" className="recall-link" onClick={onOpenPlan}>
-            {t('See your plan', 'Apna plan dekho')}
+            {lateBook ? t('Change your plan', 'Plan badlo') : t('See your plan', 'Apna plan dekho')}
           </button>
         </section>
       )}
@@ -397,31 +364,10 @@ export function TodayView({
           </ol>
           {weekly.lastWeek > 0 && <p>{t(`The week before: ${weekly.lastWeek}`, `Pichhle hafte: ${weekly.lastWeek}`)}</p>}
         </section>
-        {book && step !== 'time' && <DailyCall key={dailyCall.time} {...dailyCall} />}
+        {book && step !== 'time' && <DailyCall key={dailyCall.times.join()} {...dailyCall} />}
       </div>
 
       <CallLog calls={callLog} sittings={guidedSessions} conversations={conversations} onClear={onClearCallLog} />
-
-      {dueCheckIns.length > 0 && (
-        <details className="today-more">
-          <summary>
-            {t('Need to change your plan?', 'Plan badalna hai?')}
-          </summary>
-          {dueCheckIns.length > 0 &&
-            onResolveAccountabilityCheckIn &&
-            onUpdateReminderFrequency &&
-            onTalkThroughCheckIn && (
-              <AccountabilityCheckInCard
-                prompts={dueCheckIns}
-                coachPreferences={coachPreferences}
-                onResolveCheckIn={onResolveAccountabilityCheckIn}
-                onUpdateReminderFrequency={onUpdateReminderFrequency}
-                onOpenReader={(bookId) => onOpenBook(bookId, false)}
-                onTalkThroughCheckIn={onTalkThroughCheckIn}
-              />
-            )}
-        </details>
-      )}
     </div>
   );
 }

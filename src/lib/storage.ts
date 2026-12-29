@@ -1,5 +1,6 @@
 import type { Book, MempaReadState, RecallSession, ReviewEvent, ReviewSchedule, UserMemory } from '../types/mempa';
 import { createDemoState } from '../data/demoLibrary';
+import { noteUnsaved } from './cloudSync';
 import { createSarvamDemoState, DEMO_BOOK_ID } from '../data/sarvamDemoLibrary';
 import { DEFAULT_COACH_PREFERENCES, getBookCollectionIds, inferSourceType } from './coach';
 import { createFreshDailyQuests, syncStreakAndQuests, todayKey } from './gamification';
@@ -107,6 +108,7 @@ const PERSONAL_KEYS = ['mempa_daily_call_v1', 'mempa_call_once_v1', 'mempa_no_ph
 
 export function openLibraryOf(accountId: string) {
   account = accountId;
+  isInCloud = false;
   try {
     const last = window.localStorage.getItem(ACCOUNT_KEY);
     if (last && last !== accountId) PERSONAL_KEYS.forEach((k) => window.localStorage.removeItem(k));
@@ -135,9 +137,24 @@ export function claimOldLibrary(): boolean {
   clearLegacyStorageKeys();
   return true;
 }
+/** Signed in with a working cloud: the library lives there, and this browser keeps only what is not saved yet. */
+let isInCloud = false;
+export const setInCloud = (isOn: boolean) => {
+  isInCloud = isOn;
+};
+/** The full copy earlier versions kept. It goes once the cloud has everything in it. */
+export function dropBrowserCopy() {
+  try {
+    if (isInCloud && account) window.localStorage.removeItem(libraryKey());
+  } catch {
+    // Nothing was kept.
+  }
+}
+
 /** A cloud copy goes through the same clean-up as a saved one. */
 export function adoptSnapshot(snapshot: MempaReadState): MempaReadState {
-  const raw = JSON.stringify(snapshot);
+  const raw = toSaved(snapshot);
+  if (isInCloud) return loadMempaState(raw);
   try {
     window.localStorage.setItem(libraryKey(), raw);
   } catch {
@@ -150,7 +167,7 @@ export function adoptSnapshot(snapshot: MempaReadState): MempaReadState {
 /** The saved library as this tab last read or wrote it. Anything else there came from another tab. */
 let lastSeen: string | null = null;
 export function hasOtherTabSaved(): boolean {
-  if (!account) return false;
+  if (!account || isInCloud) return false;
   try {
     const raw = window.localStorage.getItem(libraryKey());
     return raw !== null && raw !== lastSeen;
@@ -381,6 +398,7 @@ export function loadSarvamDemoState(): MempaReadState {
     if (raw) {
       const parsed = JSON.parse(raw) as MempaReadState;
       if (parsed && Array.isArray(parsed.books) && parsed.books.length > 0) {
+        parsed.books = parsed.books.map(withOpenText);
         // The demo once came with a shelf of samples. Visitors from then get today's one book and keep what they added.
         if (!parsed.books.some((b) => b.id === DEMO_BOOK_ID) && parsed.books.some((b) => isSampleBook(b.id))) {
           const own = parsed.books.filter((b) => !isSampleBook(b.id));
@@ -429,43 +447,64 @@ export const loadGuestLibrary = (): MempaReadState | null =>
 
 export function saveSarvamDemoState(state: MempaReadState): SaveStateResult {
   try {
-    window.localStorage.setItem(SARVAM_DEMO_STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(SARVAM_DEMO_STORAGE_KEY, toSaved(state));
     return { ok: true };
   } catch {
     return { ok: false, warning: 'Could not save demo workspace locally.' };
   }
 }
 
+/** The open chapter's text is also on the book itself. Written once, a library takes half the space. */
+function toSaved(state: MempaReadState): string {
+  const books = state.books.map((b) => {
+    const open = b.chapters?.find((c) => c.id === b.activeChapterId) || b.chapters?.[0];
+    const isCopy = open?.blocks && (open.blocks === b.blocks || JSON.stringify(open.blocks) === JSON.stringify(b.blocks));
+    return isCopy ? { ...b, blocks: [] } : b;
+  });
+  return JSON.stringify({ ...state, books });
+}
+/** Puts the open chapter's text back. */
+const withOpenText = (book: Book): Book =>
+  book.blocks?.length ? book : { ...book, blocks: (book.chapters?.find((c) => c.id === book.activeChapterId) || book.chapters?.[0])?.blocks || [] };
+
+/** The guest library shares this browser's space. One saved before text was written once can give some back. */
+function shrinkGuestCopy() {
+  try {
+    const raw = window.localStorage.getItem(SARVAM_DEMO_STORAGE_KEY);
+    if (!raw) return;
+    const small = toSaved(JSON.parse(raw));
+    if (small.length < raw.length) window.localStorage.setItem(SARVAM_DEMO_STORAGE_KEY, small);
+  } catch {
+    // It stays as it was.
+  }
+}
+
+/** For guests, and for a copy of Mempa running without a database. */
 export function saveMempaState(state: MempaReadState): SaveStateResult {
   if (!account) return { ok: true };
+  if (isInCloud) return { ok: noteUnsaved(state) };
+  const put = (raw: string) => {
+    window.localStorage.setItem(libraryKey(), raw);
+    lastSeen = raw;
+  };
+  const full = toSaved(state);
   try {
-    const serialized = JSON.stringify(state);
-    window.localStorage.setItem(libraryKey(), serialized);
-    lastSeen = serialized;
-    if (serialized.length > 3_800_000) {
-      return {
-        ok: true,
-        warning: 'Local browser storage is nearly full. Export a JSON backup in Settings soon.',
-      };
-    }
+    put(full);
     return { ok: true };
   } catch {
-    try {
-      const compact = JSON.stringify(createCompactStateForStorage(state));
-      window.localStorage.setItem(libraryKey(), compact);
-      lastSeen = compact;
-      return {
-        ok: true,
-        warning:
-          'Browser storage was full, so large scanned images were compacted to keep your reading progress, notes, and recalls safely saved.',
-      };
-    } catch {
-      return {
-        ok: false,
-        warning:
-          'Browser storage is full — recent changes could not be saved locally. Export a JSON backup or remove an old scanned book.',
-      };
-    }
+    shrinkGuestCopy();
+  }
+  try {
+    put(full);
+    return { ok: true };
+  } catch {
+    // Still no room.
+  }
+  try {
+    put(toSaved(createCompactStateForStorage(state)));
+    return { ok: true, warning: 'Browser storage was full, so large scanned images were compacted to keep your reading progress, notes, and recalls safely saved.' };
+  } catch {
+    return { ok: false, warning: 'Browser storage is full — recent changes could not be saved locally. Export a JSON backup or remove an old scanned book.' };
   }
 }
 

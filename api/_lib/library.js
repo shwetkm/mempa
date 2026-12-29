@@ -3,7 +3,8 @@
  * everything else, such as shelves, goals and notes (mempa.library_state).
  * A book leaves only when the reader removes it, and even then its row is marked, not deleted.
  */
-const PAGE_CHARS = 2_500_000;
+/** A reply can hold 4.5 MB. Counted in bytes: a Hindi letter takes three. */
+const PAGE_BYTES = 2_500_000;
 
 /** The same tables as db/migrations/0012_mempa_library_items.sql */
 async function createTables(sql) {
@@ -114,13 +115,13 @@ export async function readLibrary(sql, userId, after = '', have = '') {
   if (!state) return { found: false };
   if (have && have === iso(state.updated_at)) return { found: true, isSame: true, updatedAt: have };
   const sizes = await sql`
-    SELECT id, length(data::text) AS size FROM mempa.library_items
+    SELECT id, octet_length(data::text) AS size FROM mempa.library_items
     WHERE user_id = ${userId} AND deleted_at IS NULL AND id COLLATE "C" > ${after}
     ORDER BY id COLLATE "C"`;
   const ids = [];
-  let total = after ? 0 : JSON.stringify(state.data).length;
+  let total = after ? 0 : Buffer.byteLength(JSON.stringify(state.data));
   for (const row of sizes) {
-    if (ids.length && total + Number(row.size) > PAGE_CHARS) break;
+    if (ids.length && total + Number(row.size) > PAGE_BYTES) break;
     ids.push(row.id);
     total += Number(row.size);
   }

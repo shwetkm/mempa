@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { minuteOf } from '../lib/callTimes';
 import { pageAlertState, turnOnPageAlert, type AlertState } from '../lib/pageAlert';
 import { addPhoneDevice, getPhoneStatus, ringPhoneNow, savePhoneCall, stopPhoneCall, updatePhoneCall, type PhoneDetails, type PhoneError, type PhoneStatus } from '../lib/phoneCall';
 
@@ -7,7 +8,6 @@ const HANDLED_KEY = 'mempa_phone_answer_v1';
 const FRESH_MS = 10 * 60_000;
 
 const minutesNow = () => new Date().getHours() * 60 + new Date().getMinutes();
-const minutesOf = (time: string) => Number(time.split(':')[0]) * 60 + Number(time.split(':')[1]);
 
 /** The phone call and this screen are one conversation: a "yes" on the phone opens the book here. */
 export function usePhoneCall({ isSignedIn, isOn, details, onYes }: { isSignedIn: boolean; isOn: boolean; details: PhoneDetails; onYes: () => void }) {
@@ -32,14 +32,14 @@ export function usePhoneCall({ isSignedIn, isOn, details, onYes }: { isSignedIn:
   // Watch closely while the phone rings, now and then around a booked call, and not at all otherwise.
   const isRinging = saved?.lastStatus === 'ringing';
   const hasCall = Boolean(saved);
-  const callTime = saved?.daily ? saved.time : '';
+  const callTimes = saved?.daily ? saved.times.join() : '';
   const nextCallAt = saved?.nextCallAt || '';
   useEffect(() => {
     if (!hasCall) return;
     let isGone = false;
     const isNear = () => {
-      const sinceDaily = callTime ? minutesNow() - minutesOf(callTime) : -1;
-      return isRinging || (sinceDaily >= 0 && sinceDaily < 40) || (Boolean(nextCallAt) && Date.now() >= new Date(nextCallAt).getTime());
+      const isAfterCall = callTimes.split(',').some((x) => x && minutesNow() >= minuteOf(x) && minutesNow() - minuteOf(x) < 40);
+      return isRinging || isAfterCall || (Boolean(nextCallAt) && Date.now() >= new Date(nextCallAt).getTime());
     };
     const timer = window.setInterval(
       () => {
@@ -62,7 +62,7 @@ export function usePhoneCall({ isSignedIn, isOn, details, onYes }: { isSignedIn:
       window.clearInterval(timer);
       navigator.serviceWorker?.removeEventListener('message', onMessage);
     };
-  }, [hasCall, isRinging, callTime, nextCallAt]);
+  }, [hasCall, isRinging, callTimes, nextCallAt]);
 
   // The notification can also be blocked or removed in browser settings, so look again on each visit.
   const [pageAlert, setPageAlert] = useState<AlertState>('none');
@@ -93,10 +93,10 @@ export function usePhoneCall({ isSignedIn, isOn, details, onYes }: { isSignedIn:
     const timer = window.setTimeout(() => {
       const next = JSON.parse(key) as PhoneDetails;
       if (!next.book) return;
-      (callTime && !isOn ? stopPhoneCall() : updatePhoneCall(next)).then(setStatus).catch(() => {});
+      (callTimes && !isOn ? stopPhoneCall() : updatePhoneCall(next)).then(setStatus).catch(() => {});
     }, 4000);
     return () => window.clearTimeout(timer);
-  }, [key, isOn, hasCall, callTime]);
+  }, [key, isOn, hasCall, callTimes]);
 
   const run = useCallback(async (work: () => Promise<PhoneStatus>) => {
     setBusy(true);
@@ -119,7 +119,7 @@ export function usePhoneCall({ isSignedIn, isOn, details, onYes }: { isSignedIn:
     details,
     hasDaily: status?.mode === 'on' && Boolean(saved?.daily),
     ringNow: (phone: string) => run(() => ringPhoneNow(phone, details)),
-    saveDaily: (phone: string, time = details.time) => run(() => savePhoneCall(phone, { ...details, time })),
+    saveDaily: (phone: string, times = details.times) => run(() => savePhoneCall(phone, { ...details, times })),
     isRinging: Boolean(ringingAt),
     dismissRing: () => setDismissedAt(ringingAt),
     pageAlert,

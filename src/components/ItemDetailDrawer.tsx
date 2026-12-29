@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useT } from '../lib/uiText';
 import {
   Archive,
   ArchiveRestore,
@@ -88,6 +89,7 @@ export function ItemDetailDrawer({
   onUpdateBookTags,
   onDeleteBook,
 }: ItemDetailDrawerProps) {
+  const t = useT();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const titleId = useId();
 
@@ -236,7 +238,7 @@ export function ItemDetailDrawer({
           </div>
 
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', paddingBlockEnd: '0.45rem' }}>
-            {onOpenCommitment && (
+            {onOpenCommitment && !book.finished && (
               <button
                 type="button"
                 className="btn btn-soft btn-sm"
@@ -245,7 +247,7 @@ export function ItemDetailDrawer({
                   onOpenCommitment(book);
                 }}
               >
-                <Calendar size={13} /> {activeCommitment ? 'Manage commitment' : 'Commit to finish'}
+                <Calendar size={13} /> {activeCommitment ? t('Change your plan', 'Plan badlo') : t('Add to your plan', 'Plan mein daalo')}
               </button>
             )}
             <button

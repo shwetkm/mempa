@@ -2,7 +2,7 @@
  * The time someone said, as "HH:MM", in any of Mempa's languages. The model usually fills this in, but not always.
  * Without a word for the part of the day, an hour is taken as evening, which is when people ask to be called.
  */
-const MORNING = /\bam\b|\ba\.m|morning|subah|सुबह|सकाळ|সকাল|સવાર|ਸਵੇਰ|ସକାଳ|காலை|ఉదయ|ಬೆಳಿಗ್ಗೆ|ಬೆಳಗ್ಗೆ|രാവിലെ/iu;
+export const MORNING = /\bam\b|\ba\.m|morning|subah|सुबह|सकाळ|সকাল|સવાર|ਸਵੇਰ|ସକାଳ|காலை|ఉదయ|ಬೆಳಿಗ್ಗೆ|ಬೆಳಗ್ಗೆ|രാവിലെ/iu;
 const CLOCK = /(?<![\d:])(\d{1,2})(?::([0-5]\d))?(?![\d:])/u;
 
 export function spokenClockTime(text) {

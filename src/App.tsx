@@ -1,8 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Mic, X } from 'lucide-react';
 import type {
-  AccountabilityCheckInRecord,
-  AccountabilityResolution,
   AppTheme,
   AssistantConversation,
   Book,
@@ -66,6 +64,8 @@ import {
   loadSarvamDemoState,
   saveMempaState,
   hasOtherTabSaved,
+  setInCloud,
+  dropBrowserCopy,
   saveSarvamDemoState,
 } from './lib/storage';
 import { deletePdfBinary } from './lib/pdfStore';
@@ -77,7 +77,7 @@ import {
   getCurrentWeekKey,
 } from './lib/coach';
 import { mergeLibrary } from './lib/mergeLibrary';
-import { getLastSyncedAt, pullCloudSnapshot, pullIfNewer, pushCloudSnapshot, setSyncAccount } from './lib/cloudSync';
+import { getLastSyncedAt, pullCloudSnapshot, pullIfNewer, addUnsaved, pushCloudSnapshot, setSyncAccount } from './lib/cloudSync';
 import { requestNotificationPermission, sendReadingReminderNotification } from './lib/notifications';
 import { getChapterPages } from './lib/chapterNav';
 import {
@@ -94,6 +94,7 @@ import {
   RHYTHM_MEMORY_ID,
   SHORT_PART_REASON,
   shouldRing,
+  MIN_SESSION,
   type SessionPlan,
 } from './lib/sessionPlan';
 import { MEMPA_VOICE, toCode } from './lib/languages';
@@ -121,7 +122,7 @@ import { isBookDueNow, RECALL_PASS_THRESHOLD } from './lib/srs';
 import { PrimaryNavShell } from './components/PrimaryNavShell';
 import { TodayView } from './components/TodayView';
 import { BookshelfView } from './components/BookshelfView';
-import { CommitmentPlannerModal } from './components/CommitmentPlannerModal';
+import { BookPlanDialog } from './components/BookPlanDialog';
 import { BacklogResetModal, type BacklogDecision } from './components/BacklogResetModal';
 import { HowToReadDialog } from './components/HowToReadDialog';
 import { ReadyDialog } from './components/ReadyDialog';
@@ -166,10 +167,10 @@ import { enforceEpistemicHonesty } from './lib/memoryEngine';
 import { startNewCameraSitting } from './lib/cameraChoice';
 import { createPaperBook } from './lib/paperBook';
 import { advancePdfProgress } from './lib/pdfProgress';
-import type { AccountabilityCheckInPrompt } from './lib/accountability';
 import { PlannerView } from './components/PlannerView';
 import { PutOffDialog, type PutOffAnswer } from './components/PutOffDialog';
 import { minutesLeftNow } from './lib/minutesLeft';
+import { getCallTimes, withTime } from './lib/callTimes';
 import { buildReadingPlan, dateKey, fromKey, groupGoals, minutesThatFit, isPuttingOff, learnDailyMinutes, NO_PLANNER, PUT_OFF_LIMIT, SHORT_PART, suggestDayOff } from './lib/readingPlan';
 import { AddBookDialog, type ImportSourceTab } from './components/AddBookDialog';
 import { callLine } from './lib/mempaCall';
@@ -267,10 +268,7 @@ export default function App() {
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [readerJumpTarget, setReaderJumpTarget] = useState<ReaderJumpTarget | null>(null);
 
-  const [commitmentModalState, setCommitmentModalState] = useState<{
-    bookId: string | null;
-    justAdded: boolean;
-  }>({ bookId: null, justAdded: false });
+  const [planBookId, setPlanBookId] = useState<string | null>(null);
   const [voiceSelectedPassage, setVoiceSelectedPassage] = useState('');
   const [namedBook, setNamedBook] = useState<string | null>(null);
   /** Moved to a later day three times: time to ask why */
@@ -286,10 +284,6 @@ export default function App() {
   const [synthesizingTheme, setSynthesizingTheme] = useState<string | null>(null);
   const [refreshingPersonalization, setRefreshingPersonalization] = useState(false);
   const lastAutoDistillRef = useRef<Map<string, number>>(new Map());
-  const commitmentModalBook = state.books.find((b) => b.id === commitmentModalState.bookId) || null;
-  const commitmentModalExisting = commitmentModalBook
-    ? getActiveCommitmentForBook(state.readingCommitments, commitmentModalBook.id)
-    : null;
   const [addBookState, setAddBookState] = useState<{
     open: boolean;
     mode: ImportSourceTab;
@@ -344,6 +338,10 @@ export default function App() {
   const [notices, setNotices] = useState<CalmNotice[]>([]);
   const queuedNoticesRef = useRef<Array<Omit<CalmNotice, 'id'>>>([]);
   const cloudSyncTimerRef = useRef<number | null>(null);
+  /** Sends the latest changes now instead of in a moment */
+  const sendNowRef = useRef<() => void>(() => undefined);
+  const [cannotOpen, setCannotOpen] = useState(false);
+  const [openTry, setOpenTry] = useState(0);
   const failedSavesRef = useRef(0);
   /** Taken from another tab, which has already saved it */
   const adoptedRef = useRef<MempaReadState | null>(null);
@@ -448,10 +446,18 @@ export default function App() {
     if (isKnownHere) showLibraryRef.current(loadMempaState(), accountId);
     const syncedAt = getLastSyncedAt();
     let isCurrent = true;
+    setCannotOpen(false);
     void pullCloudSnapshot().then((cloud) => {
       if (!isCurrent) return;
+      // Showing an empty shelf here would look as if everything was gone.
+      if (cloud.error && !isKnownHere) {
+        setCannotOpen(true);
+        return;
+      }
+      setInCloud(cloud.configured && !cloud.error);
+      if (cloud.configured && !cloud.error) cloud.snapshot = addUnsaved(cloud.snapshot || null, cloud.updatedAt || null) || undefined;
       const isNewer = Boolean(cloud.updatedAt && syncedAt && Date.parse(cloud.updatedAt) > Date.parse(syncedAt));
-      if (cloud.found && cloud.snapshot && Array.isArray(cloud.snapshot.books)) {
+      if (cloud.snapshot && Array.isArray(cloud.snapshot.books)) {
         if (!isKnownHere) showLibraryRef.current(adoptSnapshot(cloud.snapshot), accountId);
         else {
           const here = stateRef.current;
@@ -472,7 +478,7 @@ export default function App() {
     return () => {
       isCurrent = false;
     };
-  }, [accountId, authLoading]);
+  }, [accountId, authLoading, openTry]);
 
   // An empty shelf has one useful question, on every visit until it is answered.
   const isShelfEmpty = isLibrarySettled && state.books.length === 0;
@@ -513,21 +519,24 @@ export default function App() {
       return;
     }
     const res = isSarvamDemoUser ? saveSarvamDemoState(state) : saveMempaState(state);
-    if (res.warning) {
-      setStorageWarning(res.warning);
-    }
+    setStorageWarning(res.warning || null);
     // Guests all share one demo identity, so their activity never leaves this browser.
     if (canUploadRef.current && !isSarvamDemoUser) {
       if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current);
-      cloudSyncTimerRef.current = window.setTimeout(() => {
+      const sendNow = () => {
+        if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current);
+        sendNowRef.current = () => undefined;
         void pushCloudSnapshot(state, (result) => {
+          if (result.synced) dropBrowserCopy();
           if (result.newer) setState((now) => mergeLibrary(result.newer!, now, result.since || ''));
           failedSavesRef.current = result.error ? failedSavesRef.current + 1 : 0;
           if (failedSavesRef.current === 3) {
             enqueueNotice(t('Your library is not backing up right now', 'Library ka backup abhi nahi ho raha'), t('It is safe in this browser. Mempa keeps trying.', 'Is browser mein safe hai. Mempa koshish karta rahega.'));
           }
         });
-      }, 4500);
+      };
+      sendNowRef.current = sendNow;
+      cloudSyncTimerRef.current = window.setTimeout(sendNow, 3000);
     }
   }, [state, isSarvamDemoUser, isLibraryReady]);
 
@@ -536,7 +545,8 @@ export default function App() {
     if (!isLibraryReady || isSarvamDemoUser) return;
     let askedAt = Date.now();
     const look = () => {
-      if (document.visibilityState === 'hidden' || !canUploadRef.current || Date.now() - askedAt < 20_000) return;
+      if (document.visibilityState === 'hidden') sendNowRef.current();
+      if (document.visibilityState === 'hidden' || !canUploadRef.current || Date.now() - askedAt < 5000) return;
       askedAt = Date.now();
       void pullIfNewer().then((cloud) => {
         if (cloud && canUploadRef.current) setState((now) => mergeLibrary(cloud.snapshot, now, cloud.since));
@@ -544,7 +554,9 @@ export default function App() {
     };
     document.addEventListener('visibilitychange', look);
     window.addEventListener('focus', look);
+    window.addEventListener('pagehide', look);
     return () => {
+      window.removeEventListener('pagehide', look);
       document.removeEventListener('visibilitychange', look);
       window.removeEventListener('focus', look);
     };
@@ -592,7 +604,7 @@ export default function App() {
         setActiveTab('today');
       } else if (hash.startsWith('read/')) {
         const id = decodeURIComponent(hash.slice(5));
-        if (state.books.some((b) => b.id === id)) {
+        if (stateRef.current.books.some((b) => b.id === id)) {
           setActiveBookId(id);
           setActiveTab('reader');
         }
@@ -605,7 +617,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !authSession.authenticated) return;
+    // Until the library is here, the address still says which page to open.
+    if (typeof window === 'undefined' || !isLibraryReady) return;
     const targetHash =
       activeTab === 'reader' && activeBookId
         ? `#/read/${encodeURIComponent(activeBookId)}`
@@ -613,7 +626,7 @@ export default function App() {
     if (window.location.hash !== targetHash) {
       window.history.replaceState(null, '', targetHash);
     }
-  }, [activeTab, activeBookId, authSession.authenticated]);
+  }, [activeTab, activeBookId, isLibraryReady]);
 
 
   // Open shared Discuss Mode links (?share=...) directly in Reader with Discuss Mode active
@@ -2647,65 +2660,6 @@ export default function App() {
     );
   };
 
-  const handleTogglePauseCommitment = (commitmentId: string) => {
-    const now = new Date().toISOString();
-    let nextStatus: 'active' | 'paused' = 'paused';
-    setState((prev) => ({
-      ...prev,
-      readingCommitments: (prev.readingCommitments || []).map((c) => {
-        if (c.id !== commitmentId) return c;
-        nextStatus = c.status === 'paused' ? 'active' : 'paused';
-        return { ...c, status: nextStatus, updatedAt: now };
-      }),
-    }));
-    enqueueNotice(nextStatus === 'paused' ? 'Commitment paused' : 'Commitment resumed');
-  };
-
-  const handleRescheduleCommitment = (commitmentId: string, newTargetDate: string) => {
-    const now = new Date().toISOString();
-    setState((prev) => ({
-      ...prev,
-      readingCommitments: (prev.readingCommitments || []).map((c) =>
-        c.id === commitmentId
-          ? {
-              ...c,
-              targetDate: newTargetDate,
-              ...withLoggedTargetMove(c, newTargetDate, 'modal', now, true),
-              updatedAt: now,
-            }
-          : c,
-      ),
-    }));
-    enqueueNotice('Commitment rescheduled', `New target date: ${newTargetDate}`);
-  };
-
-  const handleCancelCommitment = (commitmentId: string) => {
-    const now = new Date().toISOString();
-    setState((prev) => {
-      const target = (prev.readingCommitments || []).find((c) => c.id === commitmentId);
-      return {
-        ...prev,
-        readingCommitments: (prev.readingCommitments || []).map((c) =>
-          c.id === commitmentId ? { ...c, status: 'cancelled', updatedAt: now } : c,
-        ),
-        books: target
-          ? prev.books.map((b) => (b.id === target.bookId && b.planned ? { ...b, planned: false } : b))
-          : prev.books,
-      };
-    });
-    enqueueNotice('Commitment cancelled', 'Your reading history and notes remain safe.');
-  };
-
-  const handleSaveToWaiting = (bookId: string) => {
-    setState((prev) => ({
-      ...prev,
-      books: prev.books.map((b) =>
-        b.id === bookId ? { ...b, planned: false, archived: false } : b,
-      ),
-    }));
-    enqueueNotice('Saved quietly to Waiting');
-  };
-
   // Reader Bookmarks handlers (Milestone 2)
   const handleToggleBookmark = (
     bookId: string,
@@ -3551,90 +3505,6 @@ export default function App() {
     );
   };
 
-  // Accountability Check-In Resolution & Conversational Rescheduling (Milestone 4)
-  const handleResolveAccountabilityCheckIn = (params: {
-    prompt: AccountabilityCheckInPrompt;
-    resolution: AccountabilityResolution;
-    newTargetDate?: string | null;
-    userNote?: string;
-    logObstacleToMemory?: boolean;
-  }) => {
-    const now = new Date().toISOString();
-    const today = localDateIso(0);
-    const { prompt, resolution, newTargetDate, userNote, logObstacleToMemory } = params;
-
-    const record: AccountabilityCheckInRecord = {
-      id: `checkin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      commitmentId: prompt.commitment.id,
-      bookId: prompt.book.id,
-      checkinDate: today,
-      triggerReason: prompt.triggerReason,
-      resolution,
-      userNote,
-      previousTargetDate: prompt.commitment.targetDate,
-      newTargetDate: newTargetDate ?? prompt.commitment.targetDate,
-      createdAt: now,
-    };
-
-    setState((prev) => {
-      let nextCommitments = prev.readingCommitments || [];
-      if (resolution === 'rescheduled' && newTargetDate !== undefined) {
-        nextCommitments = nextCommitments.map((c) =>
-          c.id === prompt.commitment.id
-            ? {
-                ...c,
-                targetDate: newTargetDate,
-                ...withLoggedTargetMove(c, newTargetDate, 'checkin', now, true),
-                updatedAt: now,
-              }
-            : c,
-        );
-      } else if (resolution === 'paused') {
-        nextCommitments = nextCommitments.map((c) =>
-          c.id === prompt.commitment.id ? { ...c, status: 'paused', updatedAt: now } : c,
-        );
-      }
-
-      let nextStructuredMemories = prev.structuredMemories || [];
-      if (logObstacleToMemory && userNote?.trim()) {
-        const obsMem: StructuredMemoryItem = {
-          id: `smem-obs-${Date.now()}`,
-          category: 'personal',
-          profileFacet: 'pattern',
-          origin: 'user_said',
-          epistemicStage: 'understood',
-          content: `Reading blocker on “${prompt.book.title}”: ${userNote.trim()}`,
-          evidenceQuote: userNote.trim(),
-          sourceBookId: prompt.book.id,
-          sourceBookTitle: prompt.book.title,
-          confidence: 1.0,
-          userConfirmed: true,
-          createdAt: now,
-          updatedAt: now,
-        };
-        nextStructuredMemories = [obsMem, ...nextStructuredMemories];
-      }
-
-      return {
-        ...prev,
-        readingCommitments: nextCommitments,
-        structuredMemories: nextStructuredMemories,
-        accountabilityCheckIns: [record, ...(prev.accountabilityCheckIns || [])].slice(0, 80),
-      };
-    });
-
-    if (resolution === 'rescheduled') {
-      enqueueNotice('Plan rescheduled calmly', newTargetDate ? `New target: ${newTargetDate}` : undefined);
-      if ((prompt.commitment.rescheduleCount || 0) >= 1) {
-        void maybeAutoRefreshPersonalization('repeated_reschedule');
-      }
-    } else if (resolution === 'paused') {
-      enqueueNotice('Commitment paused', 'Resume anytime without guilt.');
-    } else if (resolution === 'logged_obstacle') {
-      enqueueNotice('Saved to your Memory patterns', 'Mempa will factor this into future plans.');
-    }
-  };
-
   const currentVoiceSurface: VoiceCompanionSurface =
     activeTab === 'reader'
       ? 'reader'
@@ -3667,6 +3537,10 @@ export default function App() {
     ? getStatedNotes(state.structuredMemories || [], state.userMemories || [])
     : [];
   const planner = state.readingPlanner || NO_PLANNER;
+  const callTimes = getCallTimes(state.goal);
+  const isCallOn = Boolean(coachPreferences.notificationsEnabled) && coachPreferences.reminderFrequency !== 'off';
+  /** One sitting for each reading time */
+  const sittingsADay = isCallOn ? callTimes.length : 1;
   const getPlan = (asked: Book, now?: Date): SessionPlan => {
     const book = { ...asked, minutesLeft: minutesLeftNow(asked) };
     const suggested = planNextSession({ sessions: guidedSessions, book, notes: statedNotes, now });
@@ -3674,7 +3548,8 @@ export default function App() {
     if (planner.short?.includes(book.id) && !hasDate && suggested.minutes > SHORT_PART) return { ...suggested, minutes: SHORT_PART, reason: SHORT_PART_REASON };
     if (planner.minutesPerDay === null || suggested.minutes === Math.ceil(book.minutesLeft)) return suggested;
     // A length the reader set in their plan is theirs. Mempa only stops where the book does.
-    return { ...suggested, minutes: Math.min(planner.minutesPerDay, Math.max(3, Math.ceil(book.minutesLeft || planner.minutesPerDay))), reason: PLANNED_MINUTES_REASON };
+    const each = Math.max(MIN_SESSION, Math.round(planner.minutesPerDay / sittingsADay));
+    return { ...suggested, minutes: Math.min(each, Math.max(3, Math.ceil(book.minutesLeft || each))), reason: PLANNED_MINUTES_REASON };
   };
 
   // ---- What to read: one choice, shared by Today, the daily call and the voice agent ----
@@ -3693,14 +3568,19 @@ export default function App() {
 
   // ---- The reading plan: the same ranking, laid out over the days ahead ----
   const usualMinutes = planNextSession({ sessions: guidedSessions, book: null, notes: statedNotes, now: fromKey(dateKey(new Date())) }).minutes;
-  const learnedMinutes = learnDailyMinutes(guidedSessions, usualMinutes, findStatedLimit(statedNotes));
+  const statedLimit = findStatedLimit(statedNotes);
+  const learnedMinutes = learnDailyMinutes(guidedSessions, usualMinutes, statedLimit);
+  // Learned from single sittings, so a day holds one for each reading time. A limit they stated stays the limit.
+  const daySittings = statedLimit === null ? sittingsADay : 1;
+  const dayMinutes = { weekday: learnedMinutes.weekday * daySittings, weekend: learnedMinutes.weekend * daySittings };
   const minutesReadToday = getLastSevenDays(state.readingSessions || [], guidedSessions)[6].minutes;
   const planParams = (excludeId?: string) => ({
     ranked: rankBooks({ ...pickParams, excludeId }),
     commitments: pickParams.commitments,
     settings: planner,
-    minutes: learnedMinutes,
+    minutes: dayMinutes,
     minutesReadToday,
+    sittings: sittingsADay,
   });
   const getReadingPlan = (excludeId?: string) => buildReadingPlan(planParams(excludeId));
   const readingPlan = getReadingPlan();
@@ -3749,7 +3629,7 @@ export default function App() {
               bookId,
               scopeType: 'whole_item',
               scopeLabel: 'Whole item',
-              targetMinutesPerSession: settings.minutesPerDay ?? learnedMinutes.weekday,
+              targetMinutesPerSession: settings.minutesPerDay ?? dayMinutes.weekday,
               cadence: 'daily',
               preferredTimeWindow: '',
               targetDate: by,
@@ -3983,9 +3863,18 @@ export default function App() {
   }, [sessionUserId]);
 
   // ---- The daily call ----
-  const callTime = state.goal.ritualTime || '20:30';
-  const handleSetDailyCall = (next: { enabled: boolean; time: string }) => {
-    setState((prev) => ({ ...prev, goal: { ...prev.goal, ritualTime: next.time } }));
+  const handleSetDailyCall = (next: { enabled: boolean; times: string[] }) => {
+    const before = sittingsADay;
+    const after = next.enabled ? next.times.length : 1;
+    setState((prev) => {
+      const perDay = prev.readingPlanner?.minutesPerDay;
+      return {
+        ...prev,
+        goal: { ...prev.goal, ritualTime: next.times[0], callTimes: next.times },
+        // Another reading time means more reading that day, not shorter sittings.
+        ...(perDay && after !== before ? { readingPlanner: { ...prev.readingPlanner!, minutesPerDay: Math.max(MIN_SESSION, Math.round(perDay / before)) * after } } : {}),
+      };
+    });
     handleSaveCoachPreferences({
       notificationsEnabled: next.enabled,
       ...(next.enabled && coachPreferences.reminderFrequency === 'off' ? { reminderFrequency: 'daily' as const } : {}),
@@ -3993,17 +3882,25 @@ export default function App() {
     if (next.enabled) {
       // The call itself needs no permission; this only lets it show over other tabs.
       if (!dailyCall.enabled) void requestNotificationPermission();
-      window.localStorage.removeItem(CALL_STATE_KEY);
+      // A time that has already passed today starts tomorrow.
+      settleCallsUntil(minuteNow() - 1);
     }
   };
   const dailyCall = {
-    enabled: Boolean(coachPreferences.notificationsEnabled) && coachPreferences.reminderFrequency !== 'off',
-    time: callTime,
+    enabled: isCallOn,
+    times: callTimes,
     minutes: callBook ? getPlan(callBook).minutes : undefined,
     onChange: handleSetDailyCall,
   };
+  const lastReadToday =
+    [activeSession, ...guidedSessions]
+      .flatMap((s) => (s ? [new Date(s.startedAt)] : []))
+      .map((d) => `${dateKey(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)
+      .filter((at) => at.startsWith(localDateIso(0)))
+      .sort()
+      .pop() || null;
   const phoneDetails: PhoneDetails = {
-    time: callTime,
+    times: callTimes,
     lang: uiLang,
     book: callBook ? shortTitle(callBook.title) : '',
     bookId: callBook?.id || '',
@@ -4011,12 +3908,12 @@ export default function App() {
     minutes: dailyCall.minutes || 8,
     // The next seven days, so a day off with something moved to it still gets its call.
     daysOff: readingPlan.days.slice(0, 7).filter((d) => d.isOff).map((d) => d.weekday),
-    readOn: guidedSessions.some((g) => g.localDate === localDateIso(0)) ? localDateIso(0) : null,
+    readOn: lastReadToday,
   };
   const startFromPhone = (bookId?: string) => {
     const book = state.books.find((b) => b.id === bookId) || callBook;
     if (!book || activeSession) return;
-    markCalledToday();
+    markCalled();
     setRingingBookId(null);
     setWelcomeOpen(false);
     mempaCall.start(book.id, getPlan(book).minutes);
@@ -4027,17 +3924,19 @@ export default function App() {
     details: phoneDetails,
     onYes: () => startFromPhone(),
   });
-  const markCalledToday = () =>
-    window.localStorage.setItem(CALL_STATE_KEY, JSON.stringify({ date: todayKey(), answered: true }));
+  const minuteNow = () => new Date().getHours() * 60 + new Date().getMinutes();
+  const settleCallsUntil = (until: number) => window.localStorage.setItem(CALL_STATE_KEY, JSON.stringify({ date: todayKey(), answered: true, until }));
+  /** This call is dealt with, and so is a reading time right after it. Later ones still ring. */
+  const markCalled = () => settleCallsUntil(minuteNow() + 30);
   /** One extra call, even if the daily one is off or already done. Zero rings straight away. */
   const scheduleCall = (inMinutes: number) => {
-    markCalledToday();
+    markCalled();
     window.localStorage.setItem(CALL_ONCE_KEY, String(Date.now() + inMinutes * 60_000));
     setCallCheck((n) => n + 1);
   };
   const [callCheck, setCallCheck] = useState(0);
 
-  const canRing = Boolean(sessionUserId && callBook && !activeSession && !ringingBookId && !welcomeOpen && !guestWork.length && !readyBookId && !putOffBookId && !addBookState.open && !namedBook && (!call || call.phase === 'done' || call.phase === 'chat'));
+  const canRing = Boolean(sessionUserId && callBook && !activeSession && !ringingBookId && !welcomeOpen && !guestWork.length && !readyBookId && !putOffBookId && !planBookId && !addBookState.open && !namedBook && (!call || call.phase === 'done' || call.phase === 'chat'));
   const callBookId = callBook?.id;
   const callBookTitle = callBook?.title;
   useEffect(() => {
@@ -4053,7 +3952,7 @@ export default function App() {
       // Their phone is ringing instead, so this screen waits for the answer.
       if (!isOneOff && phoneCall.hasDaily) return;
       if (!isOneOff && readingPlan.days[0].isOff) return;
-      if (!isOneOff && !shouldRing({ coach: coachPreferences, callTime, sessions: state.guidedSessions || [], callState })) return;
+      if (!isOneOff && !shouldRing({ coach: coachPreferences, callTimes, sessions: state.guidedSessions || [], callState })) return;
       window.localStorage.removeItem(CALL_ONCE_KEY);
       setRingingBookId(callBookId);
       if (document.visibilityState !== 'visible') {
@@ -4063,7 +3962,7 @@ export default function App() {
     check();
     const timer = window.setInterval(check, 15_000);
     return () => window.clearInterval(timer);
-  }, [canRing, callCheck, callBookId, callBookTitle, callTime, coachPreferences, state.guidedSessions, phoneCall.hasDaily]);
+  }, [canRing, callCheck, callBookId, callBookTitle, callTimes.join(), coachPreferences, state.guidedSessions, phoneCall.hasDaily]);
 
   useEffect(() => {
     if (readNow === null || !isLibraryReady || !sessionUserId || !callBookId) return;
@@ -4178,7 +4077,7 @@ export default function App() {
           ? ` You are waiting for their answer to: "${call.question.slice(0, 180)}". They asked for something else first: do it, or explain it in one short sentence, without giving away the answer. End by asking that same question again.`
           : '')
       : 'NOT ON A CALL.';
-    return `${now} Daily call: ${dailyCall.enabled ? `on at ${callTime}` : 'off'}. Phone: ${phoneCall.status?.saved?.daily ? 'rings daily' : phoneCall.status?.canSave && !hasDeclinedCalls() ? 'number needed' : 'not used'}. Last sittings: ${sittings || 'none yet'}.`;
+    return `${now} Daily call: ${dailyCall.enabled ? `on at ${callTimes.join(', ')}` : 'off'}. Phone: ${phoneCall.status?.saved?.daily ? 'rings daily' : phoneCall.status?.canSave && !hasDeclinedCalls() ? 'number needed' : 'not used'}. Last sittings: ${sittings || 'none yet'}.`;
   };
 
   const hiddenAgentSignals = computeHiddenAgentSignals({
@@ -4575,10 +4474,10 @@ export default function App() {
           if (patch.reminderFrequency) {
             handleSaveCoachPreferences({ reminderFrequency: patch.reminderFrequency });
           }
-          if (patch.remindersEnabled !== undefined || patch.reminderTime) {
+          if (patch.remindersEnabled !== undefined || patch.reminderTime || patch.reminderTimes) {
             handleSetDailyCall({
               enabled: patch.remindersEnabled ?? true,
-              time: patch.reminderTime || dailyCall.time,
+              times: patch.reminderTimes || (patch.reminderTime ? withTime(dailyCall.enabled ? callTimes : [], patch.reminderTime) : callTimes),
             });
             const phone = phoneCall.status;
             if (patch.remindersEnabled !== false && phone?.canSave && !phone.saved?.daily && !hasDeclinedCalls() && callBook) {
@@ -4666,6 +4565,19 @@ export default function App() {
     await signOutAuth();
     setAuthSession((prev) => ({ ...prev, authenticated: false, user: null }));
   };
+
+  if (cannotOpen && authSession.authenticated && !isLibraryReady) {
+    return (
+      <main className="cannot-open" role="alert">
+        <h1>{t('Mempa could not open your library', 'Mempa aapki library nahi khol paayi')}</h1>
+        <p>{t('It is safe in your account. Check your connection and try again.', 'Woh aapke account mein safe hai. Connection dekh kar phir koshish karo.')}</p>
+        <div>
+          <button type="button" className="btn btn-primary" onClick={() => setOpenTry((n) => n + 1)}>{t('Try again', 'Phir koshish karo')}</button>
+          <button type="button" className="recall-link" onClick={() => void handleSignOut()}>{t('Sign out', 'Sign out')}</button>
+        </div>
+      </main>
+    );
+  }
 
   if (authLoading || (authSession.authenticated && !isLibraryReady)) {
     return (
@@ -4818,7 +4730,6 @@ export default function App() {
               isSampleShelf={Boolean(state.isSampleShelf)}
               books={state.books}
               readingCommitments={state.readingCommitments || []}
-              accountabilityCheckIns={state.accountabilityCheckIns || []}
               recalls={state.recalls}
               userMemories={personalizationEnabled ? state.userMemories || [] : []}
               personalizationProfile={personalizationEnabled ? personalizationSnapshot : undefined}
@@ -4830,6 +4741,7 @@ export default function App() {
                 return day ? { title: day.items[0].book.title, day: describeDay(day.date), isTomorrow: day === readingPlan.days[1] } : null;
               })()}
               onOpenPlan={() => setActiveTab('plan')}
+              lateBook={readingPlan.late[0]?.book || null}
               step={todayStep}
               onRingMe={() => {
                 if (canTry && todayStep === 'call') startTry();
@@ -4845,19 +4757,6 @@ export default function App() {
               dailyCall={{ ...dailyCall, phone: phoneCall }}
               onOpenBook={handleOpenBook}
               onSplitBookIntoParts={handleSplitBookIntoParts}
-              onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
-              onResolveAccountabilityCheckIn={handleResolveAccountabilityCheckIn}
-              onUpdateReminderFrequency={(freq) =>
-                handleSaveCoachPreferences({ ...coachPreferences, reminderFrequency: freq })
-              }
-              onTalkThroughCheckIn={(prompt) => {
-                openMempa();
-                void voiceCompanion.sendTextTurn(
-                  `Let's talk through my commitment on "${prompt.book.title}". ${prompt.headline}. Help me adjust calmly.`,
-                  'text',
-                  { surface: 'today', focusBook: prompt.book },
-                );
-              }}
               onOpenLibrary={() => setActiveTab('library')}
               onOpenTalk={() => openMempa()}
               voiceState={voiceCompanion.voiceState}
@@ -4907,14 +4806,15 @@ export default function App() {
               })()}
               minutesThatFit={(ids) => minutesThatFit(planParams(), ids)}
               settings={planner}
-              learned={learnedMinutes}
+              learned={dayMinutes}
+              sittings={sittingsADay}
               suggestedDayOff={suggestDayOff(guidedSessions, planner.daysOff)}
               laterBooks={state.books.filter((b) => planner.later.includes(b.id) && !b.archived && !b.finished)}
               whyThis={whyThis}
               onChange={(patch) => savePlanner((prev) => ({ ...prev, ...patch }))}
               onMove={(bookId, date) => planBook(bookId, date, true)}
               onChangeWhy={(from, bookId) => {
-                if (from === 'date') return setCommitmentModalState({ bookId, justAdded: false });
+                if (from === 'date') return setPlanBookId(bookId);
                 setShowKnows(true);
                 setActiveTab('memory');
               }}
@@ -4943,7 +4843,7 @@ export default function App() {
               collections={collections}
               selectedCollectionId={selectedCollectionId}
               goal={state.goal}
-              onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
+              onOpenCommitment={(book) => setPlanBookId(book.id)}
               onOpenBacklogReset={() => setBacklogResetOpen(true)}
               voiceState={voiceCompanion.voiceState}
               voiceError={voiceCompanion.errorMsg}
@@ -5043,7 +4943,7 @@ export default function App() {
               }}
               onDeleteBook={handleDeleteBook}
               activeCommitment={getActiveCommitmentForBook(state.readingCommitments, activeBook.id)}
-              onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
+              onOpenCommitment={(book) => setPlanBookId(book.id)}
               voiceActive={
                 (voiceCompanion.alwaysOnActive && !voiceCompanion.micMuted) ||
                 voiceCompanion.voiceState !== 'idle'
@@ -5167,66 +5067,24 @@ export default function App() {
         personalizationProfile={personalizationEnabled ? personalizationSnapshot : undefined}
         onClose={() => setBacklogResetOpen(false)}
         onApplyDecisions={handleApplyBacklogDecisions}
-        onOpenCommitment={(book) => setCommitmentModalState({ bookId: book.id, justAdded: false })}
+        onOpenCommitment={(book) => setPlanBookId(book.id)}
         onOpenTalk={() => openMempa()}
       />
 
-      <CommitmentPlannerModal
-        open={Boolean(commitmentModalBook)}
-        book={commitmentModalBook}
-        existingCommitment={commitmentModalExisting}
-        justAdded={commitmentModalState.justAdded}
-        defaultMinutes={state.goal.dailyGoalMinutes}
-        smartDefaults={
-          commitmentModalBook && personalizationEnabled
-            ? computeSmartCommitmentDefaults({
-                book: commitmentModalBook,
-                profile: personalizationSnapshot,
-                readingSessions: state.readingSessions || [],
-                commitments: state.readingCommitments || [],
-                goal: state.goal,
-              })
-            : null
-        }
-        onSplitBookIntoParts={handleSplitBookIntoParts}
-        voiceState={voiceCompanion.voiceState}
-        voiceError={voiceCompanion.errorMsg}
-        onStartVoiceAnswer={(onResolved) =>
-          void voiceCompanion.startListening({
-            surface: 'commitment_onboarding',
-            focusBook: commitmentModalBook,
-            extraSystemContext:
-              'The user just added or is planning a reading commitment. Reply warmly in 1-2 short sentences acknowledging their pace, target date, or obstacle without guilt.',
-            onTranscriptResolved: onResolved,
-          })
-        }
-        onStopVoiceAnswer={() =>
-          voiceCompanion.stopListeningAndSend({
-            surface: 'commitment_onboarding',
-            focusBook: commitmentModalBook,
-            extraSystemContext:
-              'The user just added or is planning a reading commitment. Reply warmly in 1-2 short sentences acknowledging their pace, target date, or obstacle without guilt.',
-          })
-        }
-        onSendAccountabilityText={(text) =>
-          voiceCompanion.sendTextTurn(text, 'text', {
-            surface: 'commitment_onboarding',
-            focusBook: commitmentModalBook,
-            extraSystemContext:
-              'The user just added or is planning a reading commitment. Reply warmly in 1-2 short sentences acknowledging their pace, target date, or obstacle without guilt.',
-          })
-        }
-        onSpeakAccountabilityPrompt={(prompt) => void voiceCompanion.speakPrompt(prompt)}
-        onInterruptVoice={() => void voiceCompanion.interrupt()}
-        onClose={() => {
-          void voiceCompanion.interrupt();
-          setCommitmentModalState({ bookId: null, justAdded: false });
+      <BookPlanDialog
+        book={state.books.find((b) => b.id === planBookId) || null}
+        weeks={planBookId ? groupGoals(planParams(), readingPlan) : []}
+        isTop={planner.top === planBookId}
+        isLater={Boolean(planBookId && planner.later.includes(planBookId))}
+        formatDay={describeDay}
+        onSetGoal={(by) => planBookId && setFinishBy([planBookId], by)}
+        onSetTop={(isTop) => planBookId && setTopPriority(isTop ? planBookId : null)}
+        onNotNow={() => planBookId && planBook(planBookId, null)}
+        onOpenPlan={() => {
+          setPlanBookId(null);
+          setActiveTab('plan');
         }}
-        onSaveCommitment={handleSaveCommitment}
-        onTogglePause={handleTogglePauseCommitment}
-        onReschedule={handleRescheduleCommitment}
-        onCancelCommitment={handleCancelCommitment}
-        onSaveToWaiting={handleSaveToWaiting}
+        onClose={() => setPlanBookId(null)}
       />
 
       <AddBookDialog
@@ -5297,7 +5155,7 @@ export default function App() {
         onAnswer={() => {
           if (!ringingBook) return;
           noteRing(ringingBook, 'yes');
-          markCalledToday();
+          markCalled();
           setRingingBookId(null);
           if (tryOut === 'ring') {
             markWelcomeSeen();
@@ -5314,7 +5172,8 @@ export default function App() {
           if (ringingBook && !tryOut) noteRing(ringingBook, 'no');
           if (tryOut) markWelcomeSeen();
           setTryOut(null);
-          markCalledToday();
+          // Not today, so no more calls until tomorrow.
+          settleCallsUntil(1439);
           setRingingBookId(null);
         }}
       />

@@ -17,17 +17,17 @@ function slot({ time, minutes, now = new Date() }: ReadingDate) {
 }
 
 const CALENDAR_KEY = 'mempa_calendar_time_v1';
-/** We cannot see their calendar, only that they opened the event for this time. */
-export function isInCalendar(time: string): boolean {
+/** We cannot see their calendar, only that they opened the events for these times. */
+export function isInCalendar(times: string[]): boolean {
   try {
-    return window.localStorage.getItem(CALENDAR_KEY) === time;
+    return window.localStorage.getItem(CALENDAR_KEY) === times.join();
   } catch {
     return false;
   }
 }
-export function markInCalendar(time: string) {
+export function markInCalendar(times: string[]) {
   try {
-    window.localStorage.setItem(CALENDAR_KEY, time);
+    window.localStorage.setItem(CALENDAR_KEY, times.join());
   } catch {
     // Private mode: they are simply offered it again.
   }
@@ -69,32 +69,37 @@ function fold(line: string): string {
 }
 
 /** For Apple Calendar and Outlook. Alerts at the start, and once more five minutes in. */
-export function calendarFile(date: ReadingDate): string {
-  const { start, end } = slot(date);
-  const alarm = (trigger: string) => [
+export function calendarFile(dates: ReadingDate[]): string {
+  const alarm = (date: ReadingDate, trigger: string) => [
     'BEGIN:VALARM',
     'ACTION:DISPLAY',
     `DESCRIPTION:${escapeText(date.title)}`,
     `TRIGGER:${trigger}`,
     'END:VALARM',
   ];
+  const event = (date: ReadingDate, i: number) => {
+    const { start, end } = slot(date);
+    return [
+      'BEGIN:VEVENT',
+      // The same id every time, so adding it again updates the slot instead of doubling it.
+      `UID:daily-reading-date${i ? `-${i + 1}` : ''}@mempa`,
+      `DTSTAMP:${(date.now || new Date()).toISOString().replace(/[-:]|\.\d+/g, '')}`,
+      `DTSTART:${stamp(start)}`,
+      `DTEND:${stamp(end)}`,
+      'RRULE:FREQ=DAILY',
+      `SUMMARY:${escapeText(date.title)}`,
+      `DESCRIPTION:${escapeText(`${date.details}\n\n${date.link}`)}`,
+      `URL:${date.link}`,
+      ...alarm(date, 'PT0S'),
+      ...alarm(date, 'PT5M'),
+      'END:VEVENT',
+    ];
+  };
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//Mempa//Reading date//EN',
-    'BEGIN:VEVENT',
-    // The same id every time, so adding it again updates the slot instead of doubling it.
-    'UID:daily-reading-date@mempa',
-    `DTSTAMP:${(date.now || new Date()).toISOString().replace(/[-:]|\.\d+/g, '')}`,
-    `DTSTART:${stamp(start)}`,
-    `DTEND:${stamp(end)}`,
-    'RRULE:FREQ=DAILY',
-    `SUMMARY:${escapeText(date.title)}`,
-    `DESCRIPTION:${escapeText(`${date.details}\n\n${date.link}`)}`,
-    `URL:${date.link}`,
-    ...alarm('PT0S'),
-    ...alarm('PT5M'),
-    'END:VEVENT',
+    ...dates.flatMap(event),
     'END:VCALENDAR',
   ]
     .map(fold)
@@ -102,8 +107,8 @@ export function calendarFile(date: ReadingDate): string {
     .concat('\r\n');
 }
 
-export function downloadCalendarFile(date: ReadingDate) {
-  const url = URL.createObjectURL(new Blob([calendarFile(date)], { type: 'text/calendar;charset=utf-8' }));
+export function downloadCalendarFile(dates: ReadingDate[]) {
+  const url = URL.createObjectURL(new Blob([calendarFile(dates)], { type: 'text/calendar;charset=utf-8' }));
   const a = document.createElement('a');
   a.href = url;
   a.download = 'mempa-reading-date.ics';

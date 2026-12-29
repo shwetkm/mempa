@@ -843,6 +843,8 @@ export type ReadingGoal = {
   minutesToday: number;
   dailyGoalMinutes: number;
   ritualTime?: string; // e.g. '21:00'
+  /** Every reading time of the day, up to three, when there is more than one. ritualTime is the first. */
+  callTimes?: string[];
   ritualLabel?: string; // e.g. 'Before bed'
   defaultReadingMode?: ReadingMode;
   lastActiveDate: string;

@@ -22,6 +22,8 @@ type PlannerViewProps = {
   learned: { weekday: number; weekend: number };
   /** A weekday they never read on */
   suggestedDayOff: number | null;
+  /** Reading times a day */
+  sittings: number;
   laterBooks: Book[];
   /** Why Mempa put it here, and which memory that came from */
   whyThis: (book: Book) => { reason: Line; from: 'goal' | 'date' | null };
@@ -49,6 +51,7 @@ export function PlannerView({
   settings,
   learned,
   suggestedDayOff,
+  sittings,
   laterBooks,
   whyThis,
   onChangeWhy,
@@ -77,7 +80,7 @@ export function PlannerView({
   const week = plan.days.slice(0, 7);
   const top = books.find((b) => b.id === settings.top) || null;
   const weekdayMinutes = settings.minutesPerDay ?? learned.weekday;
-  const setMinutes = (by: number) => onChange({ minutesPerDay: Math.min(MAX_SESSION, Math.max(MIN_SESSION, weekdayMinutes + by)) });
+  const setMinutes = (by: number) => onChange({ minutesPerDay: Math.min(MAX_SESSION * sittings, Math.max(MIN_SESSION, weekdayMinutes + by)) });
   const toggleDay = (day: number) => {
     const next = settings.daysOff.includes(day) ? settings.daysOff.filter((d) => d !== day) : [...settings.daysOff, day];
     if (next.length < 7) onChange({ daysOff: next });
@@ -235,10 +238,11 @@ export function PlannerView({
                 <Minus size={16} aria-hidden="true" />
               </button>
               <output>{weekdayMinutes}</output>
-              <button type="button" onClick={() => setMinutes(1)} disabled={weekdayMinutes >= MAX_SESSION} aria-label={t('One minute more', 'Ek minute zyada')}>
+              <button type="button" onClick={() => setMinutes(1)} disabled={weekdayMinutes >= MAX_SESSION * sittings} aria-label={t('One minute more', 'Ek minute zyada')}>
                 <Plus size={16} aria-hidden="true" />
               </button>
             </div>
+            {sittings > 1 && <p>{t(`About ${Math.max(MIN_SESSION, Math.round(weekdayMinutes / sittings))} minutes at each of your ${sittings} reading times.`, `Aapke ${sittings} reading time mein har baar lagbhag ${Math.max(MIN_SESSION, Math.round(weekdayMinutes / sittings))} minute.`)}</p>}
             {settings.minutesPerDay === null ? (
               <p>
                 {learned.weekend !== learned.weekday

@@ -37,7 +37,6 @@ import {
 } from 'lucide-react';
 import { OrganicThreadMark } from './BrandMarks';
 import { MarginTickRuler } from './MempaCompanionVisuals';
-import { formatCommitmentDate } from '../lib/commitments';
 import { detectIndicScriptClass, LANG_SHORT_NATIVE } from '../lib/indicTypography';
 import type {
   Book,
@@ -1189,7 +1188,7 @@ export function ReaderView({
                   <Clock size={11} style={{ verticalAlign: '-1px', marginInlineEnd: '0.25rem' }} />
                   {mm}:{ss} this session{book.minutesLeft > 0 ? ` · ${book.minutesLeft}m left` : ''}
                 </div>
-                {onOpenCommitment && (
+                {onOpenCommitment && !book.finished && (
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
@@ -1199,7 +1198,7 @@ export function ReaderView({
                       onOpenCommitment(book);
                     }}
                   >
-                    <Calendar size={13} /> {activeCommitment ? `Plan (${activeCommitment.targetMinutesPerSession}m${activeCommitment.targetDate ? ` · ${formatCommitmentDate(activeCommitment.targetDate)}` : ''})` : 'Set reading plan'}
+                    <Calendar size={13} /> {activeCommitment ? t('Change your plan', 'Plan badlo') : t('Add to your plan', 'Plan mein daalo')}
                   </button>
                 )}
                 <button

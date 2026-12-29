@@ -1,19 +1,14 @@
 import { getVerifiedSession } from '../_lib/authSession.js';
 import { cleanDevice, publicPushKey } from '../_lib/push.js';
 import { readJsonBody } from '../_lib/sarvamClient.js';
-import { callMode, callStore, cleanDetails, cleanNumber, isAllowedNumber, isCallableTime, localNow, placeCall, ringPerson, settleCall, wakeFor } from '../_lib/phoneCalls.js';
-
-/** A time that has already passed today starts tomorrow, instead of ringing the moment it is saved. */
-function calledOnFor(time, zone) {
-  const now = localNow(zone);
-  const [h, m] = time.split(':').map(Number);
-  return now.minute >= h * 60 + m ? now.date : null;
-}
+import { callMode, callStore, cleanDetails, cleanNumber, isAllowedNumber, isCallableTime, nowStamp, placeCall, ringPerson, settleCall, wakeFor } from '../_lib/phoneCalls.js';
 
 const describe = (row) =>
   row && {
     ending: row.number.slice(-4),
-    time: row.time,
+    times: row.times,
+    // For a page opened before several times existed
+    time: row.times[0],
     daily: row.daily !== false,
     book: row.book || '',
     bookId: row.bookId || '',
@@ -49,9 +44,12 @@ export default async function handler(req, res) {
     const row = store ? await store.get(userId) : null;
     if (body.action === 'update') {
       if (row) {
-        const time = details.time || row.time;
-        await store.save(userId, { ...details, time, ...(time !== row.time ? { calledOn: calledOnFor(time, details.zone) } : {}) });
-        if (time !== row.time) await wakeFor(await store.get(userId));
+        // An older page knows only one of the times, and must not drop the others.
+        const times = !details.times || (!Array.isArray(body.times) && row.times.includes(details.times[0])) ? row.times : details.times;
+        const isNew = times.join() !== row.times.join();
+        // A time that has already passed today starts tomorrow, instead of ringing the moment it is saved.
+        await store.save(userId, { ...details, times, ...(isNew ? { calledOn: nowStamp(details.zone) } : {}) });
+        if (isNew) await wakeFor(await store.get(userId));
       }
       return await status();
     }
@@ -71,15 +69,15 @@ export default async function handler(req, res) {
     if (body.action === 'now') {
       if (!store) return await status({ call: await placeCall({ userId, number, details }) });
       if (row?.lastStatus === 'ringing' && (await settleCall(store, row))?.lastStatus === 'ringing') return await status();
-      await store.save(userId, { ...details, time: details.time || row?.time || '21:00', number, daily: row ? row.daily !== false : false, nextCallAt: null, tries: 0 });
+      await store.save(userId, { ...details, times: details.times || row?.times || ['21:00'], number, daily: row ? row.daily !== false : false, nextCallAt: null, tries: 0 });
       const call = await ringPerson(store, await store.get(userId));
       await wakeFor(await store.get(userId));
       return await status({ call });
     }
     if (body.action === 'save') {
       if (!store) return res.status(403).json({ error: 'account' });
-      if (!details.time || !isCallableTime(details.time)) return res.status(400).json({ error: 'time' });
-      await store.save(userId, { ...details, number, daily: true, calledOn: calledOnFor(details.time, details.zone) });
+      if (!details.times?.every(isCallableTime)) return res.status(400).json({ error: 'time' });
+      await store.save(userId, { ...details, number, daily: true, calledOn: nowStamp(details.zone) });
       await wakeFor(await store.get(userId));
       return await status();
     }

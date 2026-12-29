@@ -2,6 +2,7 @@
  * Two things a reader must be able to rely on, whatever the model does on a given turn:
  * "open it" opens the book Mempa just suggested, and a stated goal is saved in the reader's own words.
  */
+import { applyCallTimeRules } from './callTimeRules.js';
 import { spokenClockTime } from './clockTime.js';
 
 const words = (s) =>
@@ -200,14 +201,19 @@ export function applyConversationRules({ language = 'en-IN', weekPlan = '', mess
   }
 
   if (wantsDailyCall(message)) {
-    const time = spokenClockTime(message) || tools.find((t) => t.tool === 'update_preferences')?.args?.reminderTime;
+    const asked = tools.find((t) => t.tool === 'update_preferences')?.args || {};
+    const times = Array.isArray(asked.reminderTimes) && asked.reminderTimes.length > 0 ? asked.reminderTimes : null;
+    const time = spokenClockTime(message) || asked.reminderTime;
     const isNow = /\b(now|abhi)\b|अभी/iu.test(message);
     tools = tools.filter((t) => !['set_reading_commitment', 'update_preferences', 'schedule_call'].includes(t.tool) && (isNow || !OPENERS.has(t.tool)));
-    tools.push({ tool: 'update_preferences', args: { remindersEnabled: true, ...(time ? { reminderTime: time } : {}) } });
-    if (/Phone: number needed/.test(callContext)) {
+    tools.push({ tool: 'update_preferences', args: { remindersEnabled: true, ...(times ? { reminderTimes: times } : time ? { reminderTime: time } : {}) } });
+    ({ tools, text } = applyCallTimeRules({ message, tools, text, lang, callContext }));
+    if (/Phone: number needed/.test(callContext) && tools.some((t) => t.tool === 'update_preferences')) {
       if (lang === 'hi') text = 'बढ़िया! Screen पर time और अपना number डाल दीजिए, मैं रोज़ call करूँगी।';
       if (lang === 'en') text = 'Lovely. Put your time and number on the screen, and I will call you every day.';
     }
+  } else {
+    ({ tools, text } = applyCallTimeRules({ message, tools, text, lang, callContext }));
   }
 
   // A plain "okay" must not start a quiz nobody offered.

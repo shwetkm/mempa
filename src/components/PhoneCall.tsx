@@ -3,7 +3,7 @@ import { BellRing, Loader2, Phone } from 'lucide-react';
 import { hasDeclinedCalls, setDeclinedCalls } from '../lib/phoneCall';
 import { PhoneNumberField } from './PhoneNumberField';
 import type { PhoneCallControl } from '../hooks/usePhoneCall';
-import { spokenTime } from '../lib/mempaCall';
+import { spokenTime, spokenTimes } from '../lib/mempaCall';
 import { useT, useUiLang } from '../lib/uiText';
 
 /** What went wrong, in words someone can act on. */
@@ -12,9 +12,9 @@ export function usePhoneProblem(control: PhoneCallControl | undefined): string {
   const error = control?.error;
   const call = control?.status?.call;
   const saved = control?.status?.saved;
-  const time = control?.details.time || '';
+  const times = control?.details.times || [];
   // Same hours as the server: 08:00 to 21:30.
-  const isTooLate = Boolean(saved?.daily) && (time < '08:00' || time > '21:30');
+  const isTooLate = Boolean(saved?.daily) && times.some((x) => x < '08:00' || x > '21:30');
   return error === 'number'
       ? t('Enter a 10-digit Indian mobile number.', '10 digit ka Indian mobile number daalo.')
       : error === 'not_listed' || call?.status === 'not_listed'
@@ -45,7 +45,7 @@ export function PhoneCall({ control }: { control: PhoneCallControl }) {
   }
 
   const inWords = (time: string) => spokenTime(time, lang === 'hinglish' ? 'en' : lang);
-  const at = inWords(details.time);
+  const at = spokenTimes(details.times, lang === 'hinglish' ? 'en' : lang);
   const { call, saved } = status;
   const isShown = isOpen && status.canSave;
   const isRinging = saved ? saved.lastStatus === 'ringing' : call?.status === 'ringing';

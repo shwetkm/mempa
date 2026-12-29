@@ -1,9 +1,12 @@
-import type { MempaReadState } from '../types/mempa';
+import type { Book, MempaReadState } from '../types/mempa';
+import { mergeLibrary } from './mergeLibrary';
 
 const SYNC_USER_ID_KEY = 'mempa_sync_user_id_v1';
 let lastSyncedKey = 'mempa_last_synced_at_v1';
 export const setSyncAccount = (accountId: string) => {
   lastSyncedKey = `mempa_last_synced_at_v1:${accountId}`;
+  unsavedPrefix = `mempa_unsaved_v1:${accountId}:`;
+  takenOver = [];
   baseAt = null;
   waiting = null;
   inCloud = new Map();
@@ -57,6 +60,7 @@ export function setSyncUserId(nextId: string): string {
   return finalId;
 }
 
+/** When the old full copy in this browser was last in step with the cloud. New visits no longer keep one. */
 export function getLastSyncedAt(): string | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -66,43 +70,23 @@ export function getLastSyncedAt(): string | null {
   }
 }
 
-function saveLastSyncedAt(iso: string) {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(lastSyncedKey, iso);
-  } catch {
-    // ignore
-  }
-}
+const bytesOf = (text: string) => new Blob([text]).size;
+/** The server takes at most 4.5 MB at once, so a book heavier than this goes without its biggest pictures. */
+const MAX_BOOK = 3_500_000;
 
-/**
- * Strips bulky inline base64 data-URI images before cloud sync so snapshots remain fast
- * and comfortably below serverless payload limits while keeping all metadata, text, notes & briefs.
- */
-function buildCompactCloudSnapshot(state: MempaReadState): MempaReadState {
-  const stripHugeDataUri = (val?: string) =>
-    val && val.startsWith('data:image/') && val.length > 24_000 ? undefined : val;
-
+/** A book as the cloud keeps it. The open chapter's text is in its chapters already, so it is sent once. */
+function toCloudBook(b: Book): Book {
+  const open = b.chapters?.find((c) => c.id === b.activeChapterId) || b.chapters?.[0];
+  const book = open?.blocks && (open.blocks === b.blocks || JSON.stringify(open.blocks) === JSON.stringify(b.blocks)) ? { ...b, blocks: [] } : b;
+  if (bytesOf(JSON.stringify(book)) <= MAX_BOOK) return book;
+  const small = (url?: string) => (url?.startsWith('data:image/') && url.length > 24_000 ? undefined : url);
+  const light = (blocks: Book['blocks']) => blocks.map((x) => ({ ...x, imageUrl: small(x.imageUrl) }));
   return {
-    ...state,
-    books: state.books.map((b) => ({
-      ...b,
-      coverImage: stripHugeDataUri(b.coverImage),
-      scannedImageUrl: stripHugeDataUri(b.scannedImageUrl),
-      blocks: b.blocks.map((blk) => ({
-        ...blk,
-        imageUrl: stripHugeDataUri(blk.imageUrl),
-      })),
-      chapters: b.chapters.map((ch) => ({
-        ...ch,
-        heroImage: stripHugeDataUri(ch.heroImage),
-        scannedImageUrl: stripHugeDataUri(ch.scannedImageUrl),
-        blocks: ch.blocks.map((blk) => ({
-          ...blk,
-          imageUrl: stripHugeDataUri(blk.imageUrl),
-        })),
-      })),
-    })),
+    ...book,
+    coverImage: small(book.coverImage),
+    scannedImageUrl: small(book.scannedImageUrl),
+    blocks: light(book.blocks),
+    chapters: book.chapters.map((c) => ({ ...c, heroImage: small(c.heroImage), scannedImageUrl: small(c.scannedImageUrl), blocks: light(c.blocks) })),
   };
 }
 
@@ -161,28 +145,93 @@ async function send(body: object): Promise<{ savedAt?: string; isOlder?: boolean
     if (res.status === 409 && data.isOlder) return { isOlder: true };
     if (!res.ok || !data.synced) return { error: data.error || `Sync failed (${res.status})` };
     baseAt = data.syncedAt;
-    saveLastSyncedAt(data.syncedAt);
     return { savedAt: data.syncedAt };
   } catch (err) {
     return { error: err instanceof Error ? err.message : 'Network error during cloud sync' };
   }
 }
 
+/** What the cloud does not have yet */
+function findChanges(state: MempaReadState) {
+  const { books, ...rest } = state;
+  const changed = books.map((b) => ({ id: b.id, json: toText(toCloudBook(b)) })).filter((b) => inCloud.get(b.id) !== b.json);
+  return { changed, stateText: toText({ ...rest, bookOrder: books.map((b) => b.id) }) };
+}
+
+// A signed-in library is not kept in the browser. Only changes the cloud has not confirmed are, so closing
+// the page or losing the connection does not lose them.
+const TAB = Math.random().toString(36).slice(2, 10);
+let unsavedPrefix = '';
+/** Changes left behind by an earlier visit, to clear once the cloud has them */
+let takenOver: string[] = [];
+let noted: MempaReadState | null = null;
+type Unsaved = { baseAt: string | null; state: Omit<MempaReadState, 'books'> & { bookOrder: string[] }; books: Book[] };
+
+/** False when the browser has no room even for these. */
+export function noteUnsaved(state: MempaReadState): boolean {
+  noted = state;
+  const { changed, stateText } = findChanges(state);
+  try {
+    if (!changed.length && stateText === stateInCloud) window.localStorage.removeItem(unsavedPrefix + TAB);
+    else window.localStorage.setItem(unsavedPrefix + TAB, `{"baseAt":${JSON.stringify(baseAt)},"state":${stateText},"books":[${changed.map((b) => b.json).join(',')}]}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function clearUnsaved(saved: MempaReadState) {
+  try {
+    takenOver.forEach((key) => window.localStorage.removeItem(key));
+    takenOver = [];
+    if (noted === saved) window.localStorage.removeItem(unsavedPrefix + TAB);
+  } catch {
+    // Nothing was kept.
+  }
+}
+
+/** The cloud's library with any changes an earlier visit could not send. Null when there is neither. */
+export function addUnsaved(cloud: MempaReadState | null, updatedAt: string | null): MempaReadState | null {
+  let library = cloud;
+  try {
+    const keys = Object.keys(window.localStorage).filter((k) => k.startsWith(unsavedPrefix) && k !== unsavedPrefix + TAB);
+    for (const key of keys) {
+      const left = JSON.parse(window.localStorage.getItem(key) || 'null') as Unsaved | null;
+      takenOver.push(key);
+      if (!left?.state || !Array.isArray(left.books)) continue;
+      const { bookOrder = [], ...rest } = left.state;
+      const removed = new Set((rest.removedBooks || []).map((r) => r.id));
+      const changed = new Map(left.books.map((b) => [b.id, withOpenText(b)]));
+      const books = [...(cloud?.books || []).filter((b) => !changed.has(b.id) && !removed.has(b.id)), ...changed.values()];
+      const theirs = { ...rest, books: inOrder(books, bookOrder) } as MempaReadState;
+      library = library && !(library === cloud && left.baseAt === updatedAt) ? mergeLibrary(library, theirs, left.baseAt || '') : theirs;
+    }
+  } catch {
+    // Unreadable. The cloud's copy stands.
+  }
+  return library;
+}
+
+const inOrder = (books: Book[], order: string[]) => {
+  const place = new Map(order.map((id, i) => [id, i]));
+  return [...books].sort((a, b) => (place.get(a.id) ?? -1) - (place.get(b.id) ?? -1));
+};
+const withOpenText = (book: Book): Book =>
+  book.blocks?.length ? book : { ...book, blocks: (book.chapters?.find((c) => c.id === book.activeChapterId) || book.chapters?.[0])?.blocks || [] };
+
 async function pushOnce(state: MempaReadState): Promise<PushResult> {
-  const { books, ...rest } = buildCompactCloudSnapshot(state);
-  const changed = books.map((b) => ({ id: b.id, json: toText(b) })).filter((b) => inCloud.get(b.id) !== b.json);
-  const allButBooks = { ...rest, bookOrder: books.map((b) => b.id) };
-  const stateText = toText(allButBooks);
+  const { changed, stateText } = findChanges(state);
   if (!changed.length && stateText === stateInCloud) return { synced: true };
   const batches: Array<typeof changed> = [[]];
   let size = 0;
   for (const book of changed) {
-    if (size && size + book.json.length > MAX_SEND) {
+    const weight = bytesOf(book.json);
+    if (size && size + weight > MAX_SEND) {
       batches.push([]);
       size = 0;
     }
     batches[batches.length - 1].push(book);
-    size += book.json.length;
+    size += weight;
   }
   let error: string | undefined;
   for (const [i, batch] of batches.entries()) {
@@ -218,6 +267,7 @@ export async function pushCloudSnapshot(state: MempaReadState, onResult: (result
     const result = await pushOnce(next);
     // What waited was made without the newer copy. The merged library is saved next instead.
     if (result.newer) waiting = null;
+    if (result.synced) clearUnsaved(next);
     onResult(result);
   }
   isPushing = false;
@@ -243,12 +293,9 @@ export async function pullCloudSnapshot(isRetry = false): Promise<CloudLibrary> 
     baseAt = found ? first!.updatedAt || null : null;
     inCloud = new Map(books.map((b) => [b.id, toText(b)]));
     if (!found) return { configured: Boolean(first?.configured), found: false };
-    if (baseAt) saveLastSyncedAt(baseAt);
     stateInCloud = toText(first!.state!);
     const { bookOrder = [], ...rest } = first!.state!;
-    const place = new Map(bookOrder.map((id, i) => [id, i]));
-    books.sort((a, b) => (place.get(a.id) ?? -1) - (place.get(b.id) ?? -1));
-    return { configured: true, found: true, updatedAt: first!.updatedAt, snapshot: { ...rest, books } as MempaReadState };
+    return { configured: true, found: true, updatedAt: first!.updatedAt, snapshot: { ...rest, books: inOrder(books.map(withOpenText), bookOrder) } as MempaReadState };
   } catch (err) {
     return { configured: false, found: false, error: err instanceof Error ? err.message : 'Network error pulling from cloud' };
   }

@@ -1,4 +1,5 @@
 import type { Book, CoachPreferences, GuidedSession, StructuredMemoryItem, UserMemory } from '../types/mempa';
+import { isCovered, minuteOf } from './callTimes';
 import { todayKey } from './gamification';
 import { SKIP_MEMORY_PREFIX } from './personalizationMemory';
 
@@ -257,26 +258,28 @@ export function getWeeklyMinutes(
 
 const RING_WINDOW_MIN = 60;
 
-/** Mempa rings once at the chosen time, and never after the reader has read or said no. */
+/** Mempa rings once at each chosen time, and not when the reader has read around it or said no. */
 export function shouldRing(params: {
   coach: CoachPreferences;
-  callTime: string;
+  callTimes: string[];
   sessions: GuidedSession[];
-  callState: { date: string; answered?: boolean } | null;
+  /** `until`: calls up to this minute of the day are dealt with. Without it, the whole day is. */
+  callState: { date: string; answered?: boolean; until?: number } | null;
   now?: Date;
 }): boolean {
-  const { coach, callTime, sessions, callState } = params;
+  const { coach, callTimes, sessions, callState } = params;
   const now = params.now || new Date();
   const today = todayKey(now);
   if (!coach.notificationsEnabled || coach.reminderFrequency === 'off') return false;
-  if (coach.skippedDates?.includes(today) || sessions.some((s) => s.localDate === today)) return false;
+  if (coach.skippedDates?.includes(today)) return false;
   const day = now.getDay();
   if (coach.reminderFrequency === 'weekdays' && (day === 0 || day === 6)) return false;
   if (coach.reminderFrequency === 'weekly' && day !== 0) return false;
-  if (callState?.date === today && callState.answered) return false;
-  const [h, m] = callTime.split(':').map(Number);
-  const late = now.getHours() * 60 + now.getMinutes() - (h * 60 + m);
-  return late >= 0 && late <= RING_WINDOW_MIN;
+  const done = callState?.date === today && callState.answered ? (callState.until ?? 1439) : -1;
+  return callTimes.some((time) => {
+    const late = now.getHours() * 60 + now.getMinutes() - minuteOf(time);
+    return late >= 0 && late <= RING_WINDOW_MIN && minuteOf(time) > done && !isCovered(callTimes, time, sessions, now);
+  });
 }
 
 /** A single call the reader asked for: "in 30 minutes", or by voice. Expires if the browser was closed too long. */

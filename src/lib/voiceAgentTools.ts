@@ -22,6 +22,7 @@ import type {
   VoiceAgentToolCall,
   VoiceAgentToolReceipt,
 } from '../types/mempa';
+import { areTooClose, tidyTimes } from './callTimes';
 import { DAY_SHORT_LABELS, formatCommitmentDate, getActiveCommitmentForBook, localDateIso } from './commitments';
 import { MAX_SESSION, MIN_SESSION } from './sessionPlan';
 import { getBookActiveChapter } from './gamification';
@@ -134,6 +135,8 @@ export type VoiceAgentToolHandlers = {
     skipToday?: boolean;
     reminderFrequency?: CoachPreferences['reminderFrequency'];
     reminderTime?: string;
+    /** Every reading time of the day, up to three */
+    reminderTimes?: string[];
     remindersEnabled?: boolean;
   }) => void;
 };
@@ -1321,7 +1324,11 @@ export function executeVoiceAgentTools(
           patch.reminderFrequency = args.reminderFrequency;
           labels.push(`Check-ins: ${args.reminderFrequency}`);
         }
-        if (typeof args.reminderTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(args.reminderTime)) {
+        const times = Array.isArray(args.reminderTimes) ? tidyTimes(args.reminderTimes) : [];
+        if (times.length > 0 && !areTooClose(times)) {
+          patch.reminderTimes = times;
+          labels.push(`Reading times ${times.join(', ')}`);
+        } else if (typeof args.reminderTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(args.reminderTime)) {
           patch.reminderTime = args.reminderTime;
           labels.push(`Reading time ${args.reminderTime}`);
         }

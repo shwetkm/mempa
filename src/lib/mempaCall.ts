@@ -85,6 +85,10 @@ export function buildGreeting(params: {
   return [say('Hello!', 'नमस्ते!'), link, today, say('Shall we start?', 'शुरू करें?')].join(' ');
 }
 
+/** "8 AM, 1 PM and 9 PM" */
+export const spokenTimes = (times: string[], lang: Lang) =>
+  new Intl.ListFormat(`${lang === 'od' ? 'or' : lang}-IN`, { type: 'conjunction' }).format(times.map((x) => spokenTime(x, lang)));
+
 export function spokenTime(time: string, lang: Lang): string {
   const [h, m] = time.split(':').map(Number);
   const hour = h % 12 || 12;

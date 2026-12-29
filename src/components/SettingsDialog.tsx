@@ -3,6 +3,7 @@ import { Check, Download, Loader2, Trash2, Upload, X } from 'lucide-react';
 import { capturePersonalMemory } from '../lib/sarvamApi';
 import { exportMempaBackup } from '../lib/storage';
 import { VOICE_CHOICES, voiceChoice } from '../lib/languages';
+import { MIN_SESSION } from '../lib/sessionPlan';
 import { useT } from '../lib/uiText';
 import type { MempaReadState, UserMemory } from '../types/mempa';
 import { DailyCall, type DailyCallProps } from './DailyCall';
@@ -17,7 +18,7 @@ type SettingsDialogProps = {
   isGuest: boolean;
   dailyCall: DailyCallProps;
   onClose: () => void;
-  /** null lets Mempa choose */
+  /** Minutes a day. null lets Mempa choose. */
   onSetMinutes: (minutes: number | null) => void;
   onSetVoice: (speaker: string) => void;
   onSetAsking: (isOn: boolean) => void;
@@ -48,7 +49,9 @@ export function SettingsDialog(props: SettingsDialogProps) {
     if (!open && d.open) d.close();
   }, [open]);
 
-  const minutes = state.readingPlanner?.minutesPerDay ?? null;
+  const perDay = state.readingPlanner?.minutesPerDay ?? null;
+  const sittings = dailyCall.enabled ? dailyCall.times.length : 1;
+  const minutes = perDay === null ? null : Math.max(MIN_SESSION, Math.round(perDay / sittings));
   const lengths = minutes === null || LENGTHS.includes(minutes) ? LENGTHS : [...LENGTHS, minutes].sort((a, b) => a - b);
   const isLearning = state.coachPreferences?.personalizationEnabled !== false;
   const memories = (state.userMemories || []).filter((m) => m.confirmationStatus !== 'dismissed');
@@ -96,7 +99,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
       {open && (
         <div className="dialog-body">
           <section>
-            <DailyCall key={dailyCall.time} {...dailyCall} />
+            <DailyCall key={dailyCall.times.join()} {...dailyCall} />
           </section>
 
           <section>
@@ -106,7 +109,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 {t('Mempa chooses', 'Mempa chune')}
               </button>
               {lengths.map((m) => (
-                <button key={m} type="button" aria-pressed={minutes === m} onClick={() => props.onSetMinutes(m)}>
+                <button key={m} type="button" aria-pressed={minutes === m} onClick={() => props.onSetMinutes(m * sittings)}>
                   {t(`${m} min`, `${m} min`)}
                 </button>
               ))}

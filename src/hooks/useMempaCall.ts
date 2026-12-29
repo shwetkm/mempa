@@ -1,5 +1,6 @@
 import type { FocusState } from '../lib/focusWatch';
 import { cameraAnswer, cameraCommand, saveCameraAnswer, savedCameraState, type CameraAnswer } from '../lib/cameraChoice';
+import { nextCallTime } from '../lib/callTimes';
 import { isInCalendar } from '../lib/readingDate';
 import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type {
@@ -45,7 +46,7 @@ type Deps = {
   userMemories: UserMemory[];
   languagePreferences?: LanguagePreferences;
   /** The language of the screens, until the reader speaks another one */
-  dailyCall: { enabled: boolean; time: string };
+  dailyCall: { enabled: boolean; times: string[] };
   extraStep: () => number;
   /** Saves the sitting; null when it was too short to count */
   endSession: () => GuidedSession | null;
@@ -53,7 +54,7 @@ type Deps = {
   setPlannedMinutes: (minutes: number) => void;
   /** Opens the book and starts the clock */
   beginSitting: (bookId: string, minutes: number | undefined, rang: boolean) => number;
-  setDailyCall: (next: { enabled: boolean; time: string }) => void;
+  setDailyCall: (next: { enabled: boolean; times: string[] }) => void;
   scheduleCall: (inMinutes: number) => void;
   onSaveRecall: (session: RecallSession) => void;
   onSaveNote: (bookId: string, question: string, answer: string, chapterTitle: string) => void;
@@ -233,8 +234,11 @@ export function useMempaCall(deps: Deps) {
     let next = say('Talk soon.', 'फिर बात करते हैं।');
     let offeredTime: string | undefined;
     if (read && dailyCall.enabled) {
-      next = say(`See you tomorrow at ${spokenTime(dailyCall.time, ref.current.voice.talkLang())}.`, `कल ${spokenTime(dailyCall.time, 'hi')} मिलते हैं।`);
-      if (!isInCalendar(dailyCall.time)) next += ` ${addToCalendar()}`;
+      const { time, isTomorrow } = nextCallTime(dailyCall.times, [read]);
+      next = isTomorrow
+        ? say(`See you tomorrow at ${spokenTime(time, ref.current.voice.talkLang())}.`, `कल ${spokenTime(time, 'hi')} मिलते हैं।`)
+        : say(`See you again at ${spokenTime(time, ref.current.voice.talkLang())}.`, `फिर ${spokenTime(time, 'hi')} मिलते हैं।`);
+      if (!isInCalendar(dailyCall.times)) next += ` ${addToCalendar()}`;
     } else if (read) {
       offeredTime = nowTime();
       next = say('Shall we read at this time every day?', 'रोज़ इसी समय पढ़ें?');
@@ -547,7 +551,7 @@ export function useMempaCall(deps: Deps) {
 
     if (call.phase === 'done') {
       if (call.offeredTime && saysYes(text)) {
-        d.setDailyCall({ enabled: true, time: call.offeredTime });
+        d.setDailyCall({ enabled: true, times: [call.offeredTime] });
         const at = call.offeredTime;
         update({ offeredTime: undefined });
         return {

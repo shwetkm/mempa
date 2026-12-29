@@ -30,7 +30,7 @@ import type {
 } from '../types/mempa';
 import { PlanPicker, type PickRequest } from './PlanPicker';
 import { ShelvesDialog } from './ShelvesDialog';
-import { getActiveCommitmentForBook } from '../lib/commitments';
+import { formatCommitmentDate, getActiveCommitmentForBook } from '../lib/commitments';
 import type { ImportSourceTab } from './AddBookDialog';
 import {
   getBookCollectionIds,
@@ -494,13 +494,13 @@ export function BookshelfView({
                         }
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', flexWrap: 'wrap' }}>
                         <span className="font-mono-sm" style={{ color: commitment ? 'var(--brand-coral)' : 'var(--ink-muted)', textTransform: 'uppercase' }}>
                           {commitment
-                            ? `${commitment.targetMinutesPerSession} min plan`
+                            ? (commitment.targetDate ? t(`by ${formatCommitmentDate(commitment.targetDate)}`, `${formatCommitmentDate(commitment.targetDate)} tak`) : t('In your plan', 'Plan mein'))
                             : SOURCE_TYPE_META[inferSourceType(book)].shortLabel}
                         </span>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
                           {priorityMatch && (
                             <span
                               className="library-priority-pill"
@@ -566,7 +566,7 @@ export function BookshelfView({
 
                         {isMenuOpen && (
                           <div className="reader-popover reader-popover-right" role="menu" style={{ minInlineSize: '205px' }}>
-                            {onOpenCommitment && (
+                            {onOpenCommitment && !book.finished && (
                               <button
                                 type="button"
                                 className="btn btn-ghost btn-sm"
@@ -576,7 +576,7 @@ export function BookshelfView({
                                   onOpenCommitment(book);
                                 }}
                               >
-                                <Calendar size={13} /> {commitment ? 'Change plan' : 'Make a plan'}
+                                <Calendar size={13} /> {commitment ? t('Change your plan', 'Plan badlo') : t('Add to your plan', 'Plan mein daalo')}
                               </button>
                             )}
 

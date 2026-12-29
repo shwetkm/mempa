@@ -41,11 +41,11 @@ browser, keeps you company while you read, and asks what you remember. It works 
 
 ### Getting you to read
 
-- **Calls at your reading time.** On your phone, or on the Mempa screen if it is open. Say yes, "call me in 20 minutes" or not today.
-- **Knows when to stop.** A missed phone call is tried once more, about 5 minutes later. Mempa skips days off and days you have already read, and you can stop the calls at any time.
+- **Calls at your reading times.** Up to three a day, set on screen or by asking Mempa. On your phone, or on the Mempa screen if it is open. Say yes, "call me in 20 minutes" or not today.
+- **Knows when to stop.** A missed phone call is tried once more, about 5 minutes later. Mempa skips days off and any call you have just read around, "not today" ends the calls for that day, and you can stop them at any time.
 - **A quiet call log.** At the end of Today: when Mempa called, what you answered, what was said on screen, and how long you read afterwards.
 - **Page ready on your device.** While your phone rings, a notification on your phone or computer opens the right page in one tap.
-- **Calendar reminders.** Add your reading time to Google, Apple or Outlook calendar, with a link that opens your book.
+- **Calendar reminders.** Add your reading times to Google, Apple or Outlook calendar, with a link that opens your book.
 - **Sessions that fit you.** The first is 8 minutes. After that Mempa makes them longer or shorter from how your reading really goes, and tells you why.
 - **More time when you want it.** When time is up, Mempa asks out loud. Pick the extra minutes with a button, or just say "10 more minutes".
 
@@ -217,7 +217,7 @@ published from a separate folder with the Vercel CLI.
 
 - Camera video is checked on your device. It is never recorded, saved or sent.
 - The homepage may suggest a language, using the state your connection comes from. Only the language is sent back, and the state is not saved.
-- Guest libraries stay in the browser. Signed-in libraries are backed up, and only their owner can open them.
+- Guest libraries stay in the browser. Signed-in libraries are kept in the account, not in the browser, and only their owner can open them. The browser holds only changes that are still on their way to the account.
 - What you say, and the text needed to answer you, is sent to Sarvam.
 - On-screen conversations are saved with your library. You can delete them in Settings, which also removes them from the call log.
 - For phone calls, Mempa keeps your number, reading time, book, page and answer, but not what was said. Sarvam keeps its own record of each call.
