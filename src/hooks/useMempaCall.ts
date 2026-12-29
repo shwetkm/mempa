@@ -417,7 +417,13 @@ export function useMempaCall(deps: Deps) {
   /** A number of minutes, in whichever language they said it */
   const minutesIn = (x: string) => minutesAsked(x) ?? (meaningRef.current.text === x ? meaningRef.current.minutes : undefined);
 
-  /** The word lists cover Hindi, Hinglish and English. For the other languages, Sarvam reads the reply. */
+  /** A reply to "shall we start?" or "a little more?" that no word list knows. Guessing wrong here opens the wrong thing. */
+  const isUnclearAnswer = (text: string, call: MempaCall) =>
+    (call.phase === 'opening' || isTimeUp()) &&
+    ![isYes, isReadingNow, isNo, isMore, isLater, isStop].some((known) => known(text)) &&
+    !minutesAsked(text);
+
+  /** The word lists cover common Hindi, Hinglish and English replies. Sarvam reads the rest, and the other languages. */
   const readMeaning = async (text: string, call: MempaCall) => {
     const spoken = langOfText(text, call.lang) || call.lang;
     if (call.phase === 'recall' && (spoken === 'hi' || spoken === 'en')) {
@@ -426,7 +432,8 @@ export function useMempaCall(deps: Deps) {
       meaningRef.current = { text, intent: intent === 'command' || intent === 'question' ? intent : 'other' };
       return;
     }
-    if (spoken === 'hi' || spoken === 'en' || (call.phase !== 'recall' && text.trim().split(/\s+/).length > 8)) return;
+    if ((spoken === 'hi' || spoken === 'en') && !isUnclearAnswer(text, call)) return;
+    if (call.phase !== 'recall' && text.trim().split(/\s+/).length > 8) return;
     const line = [...ref.current.turns].reverse().find((t) => t.role === 'mempa')?.text || '';
     meaningRef.current = { text, ...(await readCallIntent(text, line)) };
   };

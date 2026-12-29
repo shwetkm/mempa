@@ -1,5 +1,5 @@
 /** Mempa is one person in English, Hindi and Hinglish. Each other language has one native voice. */
-const MEMPA = 'simran_enhi_companion';
+const MEMPA = 'shalini_enhi_companion';
 const VOICES = {
   'en-IN': MEMPA,
   'hi-IN': MEMPA,

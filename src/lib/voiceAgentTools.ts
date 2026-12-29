@@ -1,3 +1,4 @@
+import { readReaderChange, type ReaderChange } from './readerLook';
 import { LANGUAGES } from './languages';
 import { findChapterByNumber, getChapterPages } from './chapterNav';
 import type {
@@ -120,6 +121,7 @@ export type VoiceAgentToolHandlers = {
     bookId: string,
     patch: { minutesRead?: number; currentPage?: number; progressPct?: number },
   ) => void;
+  onAdjustReader?: (change: ReaderChange) => void;
   onUpdatePreferences: (patch: {
     dailyGoalMinutes?: number;
     languageCode?: SupportedLanguageCode;
@@ -629,6 +631,20 @@ export function executeVoiceAgentTools(
           detail: switchedChapterLabel ? book.title : targetPage !== null ? `Page ${targetPage}` : 'In Reader',
           bookId: book.id,
         });
+        break;
+      }
+
+      case 'adjust_reader': {
+        const change = readReaderChange(args);
+        if (!h.onAdjustReader || !Object.keys(change).length) break;
+        h.onAdjustReader(change);
+        const labels = [
+          change.textSize && (change.textSize === 'bigger' ? 'Bigger text' : change.textSize === 'smaller' ? 'Smaller text' : `Text size ${change.textSize}`),
+          change.pageColour && { paper: 'Paper page', sepia: 'Sepia page', night: 'Night page' }[change.pageColour],
+          change.listen && 'Reading aloud',
+          change.fullScreen !== undefined && (change.fullScreen ? 'Full screen' : 'Full screen off'),
+        ].filter(Boolean);
+        receipts.push({ id: receiptId, tool: 'adjust_reader', label: labels.join(' · ') });
         break;
       }
 

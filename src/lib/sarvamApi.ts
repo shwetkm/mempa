@@ -178,6 +178,8 @@ export async function synthesizeBulbulSpeech(params: {
   dictId?: string | null;
   /** The language of the whole conversation. It decides whose voice this is, even for a line in English. */
   voiceLanguage?: string;
+  /** Mempa's own words, not a book's. They may be said in a more relaxed way. */
+  talk?: boolean;
 }) {
   const data = await callGateway<{
     mode: 'live' | 'preview';
@@ -1690,6 +1692,7 @@ export async function runVoiceAgentTurn(params: {
     weekPlan?: string;
     sessionInProgress?: boolean;
     callContext?: string;
+    pageLook?: string;
     todayIso: string;
   };
   responseLanguage: SupportedLanguageCode;

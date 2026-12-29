@@ -10,7 +10,7 @@ const DEFAULT_LANGUAGE_PREFS = {
   preferredExplanationLanguage: 'en-IN' as const,
   preferredExplanationStyle: 'code-mixed' as const,
   preferredAudioLanguage: 'en-IN' as const,
-  preferredTtsSpeaker: 'simran_enhi_companion',
+  preferredTtsSpeaker: 'shalini_enhi_companion',
 };
 
 function inferBookFormat(book: Book): Book['format'] {
@@ -83,7 +83,7 @@ const STORAGE_KEY = 'mempa_read_sarvam_v3';
 /** Each account keeps its own library. Before this, everyone on a browser shared STORAGE_KEY. */
 let account: string | null = null;
 const libraryKey = () => `${STORAGE_KEY}:${account}`;
-const isOldSample = (id: string) => /^(sarvam|demo)-/.test(id);
+export const isSampleBook = (id: string) => /^(sarvam|demo)-|^book-(kahneman|chanakya|taleb|naval)$|^essay-(three-pass|lindy-reading)$/.test(id);
 const SARVAM_DEMO_STORAGE_KEY = 'mempa_demo_sarvam_v2';
 const LEGACY_KEYS = ['mempa_read_sarvam_v2', 'mempa_read_sarvam_v1'] as const;
 
@@ -359,8 +359,8 @@ export function loadSarvamDemoState(): MempaReadState {
       const parsed = JSON.parse(raw) as MempaReadState;
       if (parsed && Array.isArray(parsed.books) && parsed.books.length > 0) {
         // The demo once came with a shelf of samples. Visitors from then get today's one book and keep what they added.
-        if (!parsed.books.some((b) => b.id === DEMO_BOOK_ID) && parsed.books.some((b) => isOldSample(b.id))) {
-          const own = parsed.books.filter((b) => !isOldSample(b.id));
+        if (!parsed.books.some((b) => b.id === DEMO_BOOK_ID) && parsed.books.some((b) => isSampleBook(b.id))) {
+          const own = parsed.books.filter((b) => !isSampleBook(b.id));
           const ownIds = new Set(own.map((b) => b.id));
           const fresh = createSarvamDemoState();
           const renewed: MempaReadState = {
@@ -379,6 +379,8 @@ export function loadSarvamDemoState(): MempaReadState {
         });
         const mergedState: MempaReadState = {
           ...parsed,
+          // Samples from an early demo. Put away, not deleted, in case someone wrote notes in them.
+          books: parsed.books.map((b) => (b.id !== DEMO_BOOK_ID && isSampleBook(b.id) && !b.archived ? { ...b, archived: true } : b)),
           voiceChatSessions: hydrated.voiceChatSessions,
           activeVoiceSessionId: hydrated.activeVoiceSessionId,
           voiceCompanionTurns: hydrated.activeTurns,

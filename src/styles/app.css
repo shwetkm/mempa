@@ -2166,22 +2166,6 @@ dialog.lightbox-dialog {
   flex-direction: column;
 }
 
-.pdf-page-card.is-fullscreen {
-  position: fixed;
-  inset: 0;
-  z-index: 80;
-  border-radius: 0;
-  border: none;
-  background: #e5e0d4;
-  overflow-y: auto;
-}
-
-.pdf-page-card:fullscreen {
-  background: #e5e0d4;
-  overflow-y: auto;
-  border-radius: 0;
-}
-
 .pdf-page-card.pdf-theme-night {
   background: #171c19;
   border-color: #2c3530;
@@ -2287,12 +2271,6 @@ dialog.lightbox-dialog {
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
-}
-
-.pdf-page-card.is-fullscreen .pdf-selection-bar {
-  max-inline-size: 980px;
-  inline-size: calc(100% - 2rem);
-  margin-inline: auto;
 }
 
 .pdf-page-stage {

@@ -73,7 +73,7 @@ export function createSarvamDemoState(): MempaReadState {
       preferredExplanationLanguage: 'en-IN',
       preferredExplanationStyle: 'code-mixed',
       preferredAudioLanguage: 'en-IN',
-      preferredTtsSpeaker: 'simran_enhi_companion',
+      preferredTtsSpeaker: 'shalini_enhi_companion',
     },
     dailyLog,
     autoLearnMemory: true,

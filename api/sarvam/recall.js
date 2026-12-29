@@ -7,7 +7,7 @@ import {
   sarvamFetchJson,
 } from '../_lib/sarvamClient.js';
 import { languageOfText } from '../_lib/voices.js';
-import { speechPayload } from '../_lib/speech.js';
+import { SOUND_TYPE, speechPayload } from '../_lib/speech.js';
 import { buildRecallQuestions, previewPrismRecall } from './prism.js';
 
 const LANG_LABELS = {
@@ -218,7 +218,7 @@ ${String(userRecall).slice(0, 2000)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(speechPayload({ text: reply, languageCode: speechLanguage, voiceLanguage: targetAudioLang, speaker, model: cfg.ttsModel, limit: 800 })),
+        body: JSON.stringify(speechPayload({ text: reply, languageCode: speechLanguage, voiceLanguage: targetAudioLang, speaker, model: cfg.ttsModel, limit: 800, talk: true })),
       },
       cfg.apiKey,
       20_000,
@@ -232,7 +232,7 @@ ${String(userRecall).slice(0, 2000)}`,
         endpoint: '/text-to-speech',
         latencyMs: ttsResp.latencyMs,
         audioBase64,
-        mimeType: 'audio/wav',
+        mimeType: SOUND_TYPE,
       };
     }
   }

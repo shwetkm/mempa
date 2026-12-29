@@ -168,6 +168,9 @@ import { PlannerView } from './components/PlannerView';
 import { PutOffDialog, type PutOffAnswer } from './components/PutOffDialog';
 import { buildReadingPlan, dateKey, fromKey, isPuttingOff, learnDailyMinutes, NO_PLANNER, PUT_OFF_LIMIT, SHORT_PART, suggestDayOff } from './lib/readingPlan';
 import { AddBookDialog, type ImportSourceTab } from './components/AddBookDialog';
+import { callLine } from './lib/mempaCall';
+import { setFullScreen, useFullScreen } from './lib/fullScreen';
+import { describeLook, nextTextSize, startListening, zoomOpenPdf } from './lib/readerLook';
 import { DEMO_BOOK_ID } from './data/sarvamDemoLibrary';
 import { TRY_MINUTES, TryGuide } from './components/TryGuide';
 import { GuestWorkDialog } from './components/GuestWorkDialog';
@@ -190,6 +193,8 @@ const CALL_STATE_KEY = 'mempa_daily_call_v1';
 const CALL_ONCE_KEY = 'mempa_call_once_v1';
 
 /** A guest has been through the four steps once */
+/** What would take a first-time visitor away from the guided story */
+const NOT_WHILE_TRYING = ['open_book', 'skip_book', 'navigate_to', 'plan_reading', 'add_book'];
 const TRIED_KEY = 'mempa_tried_v1';
 
 export default function App() {
@@ -251,6 +256,10 @@ export default function App() {
     return recent?.id || initial.books[0]?.id || 'book-kahneman';
   });
   const [autoListen, setAutoListen] = useState(false);
+  const isFull = useFullScreen();
+  useEffect(() => {
+    if (activeTab !== 'reader') setFullScreen(false);
+  }, [activeTab]);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [readerJumpTarget, setReaderJumpTarget] = useState<ReaderJumpTarget | null>(null);
 
@@ -3945,6 +3954,8 @@ export default function App() {
     setJoinRequested(true);
   }, [ringingBookId, ringingBook]);
   /** What the agent needs to know to sound like it was on the last call too. */
+  /** The guided first visit is about one short story. Mempa must not drift to another book. */
+  const isTrying = Boolean(call?.isTry && call.phase !== 'done');
   const getCallContext = () => {
     const title = (id: string) => state.books.find((b) => b.id === id)?.title.slice(0, 70) || 'a book';
     const sittings = guidedSessions
@@ -3955,6 +3966,7 @@ export default function App() {
     const read = Math.floor(sessionSecondsRef.current / 60);
     const now = call && call.phase !== 'chat'
       ? `ON A CALL (${call.rang ? 'you rang them' : 'they started it'}). Part: ${call.phase}. Book: "${title(call.bookId)}".` +
+        (isTrying ? ` This is their first visit, trying Mempa with this one short story. Talk only about this story. Never suggest, open or offer to add another book now. If they ask for one, say they can add their own books right after this story.${call.phase === 'opening' ? ' You asked if they are ready to start: help them, then ask that again.' : ''}` : '') +
         (activeSession ? ` Read ${read} of ${target} minutes${read >= target ? ', time is up' : ''}.` : '') +
         (call.phase === 'recall' && call.question
           ? ` You are waiting for their answer to: "${call.question.slice(0, 180)}". They asked for something else first: do it, or explain it in one short sentence, without giving away the answer. End by asking that same question again.`
@@ -3971,7 +3983,8 @@ export default function App() {
   });
 
   const voiceCompanion = useMempaVoiceCompanion({
-    books: state.books,
+    // It cannot offer to open a book it does not know about.
+    books: isTrying && call ? state.books.filter((b) => b.id === call.bookId) : state.books,
     collections,
     recalls: state.recalls,
     commitments: state.readingCommitments || [],
@@ -4005,8 +4018,15 @@ export default function App() {
         : callBook ? `${getPlan(callBook).minutes} minutes. ${getPlan(callBook).reason[0]}` : undefined,
       sessionInProgress: Boolean(activeSession),
       getCallContext,
-      todayPick: describePick(todayPick),
-      weekPlan: readingPlan.days
+      pageLook: describeLook(state.preferences?.fontSize || 'M', state.preferences?.theme || 'paper', isFull),
+      replyInstead: (tools) =>
+        !isTrying || !tools.some((x) => NOT_WHILE_TRYING.includes(x))
+          ? undefined
+          : call?.phase === 'opening'
+            ? callLine('You can add your own books right after this short story. Shall we start it?', 'इस छोटी कहानी के बाद आप अपनी किताबें जोड़ सकते हैं। शुरू करें?', call.lang)
+            : callLine('You can add your own books right after this short story.', 'इस छोटी कहानी के बाद आप अपनी किताबें जोड़ सकते हैं।', call?.lang || 'en'),
+      todayPick: isTrying ? undefined : describePick(todayPick),
+      weekPlan: isTrying ? undefined : readingPlan.days
         .slice(0, 7)
         .map((d) => `${d.date} ${fromKey(d.date).toLocaleDateString('en-IN', { weekday: 'short' })}: ${d.isOff ? 'day off' : d.isDone ? 'done' : d.items.map((x) => `"${x.book.title.slice(0, 50)}" ${x.minutes} min${x.finishes ? ', finishes it' : ''}`).join(' + ') || 'nothing left'}`)
         .concat(
@@ -4015,7 +4035,7 @@ export default function App() {
             .flatMap((p) => state.books.filter((b) => b.id === p.bookId && !b.finished).map((b) => `PUT OFF ${p.times} TIMES: "${b.title.slice(0, 50)}" (bookId="${b.id}")`)),
         )
         .join('\n'),
-      nextPick: callBook ? describePick(getPick(callBook.id)) : undefined,
+      nextPick: callBook && !isTrying ? describePick(getPick(callBook.id)) : undefined,
     },
     turns: activeVoiceTurns,
     pastSessions: pastVoiceSessionsContext,
@@ -4031,7 +4051,12 @@ export default function App() {
     keepMicOpen,
     listenTimeoutMs: call?.phase === 'opening' ? 9_000 : 25_000,
     onExecuteToolCalls: (calls, focusBook, recentUserText, modality) => {
-      const receipts = executeVoiceAgentTools(calls, {
+      const allowed = isTrying && call
+        ? calls
+            .filter((c) => !NOT_WHILE_TRYING.includes(c.tool))
+            .map((c) => (c.tool === 'start_reading_session' ? { ...c, args: { ...c.args, bookId: call.bookId } } : c))
+        : calls;
+      const receipts = executeVoiceAgentTools(allowed, {
         books: state.books,
         collections,
         commitments: state.readingCommitments || [],
@@ -4307,6 +4332,19 @@ export default function App() {
               handleSetActualProgress(bookId, { progressPct: patch.progressPct });
             }
           }
+        },
+        onAdjustReader: ({ textSize, pageColour, listen, fullScreen }) => {
+          if (fullScreen !== undefined) setFullScreen(fullScreen);
+          const isZoomed = textSize ? zoomOpenPdf(textSize) : false;
+          setState((prev) => {
+            const now = { theme: 'paper' as const, fontSize: 'M' as const, appTheme: 'daylight' as const, ...prev.preferences };
+            return {
+              ...prev,
+              preferences: { ...now, ...(pageColour ? { theme: pageColour } : {}), ...(textSize && !isZoomed ? { fontSize: nextTextSize(now.fontSize, textSize) } : {}) },
+            };
+          });
+          // Once Mempa has finished its own sentence.
+          if (listen) afterReplyRef.current = startListening;
         },
         onUpdatePreferences: (patch) => {
           if (patch.dailyGoalMinutes !== undefined) {

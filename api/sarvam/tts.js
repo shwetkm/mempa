@@ -1,5 +1,5 @@
 import { withCredits } from '../_lib/creditGuard.js';
-import { speechPayload } from '../_lib/speech.js';
+import { SOUND, SOUND_TYPE, speechPayload } from '../_lib/speech.js';
 import { getSarvamConfig, handlePreflight, readJsonBody, sarvamFetchJson } from '../_lib/sarvamClient.js';
 
 async function handler(req, res) {
@@ -14,7 +14,7 @@ async function handler(req, res) {
   const model = String(body.model || cfg.ttsModel || 'bulbul:v4-flash');
   const dictId = body.dictId ? String(body.dictId) : undefined;
 
-  const primaryPayload = speechPayload({ text: rawText, languageCode, voiceLanguage: body.voiceLanguage, speaker: body.speaker, model, pace, dictId });
+  const primaryPayload = speechPayload({ text: rawText, languageCode, voiceLanguage: body.voiceLanguage, speaker: body.speaker, model, pace, dictId, talk: body.talk === true });
   const { text, speaker } = primaryPayload;
 
   if (!text) {
@@ -56,7 +56,7 @@ async function handler(req, res) {
       model,
       speaker,
       pace,
-      speech_sample_rate: 22050,
+      ...SOUND,
       enable_preprocessing: true,
       ...(dictId ? { dict_id: dictId } : {}),
     };
@@ -92,7 +92,7 @@ async function handler(req, res) {
     languageCode,
     dictId: dictId || null,
     audioBase64,
-    mimeType: 'audio/wav',
+    mimeType: SOUND_TYPE,
   });
 }
 

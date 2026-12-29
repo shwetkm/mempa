@@ -134,6 +134,10 @@ type UseMempaVoiceCompanionArgs = {
     sessionInProgress?: boolean;
     /** Read when a message is sent, so the minutes are current */
     getCallContext?: () => string;
+    /** How the page looks now, so "bigger" is known to be possible */
+    pageLook?: string;
+    /** Said in place of a reply that promises something not possible right now */
+    replyInstead?: (tools: string[]) => string | undefined;
   };
   turns: VoiceCompanionTurn[];
   pastSessions?: Array<{ id: string; title: string; updatedAt: string; summary: string }>;
@@ -187,7 +191,7 @@ const MINIMIZE_COMMAND_RE =
  * - Keeps microphone continuously active with AEC (`AlwaysOnVoiceMonitor`)
  * - Streams live 16kHz WAV chunks to Sarvam Saaras v4 WS VAD (`/ws/sarvam-stt`) with automatic Adaptive VAD fallback
  * - Watches for instant voice barge-in while Mempa is speaking/thinking
- * - Calls `/api/sarvam/agent` (Sarvam 105B with full workspace context & 13 typed tools) and executes real app actions
+ * - Calls `/api/sarvam/agent` (Sarvam 105B with full workspace context & typed tools) and executes real app actions
  * - Supports instant multilingual Sleep / Mute / Minimize voice commands and single-audio coordination with Reader Listen Mode
  */
 export function useMempaVoiceCompanion({
@@ -461,7 +465,7 @@ export function useMempaVoiceCompanion({
       // Match TTS language & voice cleanly to the actual script of Mempa's reply
       const resolvedLang = toCode(langOfText(text, toLang(langCode)) || 'en');
       const speak = () =>
-        synthesizeBulbulSpeech({ text: text.slice(0, 900), languageCode: resolvedLang, voiceLanguage: langCode, speaker: ttsSpeaker, pace: 1.0 });
+        synthesizeBulbulSpeech({ text: text.slice(0, 900), languageCode: resolvedLang, voiceLanguage: langCode, speaker: ttsSpeaker, pace: 1.0, talk: true });
 
       try {
         // One more try keeps a brief hiccup from leaving a silent line in the middle of a talk.
@@ -655,6 +659,7 @@ export function useMempaVoiceCompanion({
             weekPlan: agentPreferences?.weekPlan,
             sessionInProgress: agentPreferences?.sessionInProgress ?? false,
             callContext: agentPreferences?.getCallContext?.(),
+            pageLook: agentPreferences?.pageLook,
             todayIso: localDateIso(0),
           },
           responseLanguage: talkCode(),
@@ -683,7 +688,7 @@ export function useMempaVoiceCompanion({
           setVoiceState('idle');
           return null;
         }
-        const answered = (res.reply || '').trim() || 'Done. Let me know what you’d like to do next.';
+        const answered = agentPreferences?.replyInstead?.((res.toolCalls || []).map((c) => c.tool)) || (res.reply || '').trim() || 'Done. Let me know what you’d like to do next.';
         const pending = conversationRef?.current?.pendingQuestion() || '';
         const replyText = pending && !asksSomething(answered) ? `${answered} ${pending}` : answered;
         const mempaTurn: VoiceCompanionTurn = {

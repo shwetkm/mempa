@@ -80,6 +80,7 @@ import { formatTimestamp } from '../lib/srs';
 import { useT } from '../lib/uiText';
 import { getPrintedChapterNumber } from '../lib/chapterNav';
 import { HIGHLIGHT_PALETTE, MathBlock, RichMathText } from './MathText';
+import { onStartListening } from '../lib/readerLook';
 import { PageLook } from './PageLook';
 import { PdfReaderCanvas } from './PdfReaderCanvas';
 
@@ -756,7 +757,7 @@ export function ReaderView({
     new Promise((resolve) => {
       if (stopFlagRef.current) return resolve();
       if (audioBase64) {
-        const audio = new Audio(`data:audio/wav;base64,${audioBase64}`);
+        const audio = new Audio(`data:audio/mpeg;base64,${audioBase64}`);
         audio.playbackRate = Math.min(1.6, Math.max(0.7, rate));
         audioElRef.current = audio;
         audio.onended = () => resolve();
@@ -779,6 +780,11 @@ export function ReaderView({
       }
       setTimeout(resolve, 1400);
     });
+
+  // "Read this to me", asked in conversation
+  const playRef = useRef<() => void>(() => undefined);
+  playRef.current = () => void playFromBlockId();
+  useEffect(() => onStartListening(() => playRef.current()), []);
 
   // Single-audio coordination: stop Reader Listen Aloud immediately whenever Mempa Voice Agent takes over
   useEffect(() => {
@@ -1539,120 +1545,70 @@ export function ReaderView({
       <div className="reader-workspace">
       <div className="reader-shell">
 
-        {/* Physical Book Companion Bar (Page Progress + Camera Page Scan + Quick Quote Anchor) */}
+        {/* Paper book: the page they are on, and nothing else until asked */}
         {book.format === 'physical_book' && (
-          <section
-            className="surface-card"
-            style={{
-              padding: '0.95rem 1.15rem',
-              background: 'var(--bg-paper)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.7rem',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-              <div>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--brand-forest)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <BookMarked size={13} /> {t('Paper book', 'Kaagaz wali book')}
-                  {book.bookMetadata?.shelfLocation ? ` · ${book.bookMetadata.shelfLocation}` : ''}
-                </div>
-                <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.04rem', fontWeight: 600 }}>
-                  Page {book.currentPage || 0} of {book.totalPages || 300} ({book.progressPct}%)
-                  {book.bookMetadata?.publisher ? ` · ${book.bookMetadata.publisher}` : ''}
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => {
-                    const nextP = Math.min(book.totalPages || 300, (book.currentPage || 0) + 10);
-                    setPhysPageDraft(String(nextP));
-                    onUpdatePhysicalProgress(book.id, nextP, book.totalPages, physChapterDraft);
-                  }}
-                >
-                  +10 pages
-                </button>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => onAddChapter(book.id)}>
-                  <Plus size={13} /> Photo of a page
-                </button>
-              </div>
-            </div>
-
-            <div className="goal-bar-track" style={{ blockSize: '7px' }}>
-              <div className="goal-bar-fill" style={{ width: `${book.progressPct}%` }} />
-            </div>
-
-            <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.76rem', fontWeight: 600 }}>
-                Page
+          <section className="paper-page" aria-label={t('Paper book', 'Kaagaz wali book')}>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                onUpdatePhysicalProgress(book.id, Number(physPageDraft) || 0, book.totalPages, physChapterDraft);
+              }}
+            >
+              <label>
+                {t('Page you are on', 'Aap kis page par ho')}
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={0}
                   max={book.totalPages || 5000}
                   value={physPageDraft}
                   onChange={(e) => setPhysPageDraft(e.target.value)}
-                  style={{ inlineSize: '72px', padding: '0.32rem 0.45rem', borderRadius: '7px', border: '1px solid var(--border-strong)', background: 'var(--bg-card)', fontSize: '0.8rem' }}
                 />
               </label>
-              <input
-                type="text"
-                placeholder="Current chapter or section…"
-                value={physChapterDraft}
-                onChange={(e) => setPhysChapterDraft(e.target.value)}
-                style={{ flex: '1 1 180px', padding: '0.34rem 0.58rem', borderRadius: '7px', border: '1px solid var(--border-hairline)', background: 'var(--bg-card)', fontSize: '0.8rem' }}
-              />
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() =>
-                  onUpdatePhysicalProgress(
-                    book.id,
-                    Number(physPageDraft) || 0,
-                    book.totalPages,
-                    physChapterDraft,
-                  )
-                }
-              >
-                Update Progress
+              {Number(physPageDraft) !== (book.currentPage || 0) && (
+                <button type="submit" className="btn btn-primary btn-sm">
+                  {t('Save page', 'Page save karo')}
+                </button>
+              )}
+            </form>
+            <details>
+              <summary>{t('More options', 'Aur options')}</summary>
+              <button type="button" className="btn btn-sm" onClick={() => onAddChapter(book.id)}>
+                <Plus size={15} aria-hidden="true" /> {t('Add a photo of a page', 'Page ki photo daalo')}
               </button>
-            </div>
-
-            <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-              <input
-                type="text"
-                placeholder={`Save a quote or note from page ${physPageDraft || book.currentPage || 1}…`}
-                value={physQuoteDraft}
-                onChange={(e) => setPhysQuoteDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && physQuoteDraft.trim()) {
-                    onToggleHighlight(book.id, physQuoteDraft.trim());
-                    onAddNote(book.id, 'reflection-journal', physQuoteDraft.trim(), {
-                      chapterOrSection: physChapterDraft || book.chapterTitle,
-                      pageNumber: Number(physPageDraft) || book.currentPage || undefined,
-                    });
-                    setPhysQuoteDraft('');
-                  }
-                }}
-                style={{ flex: 1, minInlineSize: '210px', padding: '0.4rem 0.65rem', borderRadius: '8px', border: '1px solid var(--border-hairline)', background: 'var(--bg-card)', fontSize: '0.8rem' }}
-              />
-              <button
-                type="button"
-                className="btn btn-amber btn-sm"
-                disabled={!physQuoteDraft.trim()}
-                onClick={() => {
-                  onToggleHighlight(book.id, physQuoteDraft.trim());
-                  onAddNote(book.id, 'reflection-journal', physQuoteDraft.trim(), {
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const quote = physQuoteDraft.trim();
+                  if (!quote) return;
+                  onToggleHighlight(book.id, quote);
+                  onAddNote(book.id, 'reflection-journal', quote, {
                     chapterOrSection: physChapterDraft || book.chapterTitle,
                     pageNumber: Number(physPageDraft) || book.currentPage || undefined,
                   });
                   setPhysQuoteDraft('');
                 }}
               >
-                <Highlighter size={12} /> Save Quote (p. {physPageDraft || book.currentPage || 1})
-              </button>
-            </div>
+                <label>
+                  {t('A line you liked', 'Jo line pasand aayi')}
+                  <input type="text" value={physQuoteDraft} onChange={(e) => setPhysQuoteDraft(e.target.value)} />
+                </label>
+                <button type="submit" className="btn btn-sm" disabled={!physQuoteDraft.trim()}>
+                  {t('Save line', 'Line save karo')}
+                </button>
+              </form>
+              <label>
+                {t('Chapter you are on', 'Aap kis chapter par ho')}
+                <input
+                  type="text"
+                  value={physChapterDraft}
+                  onChange={(e) => setPhysChapterDraft(e.target.value)}
+                  onBlur={() => {
+                    if (physChapterDraft.trim() && physChapterDraft !== book.chapterTitle) onUpdatePhysicalProgress(book.id, book.currentPage || 0, book.totalPages, physChapterDraft);
+                  }}
+                />
+              </label>
+            </details>
           </section>
         )}
 

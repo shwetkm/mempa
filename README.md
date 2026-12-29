@@ -60,14 +60,15 @@ browser, keeps you company while you read, and asks what you remember. It works 
 
 - **Web articles** from a link, or by pasting the text.
 - **PDF and EPUB files**, and **photos of pages**, which are turned into text.
-- **Paper books**, by name. Log your page, or add photos of pages as you go.
+- **Paper books**, by name. Note the page you are on, save lines you like, or add photos of pages.
 - **Kindle and Goodreads exports.** Goodreads brings in up to 300 books at once.
 - **Shelves inside shelves.** Mempa can sort your books for you, and "Clear the pile" helps you decide what to keep.
 
 ### The reader
 
 - **Paper, Sepia and Night pages** and four text sizes, always in view above the page.
-- **PDFs as they were printed**, with zoom, full screen, highlights and page notes, or as plain text.
+- **Full screen**, by touch or by voice. Only the page and Mempa stay.
+- **PDFs as they were printed**, with zoom, highlights and page notes, or as plain text.
 - **Highlights in four colours, notes and bookmarks**, by touch or by voice.
 - **Listen instead.** Mempa reads the book aloud, in another language if you like.
 - **Translate** any passage you select.
@@ -77,7 +78,7 @@ browser, keeps you company while you read, and asks what you remember. It works 
 
 ### Reading with you
 
-- **Talk to Mempa.** Ask what a line means, or ask it to open a chapter, highlight a sentence, save a note or change your plan. It has 23 actions it can take in the app.
+- **Talk to Mempa.** Ask what a line means, or ask it to open a chapter, highlight a sentence, save a note, make the text bigger, read aloud or change your plan. It has 24 actions it can take in the app.
 - **Interrupt it** while it is speaking, as you would a friend. You can always type instead.
 - **Mixes languages like people do.** Change language in the middle of a conversation and Mempa follows.
 - **Notices distraction by camera.** It pauses the timer after about 5 seconds if you leave, pick up your phone, look away or close your eyes. It is on once your browser allows it, and easy to turn off for one session or for good. The video never leaves your device and is never saved.

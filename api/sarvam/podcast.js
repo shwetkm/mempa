@@ -1,4 +1,4 @@
-import { speechPayload } from '../_lib/speech.js';
+import { SOUND_TYPE, speechPayload } from '../_lib/speech.js';
 import { withCredits } from '../_lib/creditGuard.js';
 import {
   extractJsonObject,
@@ -124,7 +124,7 @@ async function handler(req, res) {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(speechPayload({ text: turn.text, languageCode, speaker, model: cfg.ttsModel, pace: 1.03, dictId, limit: 450 })),
+          body: JSON.stringify(speechPayload({ text: turn.text, languageCode, speaker, model: cfg.ttsModel, pace: 1.03, dictId, limit: 450, talk: true })),
         },
         cfg.apiKey,
         22_000,
@@ -139,7 +139,7 @@ async function handler(req, res) {
         speaker,
         text: String(turn.text || ''),
         audioBase64,
-        mimeType: 'audio/wav',
+        mimeType: SOUND_TYPE,
       };
     }),
   );

@@ -60,6 +60,7 @@ const VALID_TOOLS = new Set([
   'schedule_call',
   'end_call',
   'add_book',
+  'adjust_reader',
 ]);
 
 async function sayIn(cfg, reply, code) {
@@ -925,6 +926,7 @@ TODAY'S PICK: ${String(preferences.todayPick || 'none').slice(0, 420)}
 READING PLAN, next 7 days:
 ${String(preferences.weekPlan || 'none').slice(0, 1600)}
 IF REFUSED: ${String(preferences.nextPick || 'nothing else on the shelf').slice(0, 420)}
+PAGE LOOK: ${String(preferences.pageLook || 'not known').slice(0, 240)}
 LAST BOOK YOU SUGGESTED: ${lastSuggested ? `bookId="${lastSuggested.id}" "${String(lastSuggested.title).slice(0, 120)}"` : 'none'}
 
 AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested or clearly implied by the user):
@@ -952,8 +954,10 @@ AVAILABLE TOOLS (include in "toolCalls" ONLY when executing an action requested 
 21. end_call: {} — Hangs up the current call.
 22. add_book: {"title": "<name they said, or empty>"} — Opens the window for adding a book that is NOT in USER LIBRARY. Use it whenever they want to read or add something they do not have yet. Never say a book is added; say you are opening the window.
 23. plan_reading: {"action": "move"|"later"|"shorter"|"keep"|"minutes"|"days_off", "bookId": "<exact id>"?, "day": "today"|"tomorrow"|"sun"|"mon"|"tue"|"wed"|"thu"|"fri"|"sat"?, "date": "YYYY-MM-DD"?, "minutes": number|null?, "daysOff": ["sun"|"mon"|"tue"|"wed"|"thu"|"fri"|"sat", ...]?} — Changes the READING PLAN. "move" puts a book on one day: give "day", and "date" only when they name a date ("इसे Saturday को कर दो", "read this tomorrow"). "later" keeps it out of the plan ("not this month"). "shorter" reads that one book 5 minutes at a time ("it is too long"). "keep" leaves it as it is. "minutes" sets reading minutes for every day; null lets you choose again. "days_off" replaces ALL days off ("no reading on Sunday"; [] for none).
+24. adjust_reader: {"textSize": "bigger"|"smaller"|"normal"|"biggest"|"smallest"?, "pageColour": "paper"|"sepia"|"night"?, "listen": true?, "fullScreen": true|false?} — Changes how the open page looks, opens or closes full screen (only the page, nothing else), or reads the book aloud ("read this to me", "मुझे पढ़कर सुनाओ"). Works for PDFs too, which zoom. It cannot change the reading speed or volume, so do not offer that.
 
 RULES FOR TOOL CALLS:
+- PAGE: font, text or letter size, zoom, full screen, and page or background colour are ALWAYS adjust_reader, in any language. You can do these yourself: never tell the user to tap an icon for them. "Dark mode" while CURRENT SCREEN is "reader" is adjust_reader with pageColour "night". One request is one step: "bigger" or "smaller". Only when PAGE LOOK says it cannot go further, say that instead. Trust PAGE LOOK, not what was said earlier.
 - FINISH DATE: "I want to finish X by Friday" ALWAYS needs set_reading_commitment with targetDate and targetDay in the same reply. Never say a date, plan or change is noted, set or saved unless you call its tool in this reply.
 - MINUTES: "only 5 minutes a day" is plan_reading {"action": "minutes"}, not update_preferences.
 - PLAN: to move a book to another day use plan_reading, not set_reading_commitment. "I will read this tomorrow / on Sunday / कल पढ़ेंगे / later" is about ANOTHER day: call only plan_reading, never open_book or start_reading_session. Look dates up in NEXT 14 DAYS. When asked what is planned, answer from READING PLAN.

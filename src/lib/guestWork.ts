@@ -1,12 +1,11 @@
 import type { MempaReadState } from '../types/mempa';
-import { loadGuestLibrary, saveMempaState, saveSarvamDemoState } from './storage';
+import { isSampleBook as isSample, loadGuestLibrary, saveMempaState, saveSarvamDemoState } from './storage';
 
 /** What someone added while trying Mempa as a guest, so it can follow them into their own account. */
 const TAB_KEY = 'mempa_guest_tab_v1';
 const NOT_MINE_KEY = 'mempa_guest_not_mine_v1';
 /** Everything that belongs to one book. The sample's own records never match, so they stay behind. */
 const PER_BOOK = ['recalls', 'reviewEvents', 'reviewSchedules', 'readingSessions', 'guidedSessions', 'bookSkips', 'readingCommitments', 'accountabilityCheckIns'] as const;
-const isSample = (id: string) => /^(sarvam|demo)-/.test(id);
 
 export const markGuestTab = () => {
   try {

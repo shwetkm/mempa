@@ -698,3 +698,25 @@ dialog.add-dialog { inline-size: min(560px, calc(100dvw - 1.5rem)); border-radiu
 .add-chooser-popover .primary-lang-select { display: block; }
 /* The logo is enough on a small phone; with the name beside it the header is wider than the screen */
 @media (max-width: 400px) { .primary-brand-wordmark { display: none; } }
+
+/* Paper book: one line, with the rest folded away */
+.paper-page { display: grid; gap: 0.6rem; padding: 0.8rem 1rem; border: 1px solid var(--border-hairline); border-radius: 14px; background: var(--bg-paper); }
+.paper-page form { display: flex; flex-wrap: wrap; align-items: end; gap: 0.6rem; }
+.paper-page > form { align-items: center; min-block-size: 44px; }
+.paper-page label { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.6rem; min-inline-size: 0; font-size: 0.95rem; }
+.paper-page input { min-block-size: 44px; min-inline-size: 0; padding: 0 0.75rem; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--bg-card); color: var(--ink-primary); font: 400 1rem var(--font-sans); }
+.paper-page input[type='number'] { inline-size: 6rem; }
+.paper-page .btn { min-block-size: 44px; }
+.paper-page summary { inline-size: fit-content; padding-block: 0.4rem; cursor: pointer; color: var(--ink-secondary); font-size: 0.9rem; }
+.paper-page details > * + * { margin-block-start: 0.8rem; }
+.paper-page details :is(form, label) { inline-size: 100%; }
+.paper-page details label { flex: 1 1 14rem; }
+.paper-page details input { flex: 1 1 12rem; }
+
+/* Full screen: the page and Mempa, nothing else. The way out stays in view. */
+html[data-full-screen] body:has(.page-look) :is(.primary-editorial-header, .primary-mobile-bottom-nav, .reader-editorial-header, .reader-memory-whisper, .reader-checkpoints-strip, .reader-parts) { display: none; }
+html[data-full-screen] .page-look { position: sticky; inset-block-start: 0; z-index: 44; padding-block: 0.35rem; background: var(--bg-paper); }
+html[data-full-screen] body:has(.try-guide) .page-look { position: static; }
+/* On a phone it shares the row with the text sizes, as an icon. */
+@media (max-width: 520px) { .page-look-full span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+html[data-full-screen] .reader-shell:has(.pdf-page-card) { max-inline-size: 1080px; }

@@ -175,7 +175,7 @@ export async function upsertMempaSnapshot(sql, userId, snapshot) {
       ${goal.defaultReadingMode || 'remember'},
       ${lang.preferredExplanationLanguage || 'hi-IN'},
       ${lang.preferredAudioLanguage || 'en-IN'},
-      ${lang.preferredTtsSpeaker || 'simran_en_customer'},
+      ${lang.preferredTtsSpeaker || 'shalini_enhi_companion'},
       ${Math.max(1, Number(goal.targetBooks) || 12)},
       ${Math.max(5, Number(goal.dailyGoalMinutes) || 15)},
       ${goal.ritualTime || '21:00'},

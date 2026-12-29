@@ -1,3 +1,5 @@
+import { useFullScreen } from '../lib/fullScreen';
+import { onPdfZoom } from '../lib/readerLook';
 import { HIGHLIGHT_EVENT } from '../lib/voiceAgentTools';
 import { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
@@ -6,9 +8,7 @@ import {
   ChevronRight,
   Highlighter,
   Languages,
-  Maximize2,
   MessageSquare,
-  Minimize2,
   RotateCcw,
   Trash2,
   Volume2,
@@ -148,7 +148,7 @@ export function PdfReaderCanvas({
   // Pagination (resumes on book.lastPdfPage) & document zoom / fullscreen state
   const [currentPage, setCurrentPage] = useState(Math.max(1, book.lastPdfPage || 1));
   const [scale, setScale] = useState(1.0);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const isFullscreen = useFullScreen();
   const [dims, setDims] = useState<{ width: number; height: number }>({ width: 760, height: 1020 });
 
   // Page-level discuss & selection state
@@ -170,6 +170,10 @@ export function PdfReaderCanvas({
   const zoomOut = () => setScale((s) => Math.max(0.5, Number((s - 0.15).toFixed(2))));
   const zoomIn = () => setScale((s) => Math.min(2.5, Number((s + 0.15).toFixed(2))));
   const resetZoom = () => setScale(1.0);
+  useEffect(
+    () => onPdfZoom((change) => (change === 'M' ? setScale(1) : setScale((s) => Math.min(2.5, Math.max(0.5, Number((s + (change === 'bigger' || change === 'L' || change === 'XL' ? 0.25 : -0.25)).toFixed(2))))))),
+    [],
+  );
 
   const goToPage = (pageNum: number) => {
     if (pageCount < 1) return;
@@ -181,32 +185,10 @@ export function PdfReaderCanvas({
     setShowCommentInput(false);
     setConfirmDelId(null);
     if (isFullscreen && pageCardRef.current) {
-      pageCardRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+      pageCardRef.current.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
   };
 
-  const toggleFullscreen = async () => {
-    const el = pageCardRef.current;
-    if (!isFullscreen) {
-      setIsFullscreen(true);
-      try {
-        if (el?.requestFullscreen && !document.fullscreenElement) {
-          await el.requestFullscreen();
-        }
-      } catch {
-        // Fallback to fixed full-viewport CSS overlay when native fullscreen is unavailable
-      }
-    } else {
-      setIsFullscreen(false);
-      try {
-        if (document.fullscreenElement && document.exitFullscreen) {
-          await document.exitFullscreen();
-        }
-      } catch {
-        // ignore
-      }
-    }
-  };
 
   // Load PDF document from IndexedDB
   useEffect(() => {
@@ -290,11 +272,6 @@ export function PdfReaderCanvas({
 
   // Sync fullscreen exit & keyboard shortcuts (ArrowLeft/Right, +/-/0, Esc)
   useEffect(() => {
-    const onFsChange = () => {
-      if (!document.fullscreenElement) {
-        setIsFullscreen(false);
-      }
-    };
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const isTyping =
@@ -304,10 +281,6 @@ export function PdfReaderCanvas({
           target.tagName === 'SELECT' ||
           target.isContentEditable);
 
-      if (e.key === 'Escape' && isFullscreen && !document.fullscreenElement) {
-        setIsFullscreen(false);
-        return;
-      }
       if (isTyping) return;
 
       if (e.key === 'ArrowRight' || e.key === 'PageDown') {
@@ -335,17 +308,15 @@ export function PdfReaderCanvas({
         resetZoom();
       }
     };
-    document.addEventListener('fullscreenchange', onFsChange);
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.removeEventListener('fullscreenchange', onFsChange);
-      window.removeEventListener('keydown', onKeyDown);
+        window.removeEventListener('keydown', onKeyDown);
     };
   }, [isFullscreen, currentPage, pageCount]);
 
   // Render active page on 2x Retina canvas + aligned TextLayer
   // On phones the page fits the screen; on larger screens it keeps a comfortable reading width.
-  const baseWidth = Math.min(isFullscreen ? 1040 : 760, Math.max(280, window.innerWidth - (window.innerWidth < 860 ? 68 : 110)));
+  const baseWidth = Math.min(isFullscreen ? 1000 : 760, Math.max(280, window.innerWidth - (window.innerWidth < 860 ? 68 : 110)));
 
   useEffect(() => {
     if (!pdfDoc) return;
@@ -579,7 +550,7 @@ export function PdfReaderCanvas({
       {pdfDoc && (
         <section
           ref={pageCardRef}
-          className={`pdf-page-card ${isFullscreen ? 'is-fullscreen' : ''} ${theme === 'night' ? 'pdf-theme-night' : ''}`}
+          className={`pdf-page-card ${theme === 'night' ? 'pdf-theme-night' : ''}`}
         >
           {/* Page-Level Header Bar: Pagination + Page Zoom + Full Screen + Discuss */}
           <div className="pdf-page-bar">
@@ -679,17 +650,6 @@ export function PdfReaderCanvas({
                   </button>
                 )}
               </div>
-
-              <button
-                type="button"
-                className={`btn btn-sm ${isFullscreen ? 'btn-primary' : ''}`}
-                onClick={toggleFullscreen}
-                title={isFullscreen ? 'Exit full screen (Esc)' : 'Full screen page'}
-                aria-label={isFullscreen ? 'Exit full screen' : 'Full screen page'}
-              >
-                {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-                <span>{isFullscreen ? 'Exit' : 'Full Screen'}</span>
-              </button>
 
               <button
                 type="button"

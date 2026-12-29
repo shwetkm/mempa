@@ -7,13 +7,11 @@ const phrase = (options: string) => new RegExp(`^${LEAD}(?:${options})$`, 'iu');
 const matcher = (re: RegExp) => (text: string) => re.test(clean(text).normalize('NFC'));
 const nfc = (s: string) => s.normalize('NFC');
 
-export const isYes = matcher(
-  phrase(
-    nfc(
-      'every day|yes|yeah|yep|sure|रोज़|हर दिन|रोज़ पढ़ेंगे|पढ़ेंगे|पढ़ते हैं|roz|roz padhenge|padhenge|ok|okay|alright|let s go|let s start|start|go ahead|please do|हाँ|हां|जी|ठीक है|चलो|चलिए|शुरू|शुरू करो|शुरू करें|शुरू करते हैं|कर दो|कर देना|करना|पक्का|haan|haan ji|theek hai|chalo|shuru karo|shuru karte hain|kar do|pakka',
-    ),
-  ),
+const YES = nfc(
+  'every day|yes|yeah|yep|sure|रोज़|हर दिन|रोज़ पढ़ेंगे|पढ़ेंगे|पढ़ते हैं|roz|roz padhenge|padhenge|ok|okay|alright|let s go|let s start|start|go ahead|please do|हाँ|हां|जी|ठीक है|चलो|चलिए|शुरू|शुरू करो|शुरू करें|शुरू करते हैं|कर दो|कर देना|करना|पक्का|haan|haan ji|theek hai|chalo|shuru karo|shuru karte hain|kar do|pakka|yup|absolutely|definitely|of course|why not|sounds good|please|let s read|let s begin|let s do it|i m ready|i am ready|बिल्कुल|ज़रूर|हाँ जी|हां जी|bilkul|zaroor',
 );
+/** People rarely say just "yes": "yeah yeah sure", "yes please", "हाँ हाँ, चलो" */
+export const isYes = matcher(phrase(`(?:${YES})(?: (?:${YES}))*`));
 /** Said instead of "yes" when Mempa asks whether to start */
 export const isReadingNow = matcher(
   phrase(

@@ -135,7 +135,7 @@ async function handler(req, res) {
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(speechPayload({ text: reply, languageCode: language, model: cfg.ttsModel })),
+        body: JSON.stringify(speechPayload({ text: reply, languageCode: language, model: cfg.ttsModel, talk: true })),
       },
       cfg.apiKey,
       15_000,

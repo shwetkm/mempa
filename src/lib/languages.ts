@@ -29,13 +29,13 @@ export const toLang = (code?: string | null): Lang =>
 export const toCode = (lang: Lang) => LANGUAGES.find((l) => l.lang === lang)!.code;
 
 /** Mempa's own voice, the same person in English, Hindi and Hinglish. */
-export const MEMPA_VOICE = 'simran_enhi_companion';
+export const MEMPA_VOICE = 'shalini_enhi_companion';
 export const VOICE_CHOICES = [
-  { id: MEMPA_VOICE, label: 'Simran (Mempa)' },
+  { id: MEMPA_VOICE, label: 'Shalini (Mempa)' },
   { id: 'ishita_enhi_companion', label: 'Ishita' },
   { id: 'shubh_enhi_companion', label: 'Shubh' },
 ];
-/** Older saved voices could speak only one language, so the voice changed whenever the language did. */
+/** Any voice no longer on the list, including Mempa's earlier one, becomes Mempa's voice. */
 export const voiceChoice = (saved?: string | null) => VOICE_CHOICES.find((v) => v.id === saved)?.id || MEMPA_VOICE;
 
 const countWords = (text: string, script: RegExp) => text.split(/\s+/).filter((word) => script.test(word)).length;

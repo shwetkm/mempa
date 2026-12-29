@@ -1,3 +1,4 @@
+import { relaxed } from './relaxed.js';
 import { sayRead } from './sayRead.js';
 import { voiceFor } from './voices.js';
 
@@ -123,15 +124,23 @@ export function toSpokenText(raw, languageCode = 'en-IN') {
   return sayRead(out).replace(/[ \t]{2,}/g, ' ').trim();
 }
 
-/** Every line Mempa says is built here, so it always has the same voice and the same way of reading. */
-export function speechPayload({ text, languageCode, voiceLanguage, speaker, model, pace = 1, dictId, limit = 2400 }) {
+/** Full-quality sound. As MP3 a long reply is about 1 MB; uncompressed it would be over the live site's 4.5 MB limit. */
+export const SOUND = { speech_sample_rate: 48000, output_audio_codec: 'mp3' };
+export const SOUND_TYPE = 'audio/mpeg';
+
+/**
+ * Every line Mempa says is built here, so it always has the same voice and the same way of reading.
+ * `talk` marks Mempa's own words, which may be said in a more relaxed way. A book may not.
+ */
+export function speechPayload({ text, languageCode, voiceLanguage, speaker, model, pace = 1, dictId, limit = 2400, talk = false }) {
+  const spoken = toSpokenText(String(text || '').slice(0, limit), languageCode);
   return {
-    text: toSpokenText(String(text || '').slice(0, limit), languageCode).slice(0, 2450),
+    text: (talk && languageCode === 'en-IN' ? relaxed(spoken) : spoken).slice(0, 2450),
     language_code: languageCode,
     model,
     speaker: voiceFor(languageCode, { chosen: speaker, voiceLanguage }),
     pace,
-    speech_sample_rate: 22050,
+    ...SOUND,
     enable_preprocessing: true,
     ...(dictId ? { dict_id: dictId } : {}),
   };

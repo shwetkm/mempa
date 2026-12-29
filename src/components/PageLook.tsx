@@ -1,7 +1,8 @@
+import { Maximize2, Minimize2 } from 'lucide-react';
+import { setFullScreen, useFullScreen } from '../lib/fullScreen';
 import type { FontSizeKey, ReaderPreferences, ReaderTheme } from '../types/mempa';
+import { TEXT_SIZES } from '../lib/readerLook';
 import { useT } from '../lib/uiText';
-
-const SIZES: FontSizeKey[] = ['S', 'M', 'L', 'XL'];
 
 /** Page colour and text size, always in view above the page. A PDF has its own zoom and no sepia. */
 export function PageLook({
@@ -16,6 +17,7 @@ export function PageLook({
   onChange: (next: Partial<ReaderPreferences>) => void;
 }) {
   const t = useT();
+  const isFull = useFullScreen();
   const themes: [ReaderTheme, string][] = [
     ['paper', t('Paper', 'Paper')],
     ...(isPdf ? [] : [['sepia', t('Sepia', 'Sepia')] as [ReaderTheme, string]]),
@@ -35,7 +37,7 @@ export function PageLook({
       </div>
       {!isPdf && (
         <div role="group" aria-label={sizeLabel}>
-          {SIZES.map((size) => (
+          {TEXT_SIZES.map((size) => (
             <button
               key={size}
               type="button"
@@ -50,6 +52,10 @@ export function PageLook({
           ))}
         </div>
       )}
+      <button type="button" className="page-look-full" onClick={() => setFullScreen(!isFull)}>
+        {isFull ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
+        <span>{isFull ? t('Exit full screen', 'Full screen band karo') : t('Full screen', 'Full screen')}</span>
+      </button>
     </div>
   );
 }
