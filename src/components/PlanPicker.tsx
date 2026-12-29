@@ -13,6 +13,8 @@ export type PickRequest = {
   isMany: boolean;
   /** Left out, because they are already there */
   hide: string[];
+  /** Already in another list, and which one. Only a search shows them, so nobody thinks they are lost. */
+  planned?: Record<string, string>;
   /** Minutes still free for these, when that is worth knowing */
   minutesFree?: number;
   /** What the button says. Left out, it adds to the plan. */
@@ -39,8 +41,11 @@ export function PlanPicker({ request, books, onAddNew, onClose }: { request: Pic
   }, [isOpen]);
 
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const pool = books.filter((b) => !request?.hide.includes(b.id));
-  const shown = pool.filter((b) => words.every((w) => `${b.title} ${b.author} ${(b.tags || []).join(' ')}`.toLowerCase().includes(w)));
+  const planned = request?.planned || {};
+  const isMatch = (b: Book) => words.every((w) => `${b.title} ${b.author} ${(b.tags || []).join(' ')}`.toLowerCase().includes(w));
+  const pool = books.filter((b) => !request?.hide.includes(b.id) && !planned[b.id]);
+  const shown = pool.filter(isMatch);
+  const elsewhere = words.length ? books.filter((b) => planned[b.id] && isMatch(b)) : [];
   const minutes = pool.filter((b) => chosen.includes(b.id)).reduce((sum, b) => sum + minutesToFinish(b), 0);
   const free = request?.minutesFree;
 
@@ -82,7 +87,18 @@ export function PlanPicker({ request, books, onAddNew, onClose }: { request: Pic
                 </li>
               );
             })}
-            {shown.length === 0 && <li className="plan-none">{t('Nothing here by that name.', 'Is naam ka kuch nahi mila.')}</li>}
+            {elsewhere.map((book) => (
+              <li key={book.id} className="plan-elsewhere">
+                <BookThumb book={book} />
+                <div>
+                  <span className={detectIndicScriptClass(book.title)}>{shortTitle(book.title)}</span>
+                  <small>{t(`Already in: ${planned[book.id]}`, `Pehle se hai: ${planned[book.id]}`)}</small>
+                </div>
+              </li>
+            ))}
+            {shown.length + elsewhere.length === 0 && (
+              <li className="plan-none">{words.length ? t('Nothing here by that name.', 'Is naam ka kuch nahi mila.') : t('Everything is already in your plan.', 'Sab kuch pehle se plan mein hai.')}</li>
+            )}
           </ul>
           <footer>
             <button type="button" className="recall-link" onClick={onAddNew}>

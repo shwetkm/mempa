@@ -3,6 +3,8 @@
  "They are still safe in the guest library on this browser.": "ते या browser मधल्या guest library मध्ये अजूनही सुरक्षित आहे.",
  "What you added is here": "तुम्ही ॲड केलेलं इथे आहे",
  "It is saved to your account now.": "ते आता तुमच्या account मध्ये सेव्ह झालं आहे.",
+ "Your library is not backing up right now": "तुमची लायब्ररी सध्या बॅकअप होत नाहीये",
+ "It is safe in this browser. Mempa keeps trying.": "ही या ब्राउझरमध्ये सेफ आहे. Mempa प्रयत्न करत राहील.",
  "today": "आज",
  "Mempa is still here": "Mempa अजूनही इथे आहे",
  "Even five minutes counts.": "पाच मिनिटं जरी झाली तरी चालते.",
@@ -716,6 +718,6 @@
  "This is enough to finish it.": "हे पूर्ण करण्यासाठी एवढं पुरेसं आहे.",
  "The time you set in your plan.": "तुम्ही प्लॅनमध्ये सेट केलेली वेळ.",
  "A short part, as you asked.": "तुम्ही सांगितल्याप्रमाणे, एक छोटा भाग.",
- "Your library is not backing up right now": "तुमची लायब्ररी सध्या बॅकअप होत नाहीये",
- "It is safe in this browser. Mempa keeps trying.": "ही या ब्राउझरमध्ये सेफ आहे. Mempa प्रयत्न करत राहील."
+ "Already in: {0}": "आधीच यात आहे: {0}",
+ "Everything is already in your plan.": "तुमच्या प्लॅनमध्ये सगळं आधीच आहे."
 }

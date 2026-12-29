@@ -3,6 +3,8 @@
  "They are still safe in the guest library on this browser.": "అవి ఇంకా ఈ బ్రౌజర్‌లోని గెస్ట్ లైబ్రరీలో సేఫ్‌గా ఉన్నాయి.",
  "What you added is here": "మీరు యాడ్ చేసినది ఇక్కడ ఉంది",
  "It is saved to your account now.": "ఇది ఇప్పుడు మీ అకౌంట్‌లో సేవ్ అయింది.",
+ "Your library is not backing up right now": "మీ లైబ్రరీ ఇప్పుడు బ్యాకప్ అవ్వట్లేదు",
+ "It is safe in this browser. Mempa keeps trying.": "ఇది ఈ బ్రౌజర్‌లో సేఫ్‌గా ఉంది. Mempa ప్రయత్నిస్తూనే ఉంటుంది.",
  "today": "ఈరోజు",
  "Mempa is still here": "Mempa ఇంకా ఇక్కడే ఉంది",
  "Even five minutes counts.": "ఐదు నిమిషాలు చదివినా చాలు.",
@@ -716,6 +718,6 @@
  "This is enough to finish it.": "దీన్ని పూర్తి చేయడానికి ఇంత సరిపోతుంది.",
  "The time you set in your plan.": "మీరు మీ ప్లాన్‌లో సెట్ చేసిన సమయం.",
  "A short part, as you asked.": "మీరు అడిగినట్లుగా ఒక చిన్న భాగం.",
- "Your library is not backing up right now": "మీ లైబ్రరీ ఇప్పుడు బ్యాకప్ అవ్వట్లేదు",
- "It is safe in this browser. Mempa keeps trying.": "ఇది ఈ బ్రౌజర్‌లో సేఫ్‌గా ఉంది. Mempa ప్రయత్నిస్తూనే ఉంటుంది."
+ "Already in: {0}": "ఇప్పటికే ఇందులో ఉంది: {0}",
+ "Everything is already in your plan.": "అంతా మీ ప్లాన్‌లో ఇప్పటికే ఉంది."
 }

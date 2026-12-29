@@ -3,6 +3,8 @@
  "They are still safe in the guest library on this browser.": "ഇവ ഇപ്പോഴും ഈ ബ്രൗസറിലെ ഗസ്റ്റ് ലൈബ്രറിയിൽ സുരക്ഷിതമാണ്.",
  "What you added is here": "നിങ്ങൾ ചേർത്തത് ഇവിടെയുണ്ട്",
  "It is saved to your account now.": "ഇത് ഇപ്പോൾ നിങ്ങളുടെ അക്കൗണ്ടിൽ സേവ് ചെയ്തിട്ടുണ്ട്.",
+ "Your library is not backing up right now": "നിങ്ങളുടെ ലൈബ്രറി ഇപ്പോൾ ബാക്കപ്പ് ആകുന്നില്ല",
+ "It is safe in this browser. Mempa keeps trying.": "ഇത് ഈ ബ്രൗസറിൽ സേഫ് ആണ്. Mempa വീണ്ടും ശ്രമിച്ചുകൊണ്ടിരിക്കുകയാണ്.",
  "today": "ഇന്ന്",
  "Mempa is still here": "Mempa ഇപ്പോഴും ഇവിടെയുണ്ട്",
  "Even five minutes counts.": "അഞ്ച് മിനിറ്റ് വായിച്ചാലും മതി.",
@@ -716,6 +718,6 @@
  "This is enough to finish it.": "ഇത് തീർക്കാൻ ഇത് മതി.",
  "The time you set in your plan.": "നിങ്ങളുടെ പ്ലാനിൽ സെറ്റ് ചെയ്ത സമയം.",
  "A short part, as you asked.": "നിങ്ങൾ ആവശ്യപ്പെട്ടതുപോലെ ഒരു ചെറിയ ഭാഗം.",
- "Your library is not backing up right now": "നിങ്ങളുടെ ലൈബ്രറി ഇപ്പോൾ ബാക്കപ്പ് ആകുന്നില്ല",
- "It is safe in this browser. Mempa keeps trying.": "ഇത് ഈ ബ്രൗസറിൽ സേഫ് ആണ്. Mempa വീണ്ടും ശ്രമിച്ചുകൊണ്ടിരിക്കുകയാണ്."
+ "Already in: {0}": "നേരത്തെ തന്നെ ഇതിലുണ്ട്: {0}",
+ "Everything is already in your plan.": "എല്ലാം നിങ്ങളുടെ പ്ലാനിൽ നേരത്തെ തന്നെയുണ്ട്."
 }

@@ -220,6 +220,7 @@ export function PlanGoals({ plan, weeks, books, top, minutesThatFit, formatDay, 
                   title: question[span],
                   isMany: true,
                   hide: goals.map((g) => g.book.id),
+                  planned: Object.fromEntries(weeks.filter((w) => w !== week).flatMap((w) => w.goals.map((g) => [g.book.id, spanName[w.span]]))),
                   minutesFree: Math.max(0, minutesThere - minutesNeeded),
                   onPick: (ids) => onSetGoal(ids, week.by),
                 })

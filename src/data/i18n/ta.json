@@ -3,6 +3,8 @@
  "They are still safe in the guest library on this browser.": "அவை இன்னும் இந்த browser-ல guest library-ல பாதுகாப்பா இருக்கு.",
  "What you added is here": "நீங்க சேர்த்தது இங்க இருக்கு",
  "It is saved to your account now.": "இப்போ இது உங்க account-ல save ஆயிடுச்சு.",
+ "Your library is not backing up right now": "உங்க library இப்போ backup ஆகல",
+ "It is safe in this browser. Mempa keeps trying.": "இது இந்த browser-ல safe-ஆ இருக்கு. Mempa தொடர்ந்து try பண்ணிட்டு இருக்கு.",
  "today": "இன்னைக்கு",
  "Mempa is still here": "Mempa இன்னும் இங்கே தான் இருக்கு",
  "Even five minutes counts.": "அஞ்சு நிமிஷம் படிச்சாலே போதும்.",
@@ -716,6 +718,6 @@
  "This is enough to finish it.": "இதை முடிக்க இதுவே போதும்.",
  "The time you set in your plan.": "உங்க பிளான்ல நீங்க செட் பண்ணியிருக்கிற நேரம்.",
  "A short part, as you asked.": "நீங்கள் கேட்டபடி, ஒரு சிறிய பகுதி",
- "Your library is not backing up right now": "உங்க library இப்போ backup ஆகல",
- "It is safe in this browser. Mempa keeps trying.": "இது இந்த browser-ல safe-ஆ இருக்கு. Mempa தொடர்ந்து try பண்ணிட்டு இருக்கு."
+ "Already in: {0}": "ஏற்கனவே இதில் உள்ளது: {0}",
+ "Everything is already in your plan.": "எல்லாமே உங்க பிளான்ல ஏற்கனவே இருக்கு."
 }

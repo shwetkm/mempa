@@ -605,6 +605,9 @@ dialog.add-dialog { inline-size: min(560px, calc(100dvw - 1.5rem)); border-radiu
 .plan-picker li .book-thumb { flex: none; }
 .plan-picker li span:not(.book-thumb) { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
 .plan-picker li small { flex: none; font-size: 0.88rem; color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+.plan-picker .plan-elsewhere > div { display: grid; min-inline-size: 0; }
+.plan-search input:is(:focus, :focus-visible) { outline: none; box-shadow: none; border: 0; }
+.plan-picker .plan-elsewhere { display: flex; align-items: center; gap: 0.8rem; min-block-size: 56px; padding: 0.4rem 0.7rem; color: var(--ink-secondary); }
 .plan-none { padding: 1.5rem 0.7rem; color: var(--ink-secondary); }
 .plan-picker footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; padding: 0.9rem 1.4rem 1.2rem; border-block-start: 1px solid var(--border-hairline); }
 .plan-picker footer > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; margin-inline-start: auto; }
