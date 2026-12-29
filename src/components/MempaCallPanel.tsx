@@ -379,8 +379,6 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
       ];
   return (
     <>
-    {/* Showing the picture is the honest way to say the camera is on. */}
-    <CameraTile videoRef={camera.videoRef} isOn={camera.status === 'on'} />
     <section
       className="call-panel"
       data-open={isOpen}
@@ -388,7 +386,9 @@ export function MempaCallPanel(props: MempaCallPanelProps) {
       aria-label={t('Call with Mempa', 'Mempa ke saath call')}
     >
       <header>
-        <span className="call-panel-logo" data-live={isTalking} aria-hidden="true">
+        {/* Showing the picture is the honest way to say the camera is on. */}
+        <CameraTile videoRef={camera.videoRef} isOn={camera.status === 'on'} />
+        <span className="call-panel-logo" hidden={camera.status === 'on'} data-live={isTalking} aria-hidden="true">
           {camera.status === 'loading' ? <Loader2 size={18} className="spin" /> : <MempaBookmarkLogo size={22} />}
         </span>
         <span className="call-panel-status" role="status">

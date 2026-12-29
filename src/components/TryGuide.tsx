@@ -169,7 +169,7 @@ export function TryGuide({
                         ? t('Look at the page for a few seconds, so Mempa learns how you sit.', 'Kuch second page ko dekho, taaki Mempa samajh le aap kaise baithte ho.')
                         : caught.length
                           ? t('You are back, so the timer can run again. Try another one, or go on.', 'Aap wapas aa gaye, timer phir chalega. Ek aur try karo, ya aage badho.')
-                          : t('Try one of these for about 5 seconds.', 'Inmein se ek, lagbhag 5 second tak karke dekho.')
+                          : t('Try one of these for about 3 seconds.', 'Inmein se ek, lagbhag 3 second tak karke dekho.')
               : step === 4 && isAtLimit
               ? t('Free voice is finished for today, so Mempa cannot answer right now. Usually you ask about any line here, then say what you remember. It is back tomorrow.', 'Aaj ka free voice khatam ho gaya, toh Mempa abhi jawab nahi de sakti. Yahan aap kisi bhi line ke baare mein poochhte ho, phir batate ho kya yaad raha. Kal phir chalega.')
               : step === 4

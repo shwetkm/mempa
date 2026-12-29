@@ -5,7 +5,7 @@ export type CameraStatus = 'off' | 'loading' | 'on' | 'blocked' | 'failed';
 const LOOK_EVERY_MS = 1000;
 /** Closer looks while something seems off, so the answer comes on time */
 const LOOK_AGAIN_MS = 500;
-const TOUCH_MEMORY_MS = 3000;
+const TOUCH_MEMORY_MS = 1500;
 const TOUCHES = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchmove'] as const;
 
 /** The camera runs only while `isWanted`, and its light goes off the moment that ends. */

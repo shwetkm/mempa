@@ -17,7 +17,8 @@ export type Setting = {
   isTouching: boolean;
 };
 
-const PATIENCE_MS = 5000;
+/** Looks are up to a second apart, so this lands at about 3 seconds in all. */
+const PATIENCE_MS = 2500;
 export const NUDGE_GAP_MS = 60_000;
 export const MAX_NUDGES = 5;
 /** Phones are small and often half hidden by a hand, so they score low and flicker. */
