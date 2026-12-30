@@ -29,14 +29,15 @@ function apiBase(): string {
   return '';
 }
 
-/** A language to suggest, from the state the visitor is in. Null when unsure. */
-export async function fetchRegionLang(): Promise<string | null> {
-  try {
-    const res = await fetch(`${apiBase()}/api/auth/region`);
-    return res.ok ? ((await res.json()) as { lang: string | null }).lang : null;
-  } catch {
-    return null;
-  }
+type Connection = { lang: string | null; region: 'in' | 'us' | null };
+let connection: Promise<Connection> | null = null;
+
+/** Where the visitor connects from: India or elsewhere, and a language to suggest. Asked once per visit; nulls when unsure. */
+export function fetchConnection(): Promise<Connection> {
+  connection ||= fetch(`${apiBase()}/api/auth/region`)
+    .then((res) => (res.ok ? (res.json() as Promise<Connection>) : { lang: null, region: null }))
+    .catch(() => ({ lang: null, region: null }));
+  return connection;
 }
 
 export async function fetchAuthSession(): Promise<AuthSessionState> {

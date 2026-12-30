@@ -16,13 +16,14 @@ const STATES = {
 
 /**
  * GET /api/auth/region
- * Suggests a language from the state Vercel reads off the connection. Only the language is returned; nothing is kept.
+ * Where the connection comes from, as read by Vercel: India or not, and a language to suggest for an Indian state. Nothing is kept.
  */
 export default async function handler(req, res) {
   if (handlePreflight(req, res)) return;
-  const isIndia = req.headers?.['x-vercel-ip-country'] === 'IN';
+  const country = String(req.headers?.['x-vercel-ip-country'] || '').toUpperCase();
+  const isIndia = country === 'IN';
   const state = String(req.headers?.['x-vercel-ip-country-region'] || '').toUpperCase();
   const lang = isIndia ? Object.keys(STATES).find((l) => STATES[l].includes(state)) : null;
   res.setHeader('Cache-Control', 'private, no-store');
-  return res.status(200).json({ lang: lang || null });
+  return res.status(200).json({ lang: lang || null, region: /^[A-Z]{2}$/.test(country) ? (isIndia ? 'in' : 'us') : null });
 }

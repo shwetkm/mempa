@@ -1,7 +1,7 @@
 import { useRegion } from '../lib/region';
 import { useEffect, useState } from 'react';
 import { LANGUAGES, type Lang } from '../lib/languages';
-import { fetchRegionLang } from '../lib/googleAuth';
+import { fetchConnection } from '../lib/googleAuth';
 import { markLangSettled, needsLangOffer, setUiLang, useUiLang } from '../lib/uiText';
 
 /** Asked in the language itself: whoever wants it can read it. */
@@ -27,7 +27,7 @@ export function LanguageOffer() {
   useEffect(() => {
     if (!needsLangOffer()) return;
     let isLive = true;
-    void fetchRegionLang().then((lang) => {
+    void fetchConnection().then(({ lang }) => {
       if (isLive && lang && lang in ASK) setOffer(lang as Exclude<Lang, 'en'>);
     });
     return () => {
