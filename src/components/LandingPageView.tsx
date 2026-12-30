@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowRight, ChevronDown, Loader2 } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { signInAsGuest, type AuthUser } from '../lib/googleAuth';
 import { LANGUAGES } from '../lib/languages';
 import { useT } from '../lib/uiText';
@@ -68,12 +68,10 @@ export function LandingPageView({ googleClientId, configured, onSignedIn, onEnte
     </div>
   );
 
-  const tryButton = (
-    <button type="button" className="btn btn-primary lp-cta" disabled={busy} onClick={() => void startAsGuest()}>
-      {busy ? <Loader2 size={18} className="spin" /> : null}
-      {t('Try it free, no sign-up', 'Free try karo, bina sign-up')}
-      <ArrowRight size={18} aria-hidden="true" />
-    </button>
+  const googleButton = configured && googleClientId && (
+    <div className="lp-google">
+      <GoogleButton clientId={googleClientId} onSignedIn={onSignedIn} onBusy={setBusy} onError={setError} />
+    </div>
   );
 
   const facts = [
@@ -208,22 +206,12 @@ export function LandingPageView({ googleClientId, configured, onSignedIn, onEnte
                 'Reports, articles aur books jama hote rehte hain. Mempa roz ke kuch minute plan karti hai, dhyan bhatke toh pehchaan leti hai, aur zaroori baatein yaad rakhne mein madad karti hai.',
               )}
             </p>
-            <div className="lp-actions">
-              {tryButton}
-              {configured && googleClientId && (
-                <div className="lp-google">
-                  <GoogleButton clientId={googleClientId} onSignedIn={onSignedIn} onBusy={setBusy} onError={setError} />
-                </div>
-              )}
-            </div>
-            <p className="lp-note">
-              {t('A sample book is ready, so you can start right away. Speak or type.', 'Sample book ready hai, abhi shuru karo. Bolo ya type karo.')}
-            </p>
+            <div className="lp-actions">{googleButton}</div>
             {problem}
           </div>
 
           <div className="lp-hero-film">
-            <LandingFilm startButton={tryButton} />
+            <LandingFilm />
             <p className="lp-note">{t('The phone call in this film is part of Pro.', 'Is film wala phone call Pro mein milta hai.')}</p>
           </div>
         </section>
@@ -250,7 +238,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn, onEnte
           </ol>
         </section>
 
-        <LandingFocus startButton={tryButton} />
+        <LandingFocus />
 
         <section className="lp-features" id="features" aria-labelledby="lp-features">
           <h2 id="lp-features">{t('What gets you to the last page', 'Jo aapko aakhri page tak le jaaye')}</h2>
@@ -315,7 +303,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn, onEnte
           <h2>{t('What will you finish first?', 'Sabse pehle kya poora karoge?')}</h2>
           <p>{t('Read and talk in the language you prefer.', 'Jo bhasha pasand ho, usi mein padho aur baat karo.')}</p>
           <p className="lp-tongues" lang="mul">{LANGUAGES.map((l) => l.native).join(' · ')}</p>
-          {tryButton}
+          {googleButton}
           {problem}
         </section>
       </main>

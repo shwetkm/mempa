@@ -672,8 +672,6 @@ dialog.add-dialog { inline-size: min(560px, calc(100dvw - 1.5rem)); border-radiu
 .lp-film-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; min-inline-size: 44px; min-block-size: 44px; padding: 0 0.8rem; border: 0; border-radius: 999px; background: rgba(252, 249, 244, 0.12); color: #fcf9f4; font: 600 0.95rem var(--font-sans); cursor: pointer; }
 .lp-film-btn:focus-visible { outline: 3px solid #f5d97e; outline-offset: 2px; }
 .lp-film-sound { padding-inline: 1.1rem; background: #d5fae2; color: #032517; }
-.lp-film-end { position: absolute; inset-inline: 1rem; inset-block-start: 58%; display: grid; justify-items: center; }
-.lp-film-end .btn-primary { background: #d5fae2; color: #032517; }
 .lp-film-volume { display: flex; align-items: center; gap: 0.5rem; }
 .lp-film-range { --line: 3px; --dot: 12px; appearance: none; inline-size: 4.5rem; block-size: 44px; margin: 0; background: none; cursor: pointer; }
 .lp-film-range::-webkit-slider-runnable-track { block-size: var(--line); border-radius: 9px; background: linear-gradient(90deg, rgba(252, 249, 244, 0.6) var(--level), rgba(252, 249, 244, 0.18) var(--level)); }
@@ -1041,3 +1039,4 @@ html[data-full-screen] .reader-shell:has(.pdf-page-card) { max-inline-size: 1080
 .lp-focus-demo .lp-focus-private { display: flex; gap: 0.5rem; padding-block-start: 0.9rem; border-block-start: 1px solid rgb(252 249 244 / 0.18); font-size: 0.92rem; color: #d3dcd5; }
 .lp-focus-private svg { flex: none; margin-block-start: 0.2rem; }
 @media (max-width: 900px) { .lp-focus { grid-template-columns: minmax(0, 1fr); } }
+.lp-close .lp-google { display: grid; justify-content: center; margin-block-start: 1.5rem; }

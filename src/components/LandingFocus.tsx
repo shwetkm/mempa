@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BookOpen, EyeOff, Lock, MoonStar, Smartphone, UserX } from 'lucide-react';
 import { useOtherWindow } from '../hooks/useTabWatch';
 import type { FocusState } from '../lib/focusWatch';
@@ -47,7 +47,7 @@ const START_SECONDS = 8 * 60;
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 /** Visitors get distracted on purpose. The poses are drawn, but leaving this tab is really noticed. */
-export function LandingFocus({ startButton }: { startButton: ReactNode }) {
+export function LandingFocus() {
   const t = useT();
   const [pose, setPose] = useState<Pose>('here');
   const [left, setLeft] = useState(START_SECONDS);
@@ -120,7 +120,6 @@ export function LandingFocus({ startButton }: { startButton: ReactNode }) {
           <li>{t('Without the camera, it still notices when you switch tabs or windows.', 'Camera ke bina bhi tab ya window badalna pata chal jaata hai.')}</li>
           <li>{t('Reading on paper? It knows that looking down is part of it.', 'Paper book padh rahe ho? Neeche dekhna padhna hi hai, yeh use pata hai.')}</li>
         </ul>
-        {startButton}
       </div>
 
       <div className="lp-focus-demo" data-paused={isPaused}>

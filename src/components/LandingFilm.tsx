@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { useT, useUiLang } from '../lib/uiText';
 
@@ -8,7 +8,7 @@ const SKIP_SECONDS = 5;
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 /** The film that explains Mempa. It plays with sound where the browser allows it, and otherwise from the first tap on the page. */
-export function LandingFilm({ startButton }: { startButton: ReactNode }) {
+export function LandingFilm() {
   const t = useT();
   const lang = useUiLang();
   const film = `${import.meta.env.BASE_URL}landing/film-v3-${lang === 'hi' || lang === 'hinglish' ? 'hi' : 'en'}`;
@@ -131,7 +131,6 @@ export function LandingFilm({ startButton }: { startButton: ReactNode }) {
         onLoadedMetadata={(e) => setLength(e.currentTarget.duration)}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
       />
-      {ended && <div className="lp-film-end">{startButton}</div>}
       <div className="lp-film-bar">
         <input
           type="range"
