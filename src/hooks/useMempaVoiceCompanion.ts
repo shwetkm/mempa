@@ -1,6 +1,7 @@
 import { withOpenPdf } from '../lib/readerLook';
 import { asksSomething } from '../lib/callWords';
 import { langOfText, toCode, toLang, voiceChoice } from '../lib/languages';
+import { recordedSpeech } from '../lib/recordedSpeech';
 import { hearLanguage, startTalk, type TalkLanguage } from '../lib/talkLanguage';
 import { loadTranslations } from '../lib/translate';
 import { SpeechPlayer } from '../lib/speechPlayer';
@@ -465,12 +466,14 @@ export function useMempaVoiceCompanion({
 
       // Match TTS language & voice cleanly to the actual script of Mempa's reply
       const resolvedLang = toCode(langOfText(text, toLang(langCode)) || 'en');
+      const recorded = await recordedSpeech({ text, languageCode: resolvedLang, voiceLanguage: langCode, speaker: ttsSpeaker });
+      if (runIdRef.current !== myRunId) return;
       const speak = () =>
         synthesizeBulbulSpeech({ text: text.slice(0, 900), languageCode: resolvedLang, voiceLanguage: langCode, speaker: ttsSpeaker, pace: 1.0, talk: true });
 
       try {
         // One more try keeps a brief hiccup from leaving a silent line in the middle of a talk.
-        const tts = await speak().catch(() => (runIdRef.current === myRunId ? speak() : null));
+        const tts: Partial<Awaited<ReturnType<typeof speak>>> | null = recorded ? { audioBase64: recorded } : await speak().catch(() => (runIdRef.current === myRunId ? speak() : null));
         if (runIdRef.current !== myRunId || !tts) return;
         if (tts.limitMessage) setErrorMsg(tts.limitMessage);
 

@@ -16,6 +16,7 @@ import type { ConversationReply, VoiceConversation, VoiceTurnContext } from './u
 import type { CompanionVoiceState } from '../components/MempaCompanionVisuals';
 import { langOfText, toCode, voiceChoice, type Lang } from '../lib/languages';
 import { buildGreeting, callLine, shortTitle, spokenTime, type MempaCall } from '../lib/mempaCall';
+import { nudgeLine, tryNudgeLine } from '../lib/nudgeLines';
 import { asksSomething, isAnotherQuestion, isLater, isMore, isNo, isReadingNow, isRepeat, isSkipQuestion, isStop, isYes } from '../lib/callWords';
 import { minutesAsked } from '../lib/moreTime';
 import {
@@ -497,7 +498,7 @@ export function useMempaCall(deps: Deps) {
     update({ isTesting: isOn, camera: isOn ? 'on' : savedCameraState() });
     if (isOn)
       void ref.current.voice.stopAlwaysOn().then(() =>
-        ref.current.voice.speakPrompt(say('Now try to get distracted. I will notice.', 'अब ध्यान भटकाकर देखिए। मुझे पता चल जाएगा।')),
+        ref.current.voice.speakPrompt(tryNudgeLine(say)),
       );
   };
 
@@ -607,15 +608,7 @@ export function useMempaCall(deps: Deps) {
 
   /** Said once when the camera sees they have drifted off. No question, so nothing is owed. */
   const nudge = (focus: FocusState) => {
-    const line =
-      focus === 'phone'
-        ? say('Looks like you are on your phone. I have paused the timer, and your page is waiting.', 'लगता है phone हाथ में है। मैंने timer रोक दिया है, आपका page इंतज़ार कर रहा है।')
-        : focus === 'turned' || focus === 'down'
-          ? say('Your eyes left the page, so I have paused the timer. Come back whenever you like.', 'नज़र page से हट गई, तो मैंने timer रोक दिया है। जब मन हो, वापस आइए।')
-          : focus === 'asleep'
-            ? say('Your eyes look closed, so I have paused the timer. It is fine to stop for today.', 'लगता है आँखें बंद हैं, तो मैंने timer रोक दिया है। आज यहीं रुकना भी ठीक है।')
-            : say('I have paused the timer. Come back whenever you like.', 'मैंने timer रोक दिया है। जब मन हो, वापस आइए।');
-    void ref.current.voice.speakPrompt(line);
+    void ref.current.voice.speakPrompt(nudgeLine(focus, say));
   };
 
   const timeUp = (readMinutes: number) => {

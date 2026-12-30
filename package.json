@@ -6,6 +6,7 @@
   "description": "Mempa, an AI reading companion that helps you finish what you saved and remember it.",
   "scripts": {
     "translate": "node scripts/translate.mjs",
+    "record": "node scripts/record-nudges.mjs",
     "dev": "vite",
     "ws-relay": "node ws-relay/server.mjs",
     "build": "tsc --noEmit && vite build",
