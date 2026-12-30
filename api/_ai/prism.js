@@ -488,7 +488,7 @@ async function handler(req, res) {
 
     if (!resp.ok) {
       return res.status(resp.status || 502).json({
-        error: resp.data?.message || resp.data?.detail || 'Sarvam Prism decision call failed.',
+        error: resp.data?.message || resp.data?.detail || 'The AI could not decide. Please try again.',
         upstream: resp.data,
       });
     }
@@ -525,7 +525,7 @@ async function handler(req, res) {
       latencyMs: 44,
       outputTokens: 0,
       answers: previewPrismRecall(sourcePassage, userRecall),
-      note: 'Preview Prism calibration shown while SARVAM_API_KEY is unset. Add your Sarvam API key for live 44ms System-1 decisions.',
+      note: 'AI is not set up on this server, so this is a sample.',
     });
   }
 
@@ -542,7 +542,7 @@ async function handler(req, res) {
 
   if (!resp.ok) {
     return res.status(resp.status || 502).json({
-      error: resp.data?.message || resp.data?.detail || 'Sarvam Prism grading failed.',
+      error: resp.data?.message || resp.data?.detail || 'The AI could not check that answer. Please try again.',
       upstream: resp.data,
     });
   }

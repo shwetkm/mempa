@@ -56,7 +56,7 @@ async function handler(req, res) {
       sourceLanguageCode,
       targetLanguageCode,
       style,
-      note: 'Preview translation shown while SARVAM_API_KEY is unset. Add your Sarvam API key for live Mayura / Sarvam-Translate output across 22 Indian languages.',
+      note: 'AI is not set up on this server, so this is a sample.',
     });
   }
 
@@ -82,7 +82,7 @@ async function handler(req, res) {
 
   if (!resp.ok) {
     return res.status(resp.status || 502).json({
-      error: resp.data?.message || resp.data?.detail || 'Sarvam translation failed.',
+      error: resp.data?.message || resp.data?.detail || 'Translation failed. Please try again.',
       upstream: resp.data,
     });
   }

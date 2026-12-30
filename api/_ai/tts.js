@@ -33,7 +33,7 @@ async function handler(req, res) {
       dictId: dictId || null,
       audioBase64: null,
       fallbackBrowserSpeech: true,
-      note: 'Preview mode uses local browser speech so you can test synchronized reading. Add SARVAM_API_KEY to stream Bulbul v4 Flash neural voices.',
+      note: 'AI is not set up on this server, so this is a sample.',
     });
   }
 

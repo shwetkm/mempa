@@ -106,11 +106,11 @@ export const useIsAtLimit = () => useSyncExternalStore(watchLimit, () => isAtLim
 async function callGateway<T>(path: string, body?: unknown, method: 'GET' | 'POST' = 'POST', isRetry = false): Promise<T> {
   const headers: Record<string, string> = {};
   if (method === 'POST') headers['Content-Type'] = 'application/json';
-  if (sessionApiKey) headers['X-Sarvam-Api-Key'] = sessionApiKey;
-  if (sessionTtsModel) headers['X-Sarvam-Tts-Model'] = sessionTtsModel;
+  if (sessionApiKey) headers['X-Ai-Api-Key'] = sessionApiKey;
+  if (sessionTtsModel) headers['X-Ai-Tts-Model'] = sessionTtsModel;
 
-  const cleanPath = path.replace(/^\/?api\/sarvam\//, '').replace(/^\/+/, '');
-  const resp = await fetch(`/api/sarvam/${cleanPath}`, {
+  const cleanPath = path.replace(/^\/?api\/ai\//, '').replace(/^\/+/, '');
+  const resp = await fetch(`/api/ai/${cleanPath}`, {
     method,
     headers,
     ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
@@ -126,7 +126,7 @@ async function callGateway<T>(path: string, body?: unknown, method: 'GET' | 'POS
     setAtLimit(true);
   } else if (resp.ok && data?.mode === 'live' && ['agent', 'recall', 'tts'].includes(cleanPath)) setAtLimit(false);
   if (!resp.ok) {
-    throw new Error(data?.error || `Sarvam gateway returned HTTP ${resp.status}`);
+    throw new Error(data?.error || `The AI service returned HTTP ${resp.status}`);
   }
   return data as T;
 }
@@ -160,7 +160,7 @@ export async function scanBookPageWithVision(params: {
   }>('vision', params);
 
   emitTelemetry({
-    apiName: 'Sarvam Vision (Doc AI)',
+    apiName: 'AI (Doc AI)',
     model: data.model,
     endpoint: data.endpoint,
     latencyMs: data.latencyMs,
@@ -200,7 +200,7 @@ export async function synthesizeBulbulSpeech(params: {
   });
 
   emitTelemetry({
-    apiName: 'Bulbul TTS',
+    apiName: 'AI TTS',
     model: data.model,
     endpoint: data.endpoint,
     latencyMs: data.latencyMs,
@@ -256,7 +256,7 @@ export async function translateParagraphWithSarvam(params: {
   }>('translate', params);
 
   emitTelemetry({
-    apiName: data.model.startsWith('mayura') ? 'Mayura Translate' : 'Sarvam Translate',
+    apiName: data.model.startsWith('mayura') ? 'Translate' : 'Translate (formal)',
     model: data.model,
     endpoint: data.endpoint,
     latencyMs: data.latencyMs,
@@ -285,7 +285,7 @@ export async function transcribeRecallWithSaaras(params: {
   }>('stt', params);
 
   emitTelemetry({
-    apiName: 'Saaras v4 STT',
+    apiName: 'AI STT',
     model: data.model,
     endpoint: data.endpoint,
     latencyMs: data.latencyMs,
@@ -351,7 +351,7 @@ export async function evaluateRecallWithPrismAndCompanion(params: {
   }>('recall', params);
 
   emitTelemetry({
-    apiName: 'Sarvam Prism (System-1)',
+    apiName: 'AI (System-1)',
     model: data.prism.model,
     endpoint: data.prism.endpoint,
     latencyMs: data.prism.latencyMs,
@@ -362,7 +362,7 @@ export async function evaluateRecallWithPrismAndCompanion(params: {
   });
 
   emitTelemetry({
-    apiName: 'Sarvam 105B Conversations',
+    apiName: 'AI',
     model: data.companion.model,
     endpoint: data.companion.endpoint,
     latencyMs: data.companion.latencyMs,
@@ -403,7 +403,7 @@ export async function pickBestReadWithPrism(mood: string, books: Book[]) {
   });
 
   emitTelemetry({
-    apiName: 'Sarvam Prism (Read Router)',
+    apiName: 'AI (Read Router)',
     model: data.model,
     endpoint: data.endpoint,
     latencyMs: data.latencyMs,
@@ -438,7 +438,7 @@ export async function classifyOntologyLinkWithPrism(params: {
   });
 
   emitTelemetry({
-    apiName: 'Sarvam Prism (Ontology Classifier)',
+    apiName: 'AI (Ontology Classifier)',
     model: data.model,
     endpoint: data.endpoint,
     latencyMs: data.latencyMs,
@@ -472,7 +472,7 @@ export async function suggestGraphTargetWithPrism(params: {
   });
 
   emitTelemetry({
-    apiName: 'Sarvam Prism (Graph Placement)',
+    apiName: 'AI (Graph Placement)',
     model: data.model,
     endpoint: data.endpoint,
     latencyMs: data.latencyMs,
@@ -522,7 +522,7 @@ export async function generateIntelligentQuestions(params: {
   });
 
   emitTelemetry({
-    apiName: 'Sarvam 105B (Intelligent Questions)',
+    apiName: 'AI (Intelligent Questions)',
     model: data.model,
     endpoint: data.endpoint,
     latencyMs: data.latencyMs,
@@ -550,7 +550,7 @@ export async function generateCuriosityHook(book: Book, memoryContext?: string) 
   });
 
   emitTelemetry({
-    apiName: 'Sarvam 105B (Curiosity)',
+    apiName: 'AI (Curiosity)',
     model: data.model,
     endpoint: data.endpoint,
     latencyMs: data.latencyMs,
@@ -579,7 +579,7 @@ export async function synthesizeCrossBookSparks(books: Book[]) {
   });
 
   emitTelemetry({
-    apiName: 'Sarvam 105B (Cross-Book)',
+    apiName: 'AI (Cross-Book)',
     model: data.model,
     endpoint: data.endpoint,
     latencyMs: data.latencyMs,
@@ -748,7 +748,7 @@ export async function designPersonalizedCollections(params: {
   });
 
   emitTelemetry({
-    apiName: 'Sarvam 105B (Library Architect)',
+    apiName: 'AI (Library Architect)',
     model: data.model,
     endpoint: '/v2/chat/completions',
     latencyMs: data.latencyMs,
@@ -800,7 +800,7 @@ export async function runBacklogRescue(params: {
   });
 
   emitTelemetry({
-    apiName: 'Sarvam 105B (Backlog Rescue)',
+    apiName: 'AI (Backlog Rescue)',
     model: data.model,
     endpoint: '/v2/chat/completions',
     latencyMs: data.latencyMs,
@@ -977,7 +977,7 @@ export async function organizeLibraryCollections(params: {
   });
 
   emitTelemetry({
-    apiName: 'Sarvam 105B (Library Organizer)',
+    apiName: 'AI (Library Organizer)',
     model: data.model,
     endpoint: '/v2/chat/completions',
     latencyMs: data.latencyMs,
@@ -1016,7 +1016,7 @@ export async function suggestCollectionWithPrism(params: {
   });
 
   emitTelemetry({
-    apiName: 'Sarvam Prism (Collection Auto-Filer)',
+    apiName: 'AI (Collection Auto-Filer)',
     model: data.model,
     endpoint: data.endpoint,
     latencyMs: data.latencyMs,
@@ -1210,7 +1210,7 @@ export async function gradeSingleRecallWithPrism(params: {
   });
 
   emitTelemetry({
-    apiName: 'Sarvam Prism (Recall Blitz)',
+    apiName: 'AI (Recall Blitz)',
     model: data.model,
     endpoint: data.endpoint,
     latencyMs: data.latencyMs,
@@ -1408,7 +1408,7 @@ export async function distillLivingTheme(params: {
   emitTelemetry({
     apiName: 'Living Theme Distillation',
     model: data.model,
-    endpoint: '/api/sarvam/distill-theme',
+    endpoint: '/api/ai/distill-theme',
     latencyMs: data.latencyMs,
     mode: data.mode,
     summary: `Evolved “${data.theme}” (${params.triggerReason})${data.evolutionEntry ? ` · ${data.evolutionEntry.relation}` : ''}`,
@@ -1551,7 +1551,7 @@ export async function synthesizeDerivedInsights(params: {
   emitTelemetry({
     apiName: 'Mempa Insight Synthesis',
     model: data.model,
-    endpoint: '/api/sarvam/insights',
+    endpoint: '/api/ai/insights',
     latencyMs: data.latencyMs,
     mode: data.mode,
     summary: `Synthesized ${data.insights.length} themed insight(s)${params.focusTheme ? ` · ${params.focusTheme}` : ''}`,
@@ -1608,7 +1608,7 @@ export async function refreshPersonalizationMemory(params: {
   emitTelemetry({
     apiName: 'Personalization Memory',
     model: data.model,
-    endpoint: '/api/sarvam/personalize-memory',
+    endpoint: '/api/ai/personalize-memory',
     latencyMs: data.latencyMs,
     mode: data.mode,
     summary: `Refreshed ${data.memories.length} personalization insight(s)`,
@@ -1893,7 +1893,7 @@ export async function runVoiceAgentTurn(params: {
   emitTelemetry({
     apiName: 'Mempa Voice Agent',
     model: data.model,
-    endpoint: '/api/sarvam/agent',
+    endpoint: '/api/ai/agent',
     latencyMs: data.latencyMs,
     mode: data.mode,
     summary: `${data.toolCalls.length} tool(s) executed · ${params.surface}`,
@@ -1905,7 +1905,7 @@ export async function runVoiceAgentTurn(params: {
 /** What a short reply on a call means, in any language. "other" when unsure or offline. */
 export async function readCallIntent(text: string, line: string): Promise<{ intent: string; minutes?: number }> {
   try {
-    const resp = await fetch('/api/sarvam/call-intent', {
+    const resp = await fetch('/api/ai/call-intent', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text, line }),

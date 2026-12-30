@@ -139,7 +139,7 @@ export function TodayView({
     readyIdea?.book || activeLibrary.find((b) => b.progressPct > 0 && isBookDueNow(b)) || null;
   const firstName = (() => {
     const raw = String(userName || '').trim();
-    return !raw || /^(local reader|reader|guest|sarvam demo)$/i.test(raw) ? '' : raw.split(/\s+/)[0];
+    return !raw || /^(local reader|reader|guest|sarvam demo|demo reader)$/i.test(raw) ? '' : raw.split(/\s+/)[0];
   })();
   const { book, splitOffer } = pick;
   const plan = book ? getPlan(book) : null;

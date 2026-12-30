@@ -243,7 +243,7 @@ export function withCredits(handler, { open = false, membersOnly = false } = {})
     if (!session && !open) return refuse(401, 'signin');
     if (membersOnly && session.provider === 'demo') return refuse(403, 'member_only');
 
-    const ctx = { rows: peopleFor(req, session), ownKey: Boolean(String(req.headers?.['x-sarvam-api-key'] || '').trim()), paid: 0, refused: null, pending: [] };
+    const ctx = { rows: peopleFor(req, session), ownKey: Boolean(String(req.headers?.['x-ai-api-key'] || '').trim()), paid: 0, refused: null, pending: [] };
     // Nothing could be done for them, so say why instead of whatever the handler makes of it.
     const send = res.json.bind(res);
     res.json = (payload) => {

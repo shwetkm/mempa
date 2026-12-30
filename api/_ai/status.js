@@ -8,16 +8,5 @@ export default async function handler(req, res) {
     mode: cfg.hasKey ? 'live' : 'preview',
     keySource: cfg.keySource,
     region: process.env.VERCEL_REGION || 'local',
-    models: {
-      vision: 'sarvam-vision',
-      tts: cfg.ttsModel,
-      pronunciation: 'bulbul-pronunciation-dictionary',
-      stt: 'saaras:v4',
-      translateColloquial: 'mayura:v1',
-      translateFormal: 'sarvam-translate:v1',
-      prism: 'sarvam-prism',
-      llm: 'sarvam-105b',
-      conversations: 'sarvam-105b-conversations',
-    },
   });
 }

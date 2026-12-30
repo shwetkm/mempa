@@ -76,7 +76,7 @@ async function handler(req, res) {
       languageCode,
       turns: fallbackTurns.map((t) => ({ ...t, audioBase64: null })),
       fallbackBrowserSpeech: true,
-      note: 'Preview 2-host Book Club script ready. Add SARVAM_API_KEY to synthesize dual Bulbul v4 Flash voices.',
+      note: 'AI is not set up on this server, so this is a sample.',
     });
   }
 

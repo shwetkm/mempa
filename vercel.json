@@ -27,7 +27,7 @@
     }
   ],
   "functions": {
-    "api/sarvam/[route].js": {
+    "api/ai/[route].js": {
       "maxDuration": 60
     },
     "api/readloop-fetch-page.js": {

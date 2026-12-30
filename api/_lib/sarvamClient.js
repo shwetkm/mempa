@@ -6,7 +6,7 @@ const DEFAULT_TTS_MODEL = 'bulbul:v4-flash';
 export function setCorsHeaders(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Sarvam-Api-Key, X-Sarvam-Tts-Model');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Ai-Api-Key, X-Ai-Tts-Model');
 }
 
 export function handlePreflight(req, res) {
@@ -19,14 +19,14 @@ export function handlePreflight(req, res) {
 }
 
 export function getSarvamConfig(req) {
-  const headerKey = typeof req.headers?.['x-sarvam-api-key'] === 'string'
-    ? req.headers['x-sarvam-api-key'].trim()
+  const headerKey = typeof req.headers?.['x-ai-api-key'] === 'string'
+    ? req.headers['x-ai-api-key'].trim()
     : '';
   const envKey = (process.env.SARVAM_API_KEY || '').trim();
   const apiKey = headerKey || envKey;
 
-  const headerTtsModel = typeof req.headers?.['x-sarvam-tts-model'] === 'string'
-    ? req.headers['x-sarvam-tts-model'].trim()
+  const headerTtsModel = typeof req.headers?.['x-ai-tts-model'] === 'string'
+    ? req.headers['x-ai-tts-model'].trim()
     : '';
   const ttsModel = headerTtsModel || (process.env.SARVAM_TTS_MODEL || DEFAULT_TTS_MODEL).trim();
   const baseUrl = (process.env.SARVAM_API_BASE || DEFAULT_BASE).replace(/\/+$/, '');

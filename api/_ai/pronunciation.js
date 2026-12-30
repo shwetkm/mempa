@@ -43,7 +43,7 @@ async function handler(req, res) {
       latencyMs: 112,
       dictId: 'preview_book_glossary',
       pronunciations: providedPronunciations || defaultMap,
-      note: 'Preview pronunciation dictionary ready. Add SARVAM_API_KEY to register live dict_id on Sarvam TTS.',
+      note: 'AI is not set up on this server, so this is a sample.',
     });
   }
 

@@ -1,9 +1,9 @@
 {
-  "name": "mempa-read-sarvam",
+  "name": "mempa",
   "version": "1.0.0",
   "private": false,
   "type": "module",
-  "description": "Mempa Read — AI reading companion that helps you read more books and actually remember them, powered end-to-end by Sarvam AI.",
+  "description": "Mempa, an AI reading companion that helps you finish what you saved and remember it.",
   "scripts": {
     "translate": "node scripts/translate.mjs",
     "dev": "vite",

@@ -66,7 +66,7 @@ function buildFallbackInsights(books, memories, recalls, collectionNames, focusT
 }
 
 /**
- * Theme-aware Knowledge Synthesis (`POST /api/sarvam/insights`).
+ * Theme-aware Knowledge Synthesis (`POST /api/ai/insights`).
  * Scales cleanly past 100+ books by semantically selecting the highest-signal reads & memories
  * (overall or focused on a specific Living Theme) and clustering insights under durable Theme pillars.
  */

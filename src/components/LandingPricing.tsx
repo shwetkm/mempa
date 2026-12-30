@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Check } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Check, Clock3 } from 'lucide-react';
 import { useT } from '../lib/uiText';
 
 const EMAIL = 'mempa.online@gmail.com';
@@ -7,22 +7,15 @@ const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 const joinLink = (plan: string, price: string) =>
   `mailto:${EMAIL}?subject=${encodeURIComponent(`Join Mempa ${plan}`)}&body=${encodeURIComponent(`I would like to join Mempa ${plan} (${price}). Please tell me when it opens.`)}`;
 
-const SECTION = 'lp-pricing';
-export const showPricing = () => document.getElementById(SECTION)?.scrollIntoView();
-
 /** Nothing is sold here yet: the paid buttons write an email. */
 export function LandingPricing({ startButton }: { startButton: ReactNode }) {
   const t = useT();
   const [isYearly, setIsYearly] = useState(true);
 
-  // A shared link to the prices opens on them.
-  useEffect(() => {
-    if (/^#\/?pricing$/.test(window.location.hash)) showPricing();
-  }, []);
-
   const plans = [
     {
       id: 'Free',
+      soon: t('Coming soon: app and email reminders', 'Jaldi: app aur email reminders'),
       promise: t('Reminds you', 'Yaad dilati hai'),
       month: 0,
       year: 0,
@@ -30,7 +23,7 @@ export function LandingPricing({ startButton }: { startButton: ReactNode }) {
       has: [
         t('Your library, reader, highlights and notes', 'Library, reader, highlights aur notes'),
         t('Reading plan and focus timer', 'Reading plan aur focus timer'),
-        t('App and email reminders, up to 3 reading times a day', 'App aur email reminders, din mein 3 time tak'),
+        t('Calendar reminders for up to 3 reading times a day', 'Din mein 3 reading times tak calendar reminders'),
         t('Read aloud in English', 'English mein sunna'),
         t('A few talks with Mempa, to try it', 'Mempa se kuch baatein, try karne ke liye'),
       ],
@@ -57,13 +50,13 @@ export function LandingPricing({ startButton }: { startButton: ReactNode }) {
       has: [
         t('Everything in Plus, with higher limits', 'Plus ka sab kuch, zyada limit ke saath'),
         t('20 real phone calls a month', 'Mahine mein 20 asli phone calls'),
-        t('Natural voices in 11 Indian languages', '11 Indian bhashaon mein natural awaaz'),
+        t('Natural voices in 10 Indian languages', '10 Indian bhashaon mein natural awaaz'),
       ],
     },
   ];
 
   return (
-    <section className="lp-pricing" id={SECTION} aria-labelledby="lp-pricing-title">
+    <section className="lp-pricing" id="pricing" aria-labelledby="lp-pricing-title">
       <div className="lp-pricing-top">
         <div>
           <h2 id="lp-pricing-title">{t('Start free. Pay when you want company.', 'Free mein shuru karo. Saath chahiye, tab pay karo.')}</h2>
@@ -118,6 +111,12 @@ export function LandingPricing({ startButton }: { startButton: ReactNode }) {
                     {line}
                   </li>
                 ))}
+                {plan.soon && (
+                  <li data-soon="true">
+                    <Clock3 size={18} aria-hidden="true" />
+                    {plan.soon}
+                  </li>
+                )}
               </ul>
             </article>
           );

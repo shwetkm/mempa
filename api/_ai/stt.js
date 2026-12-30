@@ -41,7 +41,7 @@ async function handler(req, res) {
       detectedLanguage: 'hi-IN',
       sttMode: mode,
       keytermsCount: cleanKeyterms.length,
-      note: 'Preview Hinglish transcript shown while SARVAM_API_KEY is unset. Add your Sarvam API key for live Saaras v4 transcription across 22 Indian languages + English.',
+      note: 'AI is not set up on this server, so this is a sample.',
     });
   }
 

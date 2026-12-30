@@ -85,11 +85,6 @@ html:is([lang='hi'], [lang='bn'], [lang='gu'], [lang='kn'], [lang='ml'], [lang='
 .lp-langs { padding-block: 3rem 4rem; border-block-start: 1px solid var(--border-hairline); }
 .lp-langs p { margin: 0.75rem 0 1.5rem; font-size: 1.1rem; line-height: 1.75; color: var(--ink-secondary); }
 .lp-footer { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; padding-block: 1.5rem 3rem; border-block-start: 1px solid var(--border-hairline); font-size: 0.88rem; color: var(--ink-secondary); }
-.lp-footer summary { cursor: pointer; padding-block: 0.4rem; }
-.lp-footer form { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; padding-block: 0.75rem; }
-.lp-footer label { display: grid; gap: 0.25rem; }
-.lp-footer input { padding: 0.5rem 0.65rem; font-size: 1rem; border: 1px solid var(--border-strong); border-radius: var(--radius-default); background: var(--bg-card); color: var(--ink-primary); }
-.lp-footer ul { margin: 0.5rem 0 0; padding-inline-start: 1.1rem; line-height: 1.7; }
 
 /* Shared quiet link */
 .recall-link { border: 0; background: none; padding: 0.35rem 0; color: var(--ink-secondary); font: 500 0.88rem var(--font-sans); text-decoration: underline; text-underline-offset: 3px; text-align: start; }
@@ -382,16 +377,6 @@ html:is([lang='hi'], [lang='bn'], [lang='gu'], [lang='kn'], [lang='ml'], [lang='
 .phone-call blockquote { margin: 0.5rem 0 0; padding: 0.75rem 1rem; border-radius: 16px 16px 16px 4px; background: var(--stage-bg); color: #fcf9f4; line-height: 1.55; }
 
 /* Homepage: what each answer leads to, and what Mempa learns */
-.lp-replies { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 2rem 3.5rem; margin-block-end: 4.5rem; padding: 3rem; border-radius: 28px; background: #0b3b27; color: #fcf9f4; }
-.lp .lp-replies h2 { margin-block-end: 1.5rem; color: inherit; }
-.lp-replies > div > p { display: flex; gap: 0.7rem; margin: 0.9rem 0 0; line-height: 1.55; color: #d3dcd5; }
-.lp-replies svg { flex-shrink: 0; margin-block-start: 0.2rem; }
-.lp-replies dl { margin: 0; }
-.lp-replies dl > div { padding-block: 1rem; border-block-end: 1px solid rgb(252 249 244 / 0.18); }
-.lp-replies dl > div:first-child { padding-block-start: 0; }
-.lp-replies dl > div:last-child { padding-block-end: 0; border: 0; }
-.lp-replies dt { font: 500 1.3rem/1.35 var(--font-serif); }
-.lp-replies dd { margin: 0.25rem 0 0; line-height: 1.55; color: #d3dcd5; }
 @media (max-width: 720px) {
   .lp-replies { grid-template-columns: minmax(0, 1fr); padding: 2rem 1.25rem; margin-block-end: 3rem; }
 }
@@ -454,11 +439,6 @@ html:is([lang='hi'], [lang='bn'], [lang='gu'], [lang='kn'], [lang='ml'], [lang='
 /* Three steps a stranger can repeat back, then the detail for whoever wants it. */
 .lp-steps { padding-block: 3rem 3.5rem; }
 .lp-steps li > span { display: grid; place-items: center; inline-size: 2.5rem; block-size: 2.5rem; border-radius: 50%; background: var(--bg-butter-soft); color: var(--brand-forest); font: 600 1.15rem var(--font-serif); }
-.lp-more { border-block-start: 1px solid var(--border-hairline); }
-.lp-more > summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-block-size: 4.5rem; font: 600 1.35rem var(--font-serif); color: var(--brand-forest); cursor: pointer; list-style: none; }
-.lp-more > summary::-webkit-details-marker { display: none; }
-.lp-more > summary svg { flex: none; }
-.lp-more[open] > summary svg { rotate: 180deg; }
 @media (max-width: 760px) { .lp-steps ol { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; } .lp-steps { padding-block: 1.5rem 2.5rem; } }
 
 /* Says what Mempa is before the headline says why it matters. */
@@ -694,9 +674,6 @@ dialog.add-dialog { inline-size: min(560px, calc(100dvw - 1.5rem)); border-radiu
 .lp-film-sound { padding-inline: 1.1rem; background: #d5fae2; color: #032517; }
 .lp-film-end { position: absolute; inset-inline: 1rem; inset-block-start: 58%; display: grid; justify-items: center; }
 .lp-film-end .btn-primary { background: #d5fae2; color: #032517; }
-.lp-plan-line { margin-block-start: 2.25rem; }
-.lp-knows .lp-plan-line p { margin-block-start: 0.4rem; color: var(--ink-secondary); }
-.lp-folds .lp-reader { padding-block: 0 2.5rem; }
 .lp-film-volume { display: flex; align-items: center; gap: 0.5rem; }
 .lp-film-range { --line: 3px; --dot: 12px; appearance: none; inline-size: 4.5rem; block-size: 44px; margin: 0; background: none; cursor: pointer; }
 .lp-film-range::-webkit-slider-runnable-track { block-size: var(--line); border-radius: 9px; background: linear-gradient(90deg, rgba(252, 249, 244, 0.6) var(--level), rgba(252, 249, 244, 0.18) var(--level)); }
@@ -961,9 +938,6 @@ html[data-full-screen] .reader-shell:has(.pdf-page-card) { max-inline-size: 1080
 @media (max-width: 400px) { .call-panel[data-open='false'] .call-panel-mic { flex-shrink: 0; gap: 0; inline-size: 38px; padding: 0; justify-content: center; font-size: 0; } }
 
 /* Prices */
-.lp-header-side { display: flex; align-items: center; gap: 1.5rem; }
-.lp-header-side > a { display: inline-flex; align-items: center; min-block-size: 44px; font-weight: 600; color: var(--ink-primary); text-decoration: none; }
-.lp-header-side > a:hover { text-decoration: underline; text-underline-offset: 0.3em; }
 .lp-pricing { padding-block: 3.5rem 4rem; border-block-start: 1px solid var(--border-hairline); }
 .lp-pricing-top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1.5rem 2rem; }
 .lp-pricing-top p { margin: 0.6rem 0 0; font-size: 1.1rem; line-height: 1.6; color: var(--ink-secondary); }
@@ -984,9 +958,63 @@ html[data-full-screen] .reader-shell:has(.pdf-page-card) { max-inline-size: 1080
 .lp-plans ul { display: grid; align-content: start; gap: 0.8rem; margin: 0; padding: 0; list-style: none; line-height: 1.5; }
 .lp-plans li { display: flex; gap: 0.65rem; }
 .lp-plans li svg { flex: none; margin-block-start: 0.2rem; color: var(--tick); }
+.lp-plans li[data-soon] { color: var(--soft); }
+.lp-plans li[data-soon] svg { color: inherit; }
 .lp-pricing-foot { max-inline-size: 68ch; margin: 1.75rem 0 0; font-size: 0.95rem; line-height: 1.6; color: var(--ink-secondary); }
 .lp-pricing-foot a { color: inherit; font-weight: 600; }
 @media (max-width: 860px) {
   .lp-plans { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 1.25rem; }
   .lp-plans > article { grid-row: auto; grid-template-rows: none; padding: 1.6rem; }
+}
+
+/* Homepage: the frame around it */
+.lp { --rule: 1px solid var(--border-hairline); }
+.lp a:not(.btn) { color: inherit; }
+.lp [id] { scroll-margin-block-start: 5rem; }
+.lp .lp-header { position: sticky; inset-block-start: 0; z-index: 20; max-inline-size: none; padding-block: 0.7rem; padding-inline: max(1.5rem, calc((100% - 1080px) / 2 + 1.5rem)); gap: 1.5rem; background: var(--topbar-bg); border-block-end: var(--rule); }
+.lp .lp-header a.lp-brand { color: var(--brand-forest); text-decoration: none; }
+.lp-header nav { display: flex; gap: 0.25rem; margin-inline-start: auto; }
+.lp-header nav a { display: inline-flex; align-items: center; min-block-size: 44px; padding-inline: 0.75rem; font-weight: 500; text-decoration: none; white-space: nowrap; }
+:is(.lp-header, .lp-footer) nav a:hover { text-decoration: underline; text-underline-offset: 0.3em; }
+.lp-header-side { display: flex; align-items: center; gap: 0.75rem; }
+.lp-header-side .btn { min-block-size: 44px; white-space: nowrap; }
+.lp-hero-film { display: grid; justify-items: center; }
+.lp-hero-film .lp-note { text-align: center; }
+.lp main > section { padding-block: 4.5rem; border-block-start: var(--rule); }
+.lp main > .lp-hero { padding-block: 3.5rem 4rem; border: 0; }
+.lp-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem 2.25rem; margin: 0; padding-block: 1.75rem; border-block-start: var(--rule); }
+.lp-facts dt { font-weight: 600; }
+.lp-facts dd { margin: 0.2rem 0 0; line-height: 1.5; color: var(--ink-secondary); }
+.lp-features dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.25rem 3.5rem; margin: 2rem 0 0; }
+.lp-features dt { font: 600 1.35rem/1.3 var(--font-serif); color: var(--brand-forest); }
+.lp-features dd { margin: 0.45rem 0 0; max-inline-size: 52ch; line-height: 1.6; color: var(--ink-secondary); }
+.lp main > .lp-private { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 2rem 3.5rem; margin-block-end: 4.5rem; padding: 3rem; border: 0; border-radius: 28px; background: #0b3b27; color: #fcf9f4; }
+.lp .lp-private h2 { color: inherit; }
+.lp-private > div > p { margin: 1rem 0 0.75rem; line-height: 1.6; color: #d3dcd5; }
+.lp-private > div > a { display: inline-flex; align-items: center; min-block-size: 44px; font-weight: 600; text-underline-offset: 0.3em; }
+.lp-private dl { margin: 0; }
+.lp-private dl > div { padding-block: 1rem; border-block-end: 1px solid rgb(252 249 244 / 0.18); }
+.lp-private dl > div:first-child { padding-block-start: 0; }
+.lp-private dl > div:last-child { padding-block-end: 0; border: 0; }
+.lp-private dt { font: 500 1.3rem/1.35 var(--font-serif); }
+.lp-private dd { margin: 0.2rem 0 0; line-height: 1.55; color: #d3dcd5; }
+.lp main > .lp-close { padding: 3.5rem 2rem; border: 0; }
+.lp-close .lp-error { justify-content: center; }
+.lp .lp-footer { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); gap: 2rem; padding-block: 2.75rem 2rem; font-size: 0.95rem; }
+.lp-footer h2 { margin: 0 0 0.4rem; font: 600 0.95rem var(--font-sans); color: var(--ink-primary); }
+.lp-footer :is(nav, div) > a { display: flex; align-items: center; min-block-size: 2.25rem; text-decoration: none; overflow-wrap: anywhere; }
+.lp-footer p { margin: 0.75rem 0 0; }
+.lp-footer .lp-copyright { grid-column: 1 / -1; margin: 0; padding-block-start: 1.25rem; border-block-start: var(--rule); font-size: 0.88rem; }
+@media (max-width: 960px) { .lp-header nav { display: none; } }
+@media (max-width: 760px) {
+  .lp .lp-header { padding-inline: 1.15rem; gap: 0.75rem; }
+  .lp-header .lang-pick select { max-inline-size: 5.2rem; }
+  .lp main > section { padding-block: 3rem; }
+  .lp main > .lp-hero { padding-block: 1.75rem 2.5rem; }
+  .lp-facts, .lp-features dl { grid-template-columns: minmax(0, 1fr); }
+  .lp main > .lp-private { grid-template-columns: minmax(0, 1fr); margin-block-end: 3rem; padding: 2rem 1.25rem; }
+  .lp main > .lp-close { padding: 2.5rem 1.25rem; }
+  .lp .lp-footer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lp-footer > div { grid-column: 1 / -1; }
+  .lp-footer :is(nav, div) > a { min-block-size: 44px; }
 }

@@ -1,7 +1,7 @@
 import type { SupportedLanguageCode } from '../types/mempa';
 import { reportSarvamTelemetry } from './sarvamApi';
 
-export type SttTransportMode = 'sarvam-ws' | 'adaptive-vad-rest';
+export type SttTransportMode = 'live-ws' | 'adaptive-vad-rest';
 
 export type SarvamStreamCallbacks = {
   onSpeechStart?: () => void;
@@ -19,7 +19,7 @@ export function resolveSarvamWsRelayUrl(
   const configured = (import.meta.env?.VITE_SARVAM_WS_RELAY_URL as string | undefined)?.trim();
   const base = configured
     ? configured
-    : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws/sarvam-stt`;
+    : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws/stt`;
 
   const sep = base.includes('?') ? '&' : '?';
   const params = new URLSearchParams({
@@ -39,7 +39,7 @@ export class SarvamWsUnavailableError extends Error {
 }
 
 /**
- * Browser client for our server-side Sarvam Saaras v4 Streaming WebSocket relay (`/ws/sarvam-stt`).
+ * Browser client for our server-side Sarvam Saaras v4 Streaming WebSocket relay (`/ws/stt`).
  * Receives live `speech_start`, `speech_end`, and partial/final `transcript` events directly from Sarvam VAD.
  */
 export class SarvamStreamingSttSession {
@@ -67,7 +67,7 @@ export class SarvamStreamingSttSession {
         if (!settled) {
           settled = true;
           this.close();
-          reject(new SarvamWsUnavailableError('Sarvam WebSocket relay timed out; falling back to Adaptive VAD.'));
+          reject(new SarvamWsUnavailableError('Speech connection relay timed out; falling back to Adaptive VAD.'));
         }
       }, timeoutMs);
 
@@ -97,7 +97,7 @@ export class SarvamStreamingSttSession {
               settled = true;
               window.clearTimeout(timer);
               reportSarvamTelemetry({
-                apiName: 'Saaras v4 WS VAD',
+                apiName: 'AI live speech',
                 model: 'saaras:v4',
                 endpoint: '/speech-to-text/ws',
                 latencyMs: 0,
@@ -139,9 +139,9 @@ export class SarvamStreamingSttSession {
               settled = true;
               window.clearTimeout(timer);
               this.close();
-              reject(new SarvamWsUnavailableError(msg.message || 'Sarvam WS relay error'));
+              reject(new SarvamWsUnavailableError(msg.message || 'Speech connection error'));
             } else {
-              callbacks.onError?.(msg.message || 'Sarvam streaming STT error');
+              callbacks.onError?.(msg.message || 'Live speech error');
             }
           }
         } catch {
@@ -154,7 +154,7 @@ export class SarvamStreamingSttSession {
           settled = true;
           window.clearTimeout(timer);
           this.close();
-          reject(new SarvamWsUnavailableError('Sarvam WebSocket relay not reachable.'));
+          reject(new SarvamWsUnavailableError('Speech connection relay not reachable.'));
         }
       };
 
@@ -162,7 +162,7 @@ export class SarvamStreamingSttSession {
         if (!settled) {
           settled = true;
           window.clearTimeout(timer);
-          reject(new SarvamWsUnavailableError('Sarvam WebSocket relay closed before ready.'));
+          reject(new SarvamWsUnavailableError('Speech connection relay closed before ready.'));
         } else if (this.speechEndResolver) {
           const r = this.speechEndResolver;
           this.speechEndResolver = null;

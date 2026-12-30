@@ -2606,7 +2606,7 @@ dialog.mempa-dialog::backdrop {
   transition: height 90ms ease;
 }
 
-/* Floating Sarvam Live Telemetry Drawer */
+/* Floating live telemetry drawer */
 .telemetry-dock {
   position: fixed;
   inset-block-end: 1rem;
@@ -6690,74 +6690,6 @@ html[data-theme='dark'] .commitment-chip.selected {
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
-}
-
-.lp-sarvam-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-size: 0.78rem;
-  color: var(--ink-secondary);
-}
-
-.lp-sarvam-wordmark {
-  display: block;
-  block-size: 13px;
-  inline-size: auto;
-}
-
-.lp-sarvam-wordmark.lg {
-  block-size: 16px;
-}
-
-.lp-sarvam-stack-divider {
-  grid-column: 1 / -1;
-  padding-block-start: 1.35rem;
-  border-block-start: 1px solid rgba(213, 250, 226, 0.16);
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.lp-sarvam-models-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.65rem 1rem;
-}
-
-.lp-sarvam-model-item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.12rem;
-  padding: 0.55rem 0.75rem;
-  border-radius: 8px;
-  background: rgba(27, 59, 43, 0.58);
-  border: 1px solid rgba(213, 250, 226, 0.14);
-}
-
-.lp-sarvam-model-item code {
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  font-weight: 600;
-  color: #fcf9f4;
-}
-
-.lp-sarvam-model-item span {
-  font-size: 0.76rem;
-  line-height: 1.38;
-  color: rgba(213, 250, 226, 0.82);
-}
-
-@media (max-width: 780px) {
-  .lp-sarvam-models-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 520px) {
-  .lp-sarvam-models-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 .landing-page-root [id] {

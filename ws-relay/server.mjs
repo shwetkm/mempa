@@ -16,11 +16,11 @@ const server = http.createServer((req, res) => {
     return;
   }
   res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
-  res.end(JSON.stringify({ error: 'Connect via WebSocket at /ws/sarvam-stt' }));
+  res.end(JSON.stringify({ error: 'Connect via WebSocket at /ws/stt' }));
 });
 
-attachSarvamSttWebSocketRelay(server, { path: '/ws/sarvam-stt' });
+attachSarvamSttWebSocketRelay(server, { path: '/ws/stt' });
 
 server.listen(PORT, () => {
-  console.log(`[mempa-ws-relay] Sarvam Saaras v4 STT WebSocket relay listening on :${PORT}/ws/sarvam-stt`);
+  console.log(`[mempa-ws-relay] Sarvam Saaras v4 STT WebSocket relay listening on :${PORT}/ws/stt`);
 });

@@ -17,7 +17,7 @@ function sarvamLocalApiPlugin(mode: string): Plugin {
       }
 
       if (server.httpServer) {
-        attachSarvamSttWebSocketRelay(server.httpServer, { path: '/ws/sarvam-stt' });
+        attachSarvamSttWebSocketRelay(server.httpServer, { path: '/ws/stt' });
       }
 
       // The voice detector imports its runtime from /public at run time. Vite adds "?import" and then
@@ -53,7 +53,7 @@ function sarvamLocalApiPlugin(mode: string): Plugin {
         }
 
         try {
-          // Grouped routes live in api/_sarvam, api/_auth and api/_calls, behind a [route].js file on Vercel.
+          // Grouped routes live in api/_ai, api/_auth and api/_calls, behind a [route].js file on Vercel.
           const grouped = path.resolve(process.cwd(), 'api', `_${relRoute}.js`);
           const filePath = existsSync(grouped) ? grouped : path.resolve(process.cwd(), 'api', `${relRoute}.js`);
           const mod = await import(`${pathToFileURL(filePath).href}?t=${Date.now()}`);
@@ -102,14 +102,14 @@ function sarvamLocalApiPlugin(mode: string): Plugin {
               if (!res.headersSent) {
                 res.setHeader('Content-Type', 'application/json; charset=utf-8');
               }
-              if (relRoute.startsWith('sarvam/')) {
+              if (relRoute.startsWith('ai/')) {
                 const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
                 const summary =
-                  relRoute === 'sarvam/agent'
+                  relRoute === 'ai/agent'
                     ? `mode=${p.mode} tools=${Array.isArray(p.toolCalls) ? p.toolCalls.map((t: { tool?: string }) => t.tool).join(',') || 'none' : 'none'} reply="${String(p.reply || '').slice(0, 90)}"`
-                    : relRoute === 'sarvam/stt'
+                    : relRoute === 'ai/stt'
                       ? `mode=${p.mode} transcript="${String(p.transcript || '').slice(0, 90)}"`
-                      : relRoute === 'sarvam/tts'
+                      : relRoute === 'ai/tts'
                         ? `mode=${p.mode} audioBytes=${typeof p.audioBase64 === 'string' ? p.audioBase64.length : 0}`
                         : `mode=${p.mode || 'ok'}`;
                 console.log(`[api/${relRoute}] ${statusCode} ${Date.now() - startedAt}ms ${summary}${p.error ? ` err="${p.error}"` : ''}`);

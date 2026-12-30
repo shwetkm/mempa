@@ -63,12 +63,12 @@ function normalizeSarvamEvent(raw) {
 }
 
 /**
- * Attaches a secure server-side WebSocket relay at `/ws/sarvam-stt` to any Node HTTP server
+ * Attaches a secure server-side WebSocket relay at `/ws/stt` to any Node HTTP server
  * (Vite dev server OR standalone Cloud Run / Node production relay).
  * Keeps `SARVAM_API_KEY` strictly on the server — never exposed to browser clients.
  */
 export function attachSarvamSttWebSocketRelay(httpServer, options = {}) {
-  const relayPath = options.path || '/ws/sarvam-stt';
+  const relayPath = options.path || '/ws/stt';
   const wss = new WebSocketServer({ noServer: true });
 
   httpServer.on('upgrade', (req, socket, head) => {

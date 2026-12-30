@@ -832,7 +832,6 @@ export type SarvamStatus = {
   mode: 'live' | 'preview';
   keySource: 'session-header' | 'server-env' | 'none';
   region: string;
-  models: Record<string, string>;
 };
 
 export type ReadingGoal = {

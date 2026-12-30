@@ -5,7 +5,7 @@ import { getMempaSqlClient, semanticSearchMempa } from '../_lib/mempaDb.js';
 import { getVerifiedSession } from '../_lib/authSession.js';
 
 /**
- * Hybrid Semantic Memory Search (`POST /api/sarvam/memory-search`).
+ * Hybrid Semantic Memory Search (`POST /api/ai/memory-search`).
  * Combines Neon pgvector `mempa.knowledge_embeddings` retrieval (when signed in & configured)
  * with fast 768-dim hybrid vector+lexical ranking across the user's full library, highlights,
  * notes, recalls, structured memories, and derived insights.

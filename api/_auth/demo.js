@@ -11,7 +11,7 @@ function safeEqual(a, b) {
 
 /**
  * POST /api/auth/demo
- * Authenticates the dedicated Sarvam demo account and mints a signed HttpOnly session cookie
+ * Authenticates the demo account and mints a signed HttpOnly session cookie
  * isolated from all Google user accounts.
  */
 export default async function handler(req, res) {
@@ -26,21 +26,22 @@ export default async function handler(req, res) {
   const username = String(body.username || '').trim().toLowerCase();
   const password = String(body.password || '').trim();
 
-  const expectedUser = (process.env.MEMPA_DEMO_USERNAME || 'sarvam').trim().toLowerCase();
-  const expectedPass = (process.env.MEMPA_DEMO_PASSWORD || 'ai4india').trim();
+  // No built-in password: without both settings, only the one-click visit works.
+  const expectedUser = (process.env.MEMPA_DEMO_USERNAME || '').trim().toLowerCase();
+  const expectedPass = (process.env.MEMPA_DEMO_PASSWORD || '').trim();
 
   if (
     !asGuest &&
-    (!username || !password || !safeEqual(username, expectedUser) || !safeEqual(password, expectedPass))
+    (!expectedUser || !expectedPass || !username || !password || !safeEqual(username, expectedUser) || !safeEqual(password, expectedPass))
   ) {
     return res.status(401).json({ error: 'Invalid demo username or password.' });
   }
 
   const user = {
-    sub: 'demo-sarvam',
-    id: 'demo-sarvam',
-    email: 'sarvam@mempa.online',
-    name: asGuest ? 'Guest' : 'Sarvam Demo',
+    sub: 'demo-reader',
+    id: 'demo-reader',
+    email: 'demo@mempa.online',
+    name: asGuest ? 'Guest' : 'Demo reader',
     provider: 'demo',
     // Coming back keeps the same pass, so it does not start the day's allowance again.
     guest: getVerifiedSession(req)?.guest || crypto.randomUUID(),

@@ -8,8 +8,8 @@ export function LandingKnows() {
     {
       icon: <Target size={20} aria-hidden="true" />,
       name: t('Your goals', 'Aapke goals'),
-      fact: t('“I want to be better with money.”', '“Paise sambhalna seekhna hai.”'),
-      then: t('Your book on saving comes before the other twenty.', 'Baaki bees se pehle, saving wali book aati hai.'),
+      fact: t('“I want to lead my team better.”', '“Team ko behtar lead karna hai.”'),
+      then: t('Your book on management comes before the other twenty.', 'Baaki bees se pehle, management wali book aati hai.'),
     },
     {
       icon: <Clock3 size={20} aria-hidden="true" />,
@@ -50,10 +50,6 @@ export function LandingKnows() {
       <p className="lp-knows-foot">
         {t('This is an example. You can see, change or delete anything Mempa knows about you.', 'Yeh ek example hai. Mempa jo bhi jaanti hai, aap dekh, badal ya hata sakte ho.')}
       </p>
-      <div className="lp-plan-line">
-        <h3>{t('50 things saved? Mempa plans your week', '50 cheezein save hain? Mempa hafta plan karti hai')}</h3>
-        <p>{t('Missed a day? The plan moves with you. Or just say, “Move this to Saturday.”', 'Ek din chhoot gaya? Plan khud badal jaata hai. Ya bas bolo, “Isse Saturday ko kar do.”')}</p>
-      </div>
     </section>
   );
 }

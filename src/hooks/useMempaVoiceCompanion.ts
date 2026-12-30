@@ -190,9 +190,9 @@ const MINIMIZE_COMMAND_RE =
 /**
  * Always-On, Full-Duplex Tool-Calling Voice Agent Engine:
  * - Keeps microphone continuously active with AEC (`AlwaysOnVoiceMonitor`)
- * - Streams live 16kHz WAV chunks to Sarvam Saaras v4 WS VAD (`/ws/sarvam-stt`) with automatic Adaptive VAD fallback
+ * - Streams live 16kHz WAV chunks to Sarvam Saaras v4 WS VAD (`/ws/stt`) with automatic Adaptive VAD fallback
  * - Watches for instant voice barge-in while Mempa is speaking/thinking
- * - Calls `/api/sarvam/agent` (Sarvam 105B with full workspace context & typed tools) and executes real app actions
+ * - Calls `/api/ai/agent` (Sarvam 105B with full workspace context & typed tools) and executes real app actions
  * - Supports instant multilingual Sleep / Mute / Minimize voice commands and single-audio coordination with Reader Listen Mode
  */
 export function useMempaVoiceCompanion({
@@ -226,7 +226,7 @@ export function useMempaVoiceCompanion({
   const [micLevel, setMicLevel] = useState(0);
   const [vadSpeechActive, setVadSpeechActive] = useState(false);
   const [livePartialTranscript, setLivePartialTranscript] = useState('');
-  const [sttTransport, setSttTransport] = useState<SttTransportMode>('sarvam-ws');
+  const [sttTransport, setSttTransport] = useState<SttTransportMode>('live-ws');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [audioOutputEnabled, setAudioOutputEnabled] = useState(true);
   /**
@@ -343,7 +343,7 @@ export function useMempaVoiceCompanion({
         setSttTransport('adaptive-vad-rest');
         return;
       }
-      // Skip retrying /ws/sarvam-stt after first 404/refusal (e.g. serverless production)
+      // Skip retrying /ws/stt after first 404/refusal (e.g. serverless production)
       if (wsUnsupportedRef.current) {
         setSttTransport('adaptive-vad-rest');
         return;
@@ -407,7 +407,7 @@ export function useMempaVoiceCompanion({
           return;
         }
         wsConnectedRef.current = true;
-        setSttTransport('sarvam-ws');
+        setSttTransport('live-ws');
       } catch {
         wsConnectedRef.current = false;
         wsUnsupportedRef.current = true;

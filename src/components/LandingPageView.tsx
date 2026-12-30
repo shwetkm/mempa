@@ -1,17 +1,12 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { ArrowRight, ChevronDown, Loader2 } from 'lucide-react';
+import { signInAsGuest, type AuthUser } from '../lib/googleAuth';
 import { LANGUAGES } from '../lib/languages';
-import { useState } from 'react';
-import { ChevronDown, ArrowRight, Loader2 } from 'lucide-react';
-import {
-  signInAsGuest,
-  signInWithDemoCredentials,
-  type AuthUser,
-} from '../lib/googleAuth';
 import { useT } from '../lib/uiText';
 import { GoogleButton } from './GoogleButton';
 import { LandingFilm } from './LandingFilm';
-import { LandingFeatures } from './LandingFeatures';
 import { LandingKnows } from './LandingKnows';
-import { LandingPricing, showPricing } from './LandingPricing';
+import { LandingPricing } from './LandingPricing';
 import { LandingReader } from './LandingReader';
 import { LangToggle } from './LangToggle';
 import { LanguageOffer } from './LanguageOffer';
@@ -24,102 +19,157 @@ type LandingPageViewProps = {
   onEnterLocalPreview: () => void;
 };
 
-const SARVAM_MODELS = [
-  ['sarvam-105b', 'understands the request and takes the action'],
-  ['saaras:v4', 'turns speech into text'],
-  ['bulbul:v4-flash', 'speaks the reply'],
-  ['sarvam-prism', 'checks an explanation against the book'],
-  ['sarvam-vision', 'reads scanned pages'],
-  ['mayura:v1', 'translates'],
-];
+const EMAIL = 'mempa.online@gmail.com';
+const PLACES = ['how', 'features', 'privacy', 'pricing', 'questions'];
 
-export function LandingPageView({
-  googleClientId,
-  configured,
-  onSignedIn,
-  onEnterLocalPreview,
-}: LandingPageViewProps) {
+/** Scrolls by itself, because clicking the same link twice does not change the address. */
+function JumpLink({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <a href={`#/${to}`} onClick={() => setTimeout(() => document.getElementById(to)?.scrollIntoView())}>
+      {children}
+    </a>
+  );
+}
+
+export function LandingPageView({ googleClientId, configured, onSignedIn, onEnterLocalPreview }: LandingPageViewProps) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [guestFailed, setGuestFailed] = useState(false);
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
 
-  const enter = async (signIn: () => Promise<AuthUser>, isGuest: boolean) => {
+  // A shared link to one section opens on it.
+  useEffect(() => {
+    const place = window.location.hash.replace(/^#\/?/, '');
+    if (PLACES.includes(place)) document.getElementById(place)?.scrollIntoView();
+  }, []);
+
+  const startAsGuest = async () => {
     setBusy(true);
     setError('');
     try {
-      onSignedIn(await signIn());
+      onSignedIn(await signInAsGuest());
     } catch (err) {
-      setGuestFailed(isGuest);
-      setError(err instanceof Error ? err.message : 'That did not work. Please try again.');
+      setGuestFailed(true);
+      setError(err instanceof Error ? err.message : t('That did not work. Please try again.', 'Nahi hua. Phir se try karo.'));
     } finally {
       setBusy(false);
     }
   };
 
+  const problem = error && (
+    <div role="alert" className="lp-error">
+      {error}
+      {guestFailed && (
+        <button type="button" className="btn btn-sm" onClick={onEnterLocalPreview}>
+          {t('Open a copy on this device', 'Isi device par kholo')}
+        </button>
+      )}
+    </div>
+  );
+
   const tryButton = (
-    <button type="button" className="btn btn-primary lp-cta" disabled={busy} onClick={() => void enter(signInAsGuest, true)}>
+    <button type="button" className="btn btn-primary lp-cta" disabled={busy} onClick={() => void startAsGuest()}>
       {busy ? <Loader2 size={18} className="spin" /> : null}
-      {t('Try it in 3 minutes, no sign-up', '3 minute mein try karo, sign-up nahi')}
+      {t('Try it free, no sign-up', 'Free try karo, bina sign-up')}
       <ArrowRight size={18} aria-hidden="true" />
     </button>
   );
 
+  const facts = [
+    [t('Reads what you read', 'Jo aap padhte ho'), t('Web articles, PDFs, EPUBs and paper books', 'Web articles, PDF, EPUB aur paper books')],
+    [t('Speaks your language', 'Aapki bhasha mein'), t('English, Hinglish and 10 Indian languages', 'English, Hinglish aur 10 Indian bhashaein')],
+    [t('Works where you are', 'Kahin bhi'), t('Any modern browser, on a laptop or phone', 'Laptop ya phone, kisi bhi modern browser mein')],
+  ];
+
   const steps = [
     [
-      t('Add something and pick a time', 'Kuch daalo aur time chuno'),
-      t('A web article, a PDF, a digital book, or a paper book.', 'Web article, PDF, digital book, ya kaagaz wali book.'),
+      t('Add it and pick a time', 'Daalo aur time chuno'),
+      t('Save the report, article or book, and choose when you want to read.', 'Report, article ya book save karo, aur padhne ka time chuno.'),
     ],
     [
-      t('Read for a few minutes', 'Bas kuch minute padho'),
-      t('Mempa calls, or your calendar reminds you. Open Mempa, and your page is ready.', 'Mempa call karti hai, ya calendar yaad dilata hai. Mempa kholo, page ready milega.'),
+      t('Read for a few minutes', 'Kuch minute padho'),
+      t('Your page opens where you stopped. Start with 8 minutes, and Mempa adjusts from there.', 'Page wahin khulta hai jahan chhoda tha. 8 minute se shuru karo, phir Mempa khud adjust karti hai.'),
     ],
     [
       t('Say what you remember', 'Jo yaad raha, bolo'),
-      t('Mempa asks one question, and asks again another day.', 'Mempa ek sawaal poochhti hai, aur kisi aur din phir se.'),
+      t('Mempa asks one question, checks your answer against the text, and asks again another day.', 'Mempa ek sawaal poochhti hai, jawab text se milati hai, aur kisi aur din phir poochhti hai.'),
     ],
+  ];
+
+  const features = [
+    [
+      t('A plan that fits your week', 'Aapke hafte ka plan'),
+      t('Say what you need to finish and by when. Mempa spreads it across your days, tells you when it will not fit, and moves things when you miss a day.', 'Batao kya khatam karna hai aur kab tak. Mempa use dinon mein baant deti hai, na ho paye toh bata deti hai, aur din chhoote toh plan badal deti hai.'),
+    ],
+    [
+      t('Focus while you read', 'Padhte waqt dhyan'),
+      t('Switch tabs or pick up your phone, and the timer pauses until you are back. The camera is optional.', 'Tab badla ya phone uthaya, toh timer ruk jaata hai. Camera zaroori nahi hai.'),
+    ],
+    [
+      t('Answers without leaving the page', 'Page chhode bina jawab'),
+      t('Ask what a line means, by voice or text. Highlight, take a note or translate a passage the same way.', 'Kisi line ka matlab poochho, bol kar ya likh kar. Highlight, note aur translate bhi aise hi.'),
+    ],
+    [
+      t('Ideas that stay with you', 'Baatein jo yaad rahein'),
+      t('Reviews come back just before you forget, and links appear when a new page touches something you read before.', 'Bhoolne se pehle review aata hai, aur naya page kisi purani padhi cheez se jude toh link dikhta hai.'),
+    ],
+  ];
+
+  const promises = [
+    [t('Camera video stays on your device', 'Camera video device par hi rehta hai'), t('It is never recorded, saved or sent.', 'Na record hota hai, na save, na kahin jaata hai.')],
+    [t('PDF files stay on your device', 'PDF files device par hi rehti hain'), t('They are kept where you added them.', 'Jahan daali, wahin rehti hain.')],
+    [t('No ads, and no selling your data', 'Na ads, na data bechna'), t('Mempa earns from its paid plans.', 'Mempa ki kamai paid plans se hai.')],
+    [t('You can see what Mempa knows', 'Mempa kya jaanti hai, sab dekho'), t('Read it, correct it or delete it at any time.', 'Jab chaho dekho, theek karo ya hatao.')],
   ];
 
   const answers = [
     [
       t('What is Mempa?', 'Mempa kya hai?'),
       t(
-        'A website with an AI voice you can talk to. It helps you read a little every day and remember it. It is not a person.',
-        'Ek website, jismein ek AI voice hai jisse aap baat kar sakte ho. Roz thoda padhne aur yaad rakhne mein madad karti hai. Yeh koi insaan nahi hai.',
+        'A reading companion you use in your browser. It has an AI voice you can talk to, and it helps you read a little every day and remember it. It is not a person.',
+        'Browser mein chalne wala reading companion. Ismein ek AI voice hai jisse aap baat kar sakte ho. Roz thoda padhne aur yaad rakhne mein madad karti hai. Yeh koi insaan nahi hai.',
+      ),
+    ],
+    [
+      t('Can I use it for work documents?', 'Kya office ke documents ke liye use kar sakte hain?'),
+      t(
+        'Yes. The PDF file stays on your device. When you ask a question, the text needed to answer it goes to our AI provider, and so does any page you scan. Check your company’s rules before adding anything confidential.',
+        'Haan. PDF file aapke device par rehti hai. Sawaal poochhne par zaroori text hamare AI provider ko jaata hai, aur scan kiya page bhi. Confidential cheez daalne se pehle company ke rules dekh lo.',
       ),
     ],
     [
       t('Does Mempa call my phone?', 'Kya Mempa mere phone par call karti hai?'),
       t(
-        'Yes, at the time you choose, between 8 AM and 9:30 PM. Only invited numbers for now. Everyone else can use a daily calendar reminder.',
-        'Haan, aapke chune hue time par, subah 8 se raat 9:30 ke beech. Abhi sirf chune hue numbers par. Baaki sab roz ka calendar reminder laga sakte hain.',
+        'Only on Pro, at the time you choose, between 8 AM and 9:30 PM. Pro is by invitation while we test calls. You can stop them at any time, and Mempa forgets your number.',
+        'Sirf Pro mein, aapke chune time par, subah 8 se raat 9:30 ke beech. Calls test ho rahe hain, isliye Pro abhi invitation se hai. Jab chaho band karo, Mempa number bhool jaati hai.',
       ),
     ],
     [
-      t('Can I change or stop the calls?', 'Kya call ka time badal ya band kar sakte hain?'),
+      t('How will I remember to read?', 'Padhna yaad kaise rahega?'),
       t(
-        'Any time, on the Today page. Stop them, and Mempa forgets your number. It never calls on a day you have already read.',
-        'Jab chaho, Today page par. Band karoge toh Mempa aapka number bhool jaati hai. Jis din aap padh chuke ho, us din call nahi aata.',
+        'Add your reading times to Google, Apple or Outlook calendar. Each reminder has a link that opens your book. App and email reminders are coming.',
+        'Reading time Google, Apple ya Outlook calendar mein daalo. Har reminder mein link hota hai jo book kholta hai. App aur email reminders jaldi aa rahe hain.',
       ),
-    ],
-    [
-      t('Do I need to install an app?', 'Kya app install karna padega?'),
-      t('No. Mempa runs in your browser. The call brings you back to the page you left.', 'Nahi. Mempa browser mein chalti hai. Call aapko wapas usi page par le aata hai.'),
     ],
     [
       t('Do I need the camera?', 'Kya camera zaroori hai?'),
       t(
-        'No. It comes on while you read, once you allow it in your browser. Nothing is recorded or saved. Turn it off for one session or for good, and reading works the same.',
-        'Nahi. Browser mein allow karne ke baad padhte waqt on hota hai. Kuch bhi record ya save nahi hota. Ek session ke liye ya hamesha ke liye band kar sakte ho, padhna waise hi chalega.',
+        'No. Mempa uses it only if your browser allows it. You can turn it off for one session or for good, and reading works the same.',
+        'Nahi. Browser allow kare tabhi use hota hai. Ek session ke liye ya hamesha ke liye band kar sakte ho, padhna waise hi chalega.',
       ),
     ],
     [
-      t('Who picks the book?', 'Book kaun chunta hai?'),
+      t('When can I buy Plus or Pro?', 'Plus ya Pro kab le sakte hain?'),
       t(
-        'You add the books. Mempa suggests one for today, based on your goals and what you have started. You can always choose another.',
-        'Books aap daalte ho. Aapke goals aur adhoori books dekh kar Mempa aaj ke liye ek batati hai. Aap doosri bhi chun sakte ho.',
+        'Soon. Use the button on the plan you want, and we will write to you when it opens. You pay nothing until then.',
+        'Jaldi. Jo plan chahiye uska button dabao, khulne par hum likhenge. Tab tak kuch pay nahi karna.',
+      ),
+    ],
+    [
+      t('How do I delete my account?', 'Account kaise delete karein?'),
+      t(
+        'Email us from the address you signed in with. We delete your account and data within 7 days, and confirm when it is done.',
+        'Jis email se sign in kiya, usi se humein likho. 7 din mein account aur data delete karke confirm karenge.',
       ),
     ],
   ];
@@ -127,12 +177,20 @@ export function LandingPageView({
   return (
     <div className="lp">
       <header className="lp-header">
-        <span className="lp-brand">
+        <a className="lp-brand" href="#/" onClick={() => window.scrollTo(0, 0)}>
           <MempaBookmarkLogo size={26} /> mempa
-        </span>
+        </a>
+        <nav aria-label={t('Main', 'Main')}>
+          <JumpLink to="how">{t('How it works', 'Kaise kaam karta hai')}</JumpLink>
+          <JumpLink to="features">{t('Features', 'Features')}</JumpLink>
+          <JumpLink to="pricing">{t('Pricing', 'Pricing')}</JumpLink>
+          <JumpLink to="questions">{t('Questions', 'Sawaal')}</JumpLink>
+        </nav>
         <div className="lp-header-side">
-          <a href="#/pricing" onClick={() => setTimeout(showPricing)}>{t('Pricing', 'Pricing')}</a>
           <LangToggle />
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void startAsGuest()}>
+            {t('Start free', 'Free mein shuru karo')}
+          </button>
         </div>
       </header>
       <LanguageOffer />
@@ -140,14 +198,12 @@ export function LandingPageView({
       <main>
         <section className="lp-hero">
           <div>
-            <p className="lp-what">{t('A friend that calls you to read', 'Ek dost jo aapko padhne ke liye call karti hai')}</p>
-            <h1>
-              {t('You wanted to read it. Now read it with Mempa, one call at a time.', 'Padhna tha, par reh gaya? Mempa ke saath padho, ek-ek call karke.')}
-            </h1>
+            <p className="lp-what">{t('The reading companion for busy professionals', 'Busy professionals ka reading companion')}</p>
+            <h1>{t('Finish what you saved to read', 'Jo padhne ke liye save kiya, ab poora karo')}</h1>
             <p className="lp-lead">
               {t(
-                'For your books, PDFs and web articles. Mempa is an AI companion that holds you to your reading time, notices when you get distracted, and checks what you remember.',
-                'Aapki books, PDFs aur web articles ke liye. Mempa ek AI saathi hai: padhne ka time taalne nahi deti, dhyan bhatke toh pehchaan leti hai, aur poochhti hai ki kya yaad raha.',
+                'Reports, articles and books pile up. Mempa plans a few minutes a day, keeps you on the page, and helps you remember what mattered.',
+                'Reports, articles aur books jama hote rehte hain. Mempa roz ke kuch minute plan karti hai, page par dhyan rakhti hai, aur zaroori baatein yaad rakhne mein madad karti hai.',
               )}
             </p>
             <div className="lp-actions">
@@ -159,28 +215,28 @@ export function LandingPageView({
               )}
             </div>
             <p className="lp-note">
-              {t(
-                'A sample book is ready, so you can try Mempa right away. You can speak or type.',
-                'Ek sample book ready hai, Mempa abhi try karo. Bol sakte ho ya type kar sakte ho.',
-              )}
+              {t('A sample book is ready, so you can start right away. Speak or type.', 'Sample book ready hai, abhi shuru karo. Bolo ya type karo.')}
             </p>
-            {error && (
-              <div role="alert" className="lp-error">
-                {error}
-                {guestFailed && (
-                  <button type="button" className="btn btn-sm" onClick={onEnterLocalPreview}>
-                    {t('Open a copy on this device', 'Isi device par kholo')}
-                  </button>
-                )}
-              </div>
-            )}
+            {problem}
           </div>
 
-          <LandingFilm startButton={tryButton} />
+          <div className="lp-hero-film">
+            <LandingFilm startButton={tryButton} />
+            <p className="lp-note">{t('The phone call in this film is part of Pro.', 'Is film wala phone call Pro mein milta hai.')}</p>
+          </div>
         </section>
 
-        <section className="lp-steps" aria-labelledby="lp-steps">
-          <h2 id="lp-steps">{t('How it works', 'Kaise kaam karta hai')}</h2>
+        <dl className="lp-facts">
+          {facts.map(([name, fact]) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>{fact}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <section className="lp-steps" id="how" aria-labelledby="lp-steps">
+          <h2 id="lp-steps">{t('A few minutes a day, in three steps', 'Roz ke kuch minute, teen steps mein')}</h2>
           <ol>
             {steps.map(([title, body], i) => (
               <li key={title}>
@@ -192,34 +248,51 @@ export function LandingPageView({
           </ol>
         </section>
 
+        <section className="lp-features" id="features" aria-labelledby="lp-features">
+          <h2 id="lp-features">{t('What gets you to the last page', 'Jo aapko aakhri page tak le jaaye')}</h2>
+          <dl>
+            {features.map(([name, detail]) => (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>{detail}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        <LandingReader />
         <LandingKnows />
 
-        <div className="lp-folds">
-          <details className="lp-more">
-            <summary>
-              {t('Try the reader', 'Reader try karo')}
-              <ChevronDown size={22} aria-hidden="true" />
-            </summary>
-            <LandingReader />
-          </details>
-          <details className="lp-more">
-            <summary>
-              {t('What happens on a call', 'Call par kya hota hai')}
-              <ChevronDown size={22} aria-hidden="true" />
-            </summary>
-            <LandingFeatures />
-          </details>
-        </div>
+        <section className="lp-private" id="privacy" aria-labelledby="lp-private">
+          <div>
+            <h2 id="lp-private">{t('Your reading stays yours', 'Aapki reading, aapki hi rahegi')}</h2>
+            <p>
+              {t(
+                'To answer you, Mempa sends what you say and the text it needs to an AI provider. The privacy policy explains what is sent, what is kept and how to delete it.',
+                'Jawab dene ke liye aapki baat aur zaroori text ek AI provider ko jaata hai. Kya jaata hai, kya rakha jaata hai aur kaise delete karein, sab privacy policy mein hai.',
+              )}
+            </p>
+            <a href="/privacy">{t('Read the privacy policy', 'Privacy policy padho')}</a>
+          </div>
+          <dl>
+            {promises.map(([name, detail]) => (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>{detail}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
 
         <LandingPricing
           startButton={
-            <button type="button" className="btn lp-cta" disabled={busy} onClick={() => void enter(signInAsGuest, true)}>
+            <button type="button" className="btn lp-cta" disabled={busy} onClick={() => void startAsGuest()}>
               {t('Start free', 'Free mein shuru karo')}
             </button>
           }
         />
 
-        <section className="lp-answers" aria-labelledby="lp-answers">
+        <section className="lp-answers" id="questions" aria-labelledby="lp-answers">
           <h2 id="lp-answers">{t('Common questions', 'Aksar pooche jaane wale sawaal')}</h2>
           <div>
             {answers.map(([question, answer]) => (
@@ -235,52 +308,38 @@ export function LandingPageView({
         </section>
 
         <section className="lp-close">
-          <h2>{t('What will you read first?', 'Sabse pehle kya padhoge?')}</h2>
-          <p>{t('Answer in the language you speak at home.', 'Jo bhasha ghar par bolte ho, usi mein jawab do.')}</p>
+          <h2>{t('What will you finish first?', 'Sabse pehle kya poora karoge?')}</h2>
+          <p>{t('Read and talk in the language you prefer.', 'Jo bhasha pasand ho, usi mein padho aur baat karo.')}</p>
           <p className="lp-tongues" lang="mul">{LANGUAGES.map((l) => l.native).join(' · ')}</p>
           {tryButton}
+          {problem}
         </section>
       </main>
 
       <footer className="lp-footer">
-        <details>
-          <summary>{t('Have a demo username?', 'Demo username hai?')}</summary>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (username.trim() && password) {
-                void enter(() => signInWithDemoCredentials(username.trim(), password), false);
-              }
-            }}
-          >
-            <label>
-              Username
-              <input value={username} autoComplete="username" onChange={(e) => setUsername(e.target.value)} />
-            </label>
-            <label>
-              Password
-              <input
-                type="password"
-                value={password}
-                autoComplete="current-password"
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </label>
-            <button type="submit" className="btn btn-sm" disabled={busy}>
-              Sign in
-            </button>
-          </form>
-        </details>
-        <details>
-          <summary>{t('Built with Sarvam AI', 'Sarvam AI se bana hai')}</summary>
-          <ul>
-            {SARVAM_MODELS.map(([model, job]) => (
-              <li key={model}>
-                <code>{model}</code> {job}
-              </li>
-            ))}
-          </ul>
-        </details>
+        <div>
+          <span className="lp-brand">
+            <MempaBookmarkLogo size={24} /> mempa
+          </span>
+          <p>{t('Finish what you saved to read.', 'Jo save kiya, use poora padho.')}</p>
+        </div>
+        <nav aria-label={t('Product', 'Product')}>
+          <h2>{t('Product', 'Product')}</h2>
+          <JumpLink to="how">{t('How it works', 'Kaise kaam karta hai')}</JumpLink>
+          <JumpLink to="features">{t('Features', 'Features')}</JumpLink>
+          <JumpLink to="pricing">{t('Pricing', 'Pricing')}</JumpLink>
+          <JumpLink to="questions">{t('Questions', 'Sawaal')}</JumpLink>
+        </nav>
+        <nav aria-label={t('Your data', 'Aapka data')}>
+          <h2>{t('Your data', 'Aapka data')}</h2>
+          <a href="/privacy">{t('Privacy policy', 'Privacy policy')}</a>
+          <a href="/delete-account">{t('Delete your account', 'Account delete karo')}</a>
+        </nav>
+        <div>
+          <h2>{t('Contact', 'Contact')}</h2>
+          <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
+        </div>
+        <p className="lp-copyright">© 2026 Mempa</p>
       </footer>
     </div>
   );

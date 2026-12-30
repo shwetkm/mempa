@@ -57,7 +57,7 @@ function buildFallbackDistillation({ theme, triggerBook, relatedBooks }) {
 }
 
 /**
- * Incremental Background & On-Demand Living Theme Distillation (`POST /api/sarvam/distill-theme`).
+ * Incremental Background & On-Demand Living Theme Distillation (`POST /api/ai/distill-theme`).
  * Triggered automatically when a user finishes a chapter/book or accumulates highlights, OR manually via "Evolve theme".
  * Evolves the Living Theme's Current Understanding and detects real Tensions / Contradictions / Nuances / Reinforcements
  * across the user's entire library using hybrid semantic retrieval.

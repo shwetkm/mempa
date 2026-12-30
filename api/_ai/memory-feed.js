@@ -3,7 +3,7 @@ import { getVerifiedSession } from '../_lib/authSession.js';
 import { getMempaSqlClient, queryPaginatedMemoryFeed } from '../_lib/mempaDb.js';
 
 /**
- * Server-Side Paginated Memory Feed (`POST /api/sarvam/memory-feed`).
+ * Server-Side Paginated Memory Feed (`POST /api/ai/memory-feed`).
  * Scales cleanly to 500–1,000+ books by querying Neon PostgreSQL with LIMIT/OFFSET pagination
  * when authenticated & configured, without shipping full-library arrays over the wire.
  */
