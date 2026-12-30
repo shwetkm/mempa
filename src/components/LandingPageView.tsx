@@ -129,7 +129,10 @@ export function LandingPageView({
         <span className="lp-brand">
           <MempaBookmarkLogo size={26} /> mempa
         </span>
-        <LangToggle />
+        <div className="lp-header-side">
+          <a href="#/pricing">{t('Pricing', 'Pricing')}</a>
+          <LangToggle />
+        </div>
       </header>
       <LanguageOffer />
 

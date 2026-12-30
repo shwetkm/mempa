@@ -959,3 +959,28 @@ html[data-full-screen] .reader-shell:has(.pdf-page-card) { max-inline-size: 1080
 .reader-paper math { display: inline-block; max-inline-size: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; }
 /* The narrow bar has no room for a word next to the mic. */
 @media (max-width: 400px) { .call-panel[data-open='false'] .call-panel-mic { flex-shrink: 0; gap: 0; inline-size: 38px; padding: 0; justify-content: center; font-size: 0; } }
+
+/* Prices */
+.lp-header-side { display: flex; align-items: center; gap: 1.25rem; }
+.lp-header-side > a { display: inline-flex; align-items: center; min-block-size: 44px; font-weight: 600; color: var(--ink-primary); }
+a.lp-brand { text-decoration: none; }
+.pricing { padding-block: 3rem 4.5rem; }
+.pricing-switch { display: inline-flex; gap: 0.25rem; margin-block: 2rem 1.75rem; padding: 0.25rem; border-radius: 999px; background: var(--bg-subtle); }
+.pricing-switch button { min-block-size: 44px; padding: 0 1.4rem; border: 0; border-radius: 999px; background: none; color: var(--ink-secondary); font: 600 1rem var(--font-sans); cursor: pointer; }
+.pricing-switch button[aria-pressed='true'] { background: var(--brand-forest); color: var(--on-primary); }
+.pricing-plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; align-items: start; }
+.pricing-plans > section { display: grid; padding: 1.75rem; border: 1px solid var(--border-hairline); border-radius: 28px; background: var(--bg-card); }
+.pricing-plans > section[data-plan='Plus'] { border-color: transparent; background: var(--bg-butter-soft); }
+.pricing-promise { margin: 0.2rem 0 1.4rem; font-size: 1.08rem; color: var(--ink-secondary); }
+.pricing-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.55rem; margin: 0; color: var(--ink-secondary); }
+.pricing-price s { font-size: 1.2rem; }
+.pricing-price strong { font: 600 2.6rem/1.1 var(--font-serif); color: var(--brand-forest); }
+.pricing-small { margin: 0.35rem 0 0; font-size: 0.92rem; line-height: 1.5; color: var(--ink-secondary); }
+.pricing .lp-cta { justify-content: center; margin-block-start: 1.4rem; text-align: center; text-decoration: none; }
+.pricing-plans ul { display: grid; gap: 0.75rem; margin: 1.5rem 0 0; padding: 0; list-style: none; line-height: 1.5; }
+.pricing-plans li { display: flex; gap: 0.6rem; }
+.pricing-plans li svg { flex: none; margin-block-start: 0.2rem; color: var(--brand-coral); }
+.pricing-plans ul + .pricing-small { margin-block-start: 1.25rem; }
+.pricing-foot { max-inline-size: 60ch; margin: 2.25rem 0 0; line-height: 1.6; color: var(--ink-secondary); }
+.pricing-foot a { color: inherit; font-weight: 600; }
+@media (max-width: 860px) { .pricing-plans { grid-template-columns: minmax(0, 1fr); } }
