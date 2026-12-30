@@ -4,6 +4,7 @@ import { signInAsGuest, type AuthUser } from '../lib/googleAuth';
 import { LANGUAGES } from '../lib/languages';
 import { useT } from '../lib/uiText';
 import { GoogleButton } from './GoogleButton';
+import { LandingFocus } from './LandingFocus';
 import { LandingFilm } from './LandingFilm';
 import { LandingKnows } from './LandingKnows';
 import { LandingPricing } from './LandingPricing';
@@ -20,7 +21,7 @@ type LandingPageViewProps = {
 };
 
 const EMAIL = 'mempa.online@gmail.com';
-const PLACES = ['how', 'features', 'privacy', 'pricing', 'questions'];
+const PLACES = ['how', 'focus', 'features', 'privacy', 'pricing', 'questions'];
 
 /** Scrolls by itself, because clicking the same link twice does not change the address. */
 function JumpLink({ to, children }: { to: string; children: ReactNode }) {
@@ -102,8 +103,8 @@ export function LandingPageView({ googleClientId, configured, onSignedIn, onEnte
       t('Say what you need to finish and by when. Mempa spreads it across your days, tells you when it will not fit, and moves things when you miss a day.', 'Batao kya khatam karna hai aur kab tak. Mempa use dinon mein baant deti hai, na ho paye toh bata deti hai, aur din chhoote toh plan badal deti hai.'),
     ],
     [
-      t('Focus while you read', 'Padhte waqt dhyan'),
-      t('Switch tabs or pick up your phone, and the timer pauses until you are back. The camera is optional.', 'Tab badla ya phone uthaya, toh timer ruk jaata hai. Camera zaroori nahi hai.'),
+      t('Easy to pick up again', 'Wapas shuru karna aasaan'),
+      t('Each session ends with one line in your own words. The next one starts by reminding you of it.', 'Har session aapki ek line par khatam hota hai. Agla usi ki yaad dila kar shuru hota hai.'),
     ],
     [
       t('Answers without leaving the page', 'Page chhode bina jawab'),
@@ -182,6 +183,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn, onEnte
         </a>
         <nav aria-label={t('Main', 'Main')}>
           <JumpLink to="how">{t('How it works', 'Kaise kaam karta hai')}</JumpLink>
+          <JumpLink to="focus">{t('Focus', 'Focus')}</JumpLink>
           <JumpLink to="features">{t('Features', 'Features')}</JumpLink>
           <JumpLink to="pricing">{t('Pricing', 'Pricing')}</JumpLink>
           <JumpLink to="questions">{t('Questions', 'Sawaal')}</JumpLink>
@@ -202,8 +204,8 @@ export function LandingPageView({ googleClientId, configured, onSignedIn, onEnte
             <h1>{t('Finish what you saved to read', 'Jo padhne ke liye save kiya, ab poora karo')}</h1>
             <p className="lp-lead">
               {t(
-                'Reports, articles and books pile up. Mempa plans a few minutes a day, keeps you on the page, and helps you remember what mattered.',
-                'Reports, articles aur books jama hote rehte hain. Mempa roz ke kuch minute plan karti hai, page par dhyan rakhti hai, aur zaroori baatein yaad rakhne mein madad karti hai.',
+                'Reports, articles and books pile up. Mempa plans a few minutes a day, notices when you get distracted, and helps you remember what mattered.',
+                'Reports, articles aur books jama hote rehte hain. Mempa roz ke kuch minute plan karti hai, dhyan bhatke toh pehchaan leti hai, aur zaroori baatein yaad rakhne mein madad karti hai.',
               )}
             </p>
             <div className="lp-actions">
@@ -247,6 +249,8 @@ export function LandingPageView({ googleClientId, configured, onSignedIn, onEnte
             ))}
           </ol>
         </section>
+
+        <LandingFocus startButton={tryButton} />
 
         <section className="lp-features" id="features" aria-labelledby="lp-features">
           <h2 id="lp-features">{t('What gets you to the last page', 'Jo aapko aakhri page tak le jaaye')}</h2>
@@ -326,6 +330,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn, onEnte
         <nav aria-label={t('Product', 'Product')}>
           <h2>{t('Product', 'Product')}</h2>
           <JumpLink to="how">{t('How it works', 'Kaise kaam karta hai')}</JumpLink>
+          <JumpLink to="focus">{t('Focus', 'Focus')}</JumpLink>
           <JumpLink to="features">{t('Features', 'Features')}</JumpLink>
           <JumpLink to="pricing">{t('Pricing', 'Pricing')}</JumpLink>
           <JumpLink to="questions">{t('Questions', 'Sawaal')}</JumpLink>

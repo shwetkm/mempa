@@ -1018,3 +1018,26 @@ html[data-full-screen] .reader-shell:has(.pdf-page-card) { max-inline-size: 1080
   .lp-footer > div { grid-column: 1 / -1; }
   .lp-footer :is(nav, div) > a { min-block-size: 44px; }
 }
+
+/* Homepage: get distracted on purpose */
+.lp-focus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5rem 3.5rem; align-items: center; }
+.lp-focus .lp-lead { margin-block-start: 0.8rem; }
+.lp-focus ul { display: grid; gap: 0.7rem; margin: 1.4rem 0 1.75rem; padding-inline-start: 1.1rem; line-height: 1.55; }
+.lp-focus li::marker { color: var(--brand-coral); }
+.lp-focus-demo { display: grid; gap: 1rem; padding: 1.25rem; border-radius: 28px; background: #0b3b27; color: #fcf9f4; }
+.lp-focus-demo p { margin: 0; line-height: 1.5; }
+.lp-focus-view { position: relative; border-radius: 18px; overflow: hidden; }
+.lp-focus-view svg { display: block; inline-size: 100%; block-size: auto; }
+.lp-focus-view::after { content: ''; position: absolute; inset: 0; border: 4px solid #6fc79a; border-radius: inherit; pointer-events: none; }
+[data-paused='true'] > .lp-focus-view::after { border-color: #e8663f; }
+.lp-focus-clock { position: absolute; inset-block-start: 0.9rem; inset-inline-end: 0.9rem; padding: 0.3rem 0.85rem; border-radius: 999px; background: #d5fae2; color: #032517; font: 600 1.15rem var(--font-sans); font-variant-numeric: tabular-nums; }
+[data-paused='true'] .lp-focus-clock { background: #ffdbd1; color: #6b1d06; }
+.lp-focus-demo .lp-focus-status { display: grid; align-items: center; min-block-size: 3.4rem; font: 600 1.2rem/1.4 var(--font-serif); }
+.lp-focus-choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.lp-focus-choices button { display: inline-flex; align-items: center; gap: 0.45rem; min-block-size: 44px; padding: 0 0.95rem; border: 1px solid rgb(252 249 244 / 0.35); border-radius: 999px; background: none; color: inherit; font: 500 0.95rem var(--font-sans); }
+.lp-focus-choices button[aria-pressed='true'] { border-color: #fcf9f4; background: #fcf9f4; color: #032517; }
+.lp-focus-demo button:focus-visible { outline: 3px solid #f5d97e; outline-offset: 2px; }
+.lp-focus-demo .lp-focus-tab { font-weight: 600; }
+.lp-focus-demo .lp-focus-private { display: flex; gap: 0.5rem; padding-block-start: 0.9rem; border-block-start: 1px solid rgb(252 249 244 / 0.18); font-size: 0.92rem; color: #d3dcd5; }
+.lp-focus-private svg { flex: none; margin-block-start: 0.2rem; }
+@media (max-width: 900px) { .lp-focus { grid-template-columns: minmax(0, 1fr); } }

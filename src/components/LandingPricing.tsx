@@ -16,12 +16,13 @@ export function LandingPricing({ startButton }: { startButton: ReactNode }) {
     {
       id: 'Free',
       soon: t('Coming soon: app and email reminders', 'Jaldi: app aur email reminders'),
-      promise: t('Reminds you', 'Yaad dilati hai'),
+      promise: t('Keeps you focused', 'Dhyan banaye rakhta hai'),
       month: 0,
       year: 0,
       was: 0,
       has: [
         t('Your library, reader, highlights and notes', 'Library, reader, highlights aur notes'),
+        t('Distraction detection, with or without your camera', 'Distraction detection, camera ke saath ya bina'),
         t('Reading plan and focus timer', 'Reading plan aur focus timer'),
         t('Calendar reminders for up to 3 reading times a day', 'Din mein 3 reading times tak calendar reminders'),
         t('Read aloud in English', 'English mein sunna'),
@@ -60,7 +61,7 @@ export function LandingPricing({ startButton }: { startButton: ReactNode }) {
       <div className="lp-pricing-top">
         <div>
           <h2 id="lp-pricing-title">{t('Start free. Pay when you want company.', 'Free mein shuru karo. Saath chahiye, tab pay karo.')}</h2>
-          <p>{t('Free reminds you. Plus reads with you. Pro phones you.', 'Free yaad dilata hai. Plus saath padhta hai. Pro phone karta hai.')}</p>
+          <p>{t('Free keeps you focused. Plus reads with you. Pro phones you.', 'Free dhyan banaye rakhta hai. Plus saath padhta hai. Pro phone karta hai.')}</p>
         </div>
         <div className="lp-switch" role="group" aria-label={t('Billing', 'Billing')}>
           <button type="button" aria-pressed={isYearly} onClick={() => setIsYearly(true)}>{t('Yearly', 'Saal ka')}</button>
