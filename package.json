@@ -9,7 +9,7 @@
     "dev": "vite",
     "ws-relay": "node ws-relay/server.mjs",
     "build": "tsc --noEmit && vite build",
-    "build:site": "tsc --noEmit && VITE_BASE_PATH=/readloop/ vite build --outDir dist/readloop && cp -R site-pages/. dist/",
+    "build:site": "tsc --noEmit && VITE_BASE_PATH=/readloop/ vite build --outDir dist/readloop && cp -R site-pages/. dist/ && cp dist/readloop/index.html dist/",
     "preview": "vite preview",
     "db:migrate": "node db/migrate.mjs up",
     "db:rollback": "node db/migrate.mjs down"
