@@ -409,6 +409,9 @@ by a delayed Vercel Queues message (`api/calls/ring.js`). A schedule also looks 
 `www.mempa.online` is **not** deployed by pushing to this repository. It is built with `VITE_BASE_PATH=/readloop/` and
 published from a separate folder with the Vercel CLI.
 
+Pushing to `staging` deploys a Vercel preview laid out like the live site (`npm run build:site`): the app under
+`/readloop/`, plus the privacy and delete-account pages from `site-pages/`.
+
 ## Privacy
 
 - Camera video is checked on your device. It is never recorded, saved or sent.

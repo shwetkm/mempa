@@ -10,12 +10,34 @@
   "framework": "vite",
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|brand/|demo/|vad/|landing/|focus/|favicon\\.svg).*)",
-      "destination": "/index.html"
+      "source": "/",
+      "destination": "/readloop/index.html"
+    },
+    {
+      "source": "/readloop",
+      "destination": "/readloop/index.html"
+    },
+    {
+      "source": "/readloop/((?!assets/|brand/|demo/|vad/|landing/|focus/|mempa-sw\\.js|manifest\\.webmanifest|favicon\\.svg).*)",
+      "destination": "/readloop/index.html"
+    },
+    {
+      "source": "/((?!api/|readloop/|privacy|delete-account|og\\.png).*)",
+      "destination": "/readloop/index.html"
     }
   ],
   "functions": {
+    "api/sarvam/[route].js": {
+      "maxDuration": 60
+    },
+    "api/readloop-fetch-page.js": {
+      "maxDuration": 30
+    },
+    "api/calls/[route].js": {
+      "maxDuration": 60
+    },
     "api/calls/due.js": {
+      "maxDuration": 60,
       "experimentalTriggers": [
         {
           "type": "schedule/v1beta"
@@ -37,5 +59,8 @@
       "schedule": "*/15 * * * *",
       "function": "api/calls/due"
     }
-  }
+  },
+  "buildCommand": "npm run build:site",
+  "outputDirectory": "dist",
+  "cleanUrls": true
 }
