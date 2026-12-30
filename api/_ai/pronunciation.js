@@ -120,4 +120,4 @@ async function handler(req, res) {
   });
 }
 
-export default withCredits(handler, { membersOnly: true });
+export default withCredits(handler, { needs: 'plus' });

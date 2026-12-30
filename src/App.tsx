@@ -130,7 +130,6 @@ import { LandingPageView } from './components/LandingPageView';
 import { executeVoiceAgentTools } from './lib/voiceAgentTools';
 import { indexPdfInBackground } from './lib/pdfExtract';
 import {
-  enterLocalPreviewSession,
   fetchAuthSession,
   signOutAuth,
   type AuthSessionState,
@@ -4623,10 +4622,6 @@ export default function App() {
           setAuthSession((prev) => ({ ...prev, authenticated: true, user }));
           const wish = takeWish();
           setLandingWish(wish);
-        }}
-        onEnterLocalPreview={() => {
-          const previewUser = enterLocalPreviewSession();
-          setAuthSession((prev) => ({ ...prev, authenticated: true, user: previewUser }));
         }}
       />
     );

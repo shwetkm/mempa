@@ -9,6 +9,7 @@ import { savePdfBinary } from '../lib/pdfStore';
 import { buildMarginInlineNotes, generateCuriosityHook, importWebUrlAsBook, parsePlainTextToBlocks, scanBookPageWithVision, suggestCollectionWithPrism } from '../lib/sarvamApi';
 import { detectIndicScriptClass } from '../lib/indicTypography';
 import { useT } from '../lib/uiText';
+import { useProblemText } from './LimitNote';
 
 export type ImportSourceTab = 'pdf' | 'physical' | 'kindle' | 'epub' | 'url' | 'paste';
 type Kind = 'link' | 'file' | 'paper' | 'text';
@@ -109,6 +110,7 @@ export function AddBookDialog({
   onAppendChapter,
 }: AddBookDialogProps) {
   const t = useT();
+  const problemText = useProblemText();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const titleId = useId();
   /** Goes up when the dialog closes, so a slow import cannot add something after the reader left. */
@@ -213,7 +215,7 @@ export function AddBookDialog({
     try {
       await work(isCurrent);
     } catch (err) {
-      if (isCurrent()) setError(err instanceof Error && err.message ? err.message : t('That did not work. Please try again.', 'Nahi hua. Phir se try karo.'));
+      if (isCurrent()) setError(err instanceof Error && err.message ? problemText(err.message) : t('That did not work. Please try again.', 'Nahi hua. Phir se try karo.'));
     } finally {
       if (isCurrent()) setBusy(false);
     }

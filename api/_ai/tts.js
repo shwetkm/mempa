@@ -1,4 +1,4 @@
-import { withCredits } from '../_lib/creditGuard.js';
+import { currentPlan, withCredits } from '../_lib/creditGuard.js';
 import { SOUND, SOUND_TYPE, speechPayload } from '../_lib/speech.js';
 import { getSarvamConfig, handlePreflight, readJsonBody, sarvamFetchJson } from '../_lib/sarvamClient.js';
 
@@ -19,6 +19,12 @@ async function handler(req, res) {
 
   if (!text) {
     return res.status(400).json({ error: 'Missing text to synthesize.' });
+  }
+
+  // Reading whole pages aloud is by far the most expensive thing here, so only Pro gets the natural voice for it.
+  const plan = currentPlan();
+  if (plan && plan !== 'pro' && body.talk !== true) {
+    return res.status(200).json({ mode: 'preview', model: 'device', endpoint: '/text-to-speech', latencyMs: 0, speaker: 'device', languageCode, audioBase64: null, fallbackBrowserSpeech: true });
   }
 
   if (!cfg.hasKey) {

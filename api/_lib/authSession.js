@@ -88,10 +88,16 @@ export function parseCookies(req) {
   return map;
 }
 
+/** Trying Mempa needs an account. Set MEMPA_GUEST_DEMO=on to let visitors in without one, for example while developing. */
+export const isGuestOpen = () => process.env.MEMPA_GUEST_DEMO === 'on';
+const isDemoOpen = () => isGuestOpen() || Boolean(process.env.MEMPA_DEMO_USERNAME && process.env.MEMPA_DEMO_PASSWORD);
+
 export function getVerifiedSession(req) {
   const cookies = parseCookies(req);
   const token = cookies[SESSION_COOKIE_NAME];
-  return verifySessionToken(token);
+  const session = verifySessionToken(token);
+  // A pass from before accounts were needed no longer opens anything.
+  return session?.provider === 'demo' && !isDemoOpen() ? null : session;
 }
 
 export function setSessionCookie(res, token) {

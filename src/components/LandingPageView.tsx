@@ -1,27 +1,27 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
-import { signInAsGuest, type AuthUser } from '../lib/googleAuth';
+import { ChevronDown, Loader2 } from 'lucide-react';
+import type { AuthUser } from '../lib/googleAuth';
 import { LANGUAGES } from '../lib/languages';
+import { CONTACT_EMAIL } from '../lib/plan';
 import { useT } from '../lib/uiText';
 import { GoogleButton } from './GoogleButton';
 import { LandingFocus } from './LandingFocus';
 import { LandingFilm } from './LandingFilm';
-import { LandingKnows } from './LandingKnows';
+import { LandingPlanner } from './LandingPlanner';
 import { LandingPricing } from './LandingPricing';
 import { LandingReader } from './LandingReader';
 import { LangToggle } from './LangToggle';
 import { LanguageOffer } from './LanguageOffer';
 import { MempaBookmarkLogo } from './MempaCompanionVisuals';
+import { SignUpDialog } from './SignUpDialog';
 
 type LandingPageViewProps = {
   googleClientId: string | null;
   configured: boolean;
   onSignedIn: (user: AuthUser) => void;
-  onEnterLocalPreview: () => void;
 };
 
-const EMAIL = 'mempa.online@gmail.com';
-const PLACES = ['how', 'focus', 'features', 'privacy', 'pricing', 'questions'];
+const PLACES = ['how', 'focus', 'plan', 'features', 'privacy', 'pricing', 'questions'];
 
 /** Scrolls by itself, because clicking the same link twice does not change the address. */
 function JumpLink({ to, children }: { to: string; children: ReactNode }) {
@@ -32,11 +32,11 @@ function JumpLink({ to, children }: { to: string; children: ReactNode }) {
   );
 }
 
-export function LandingPageView({ googleClientId, configured, onSignedIn, onEnterLocalPreview }: LandingPageViewProps) {
+export function LandingPageView({ googleClientId, configured, onSignedIn }: LandingPageViewProps) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [guestFailed, setGuestFailed] = useState(false);
+  const [isSigningUp, setIsSigningUp] = useState(false);
 
   // A shared link to one section opens on it.
   useEffect(() => {
@@ -44,34 +44,19 @@ export function LandingPageView({ googleClientId, configured, onSignedIn, onEnte
     if (PLACES.includes(place)) document.getElementById(place)?.scrollIntoView();
   }, []);
 
-  const startAsGuest = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      onSignedIn(await signInAsGuest());
-    } catch (err) {
-      setGuestFailed(true);
-      setError(err instanceof Error ? err.message : t('That did not work. Please try again.', 'Nahi hua. Phir se try karo.'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const problem = error && (
     <div role="alert" className="lp-error">
       {error}
-      {guestFailed && (
-        <button type="button" className="btn btn-sm" onClick={onEnterLocalPreview}>
-          {t('Open a copy on this device', 'Isi device par kholo')}
-        </button>
-      )}
     </div>
   );
 
-  const googleButton = configured && googleClientId && (
+  const googleButton = configured && googleClientId ? (
     <div className="lp-google">
       <GoogleButton clientId={googleClientId} onSignedIn={onSignedIn} onBusy={setBusy} onError={setError} />
+      {busy && <Loader2 size={18} className="spin" aria-label={t('Signing in', 'Sign in ho raha hai')} />}
     </div>
+  ) : (
+    <p className="lp-note">{t('Sign-in is not available right now. Please try again later.', 'Abhi sign in nahi ho pa raha. Thodi der baad try karo.')}</p>
   );
 
   const facts = [
@@ -97,8 +82,8 @@ export function LandingPageView({ googleClientId, configured, onSignedIn, onEnte
 
   const features = [
     [
-      t('A plan that fits your week', 'Aapke hafte ka plan'),
-      t('Say what you need to finish and by when. Mempa spreads it across your days, tells you when it will not fit, and moves things when you miss a day.', 'Batao kya khatam karna hai aur kab tak. Mempa use dinon mein baant deti hai, na ho paye toh bata deti hai, aur din chhoote toh plan badal deti hai.'),
+      t('Read together, out loud', 'Bol kar saath padho'),
+      t('Talk to Mempa like a friend who has read the page with you. Ask, disagree, or say “explain that again”.', 'Mempa se aise baat karo jaise usne page saath mein padha ho. Poochho, asahmat ho, ya bolo “phir se samjhao”.'),
     ],
     [
       t('Easy to pick up again', 'Wapas shuru karna aasaan'),
@@ -182,14 +167,14 @@ export function LandingPageView({ googleClientId, configured, onSignedIn, onEnte
         <nav aria-label={t('Main', 'Main')}>
           <JumpLink to="how">{t('How it works', 'Kaise kaam karta hai')}</JumpLink>
           <JumpLink to="focus">{t('Focus', 'Focus')}</JumpLink>
+          <JumpLink to="plan">{t('Planning', 'Planning')}</JumpLink>
           <JumpLink to="features">{t('Features', 'Features')}</JumpLink>
           <JumpLink to="pricing">{t('Pricing', 'Pricing')}</JumpLink>
-          <JumpLink to="questions">{t('Questions', 'Sawaal')}</JumpLink>
         </nav>
         <div className="lp-header-side">
           <LangToggle />
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void startAsGuest()}>
-            {t('Start free', 'Free mein shuru karo')}
+          <button type="button" className="btn btn-primary" onClick={() => setIsSigningUp(true)}>
+            {t('Sign up', 'Sign up karo')}
           </button>
         </div>
       </header>
@@ -239,6 +224,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn, onEnte
         </section>
 
         <LandingFocus />
+        <LandingPlanner />
 
         <section className="lp-features" id="features" aria-labelledby="lp-features">
           <h2 id="lp-features">{t('What gets you to the last page', 'Jo aapko aakhri page tak le jaaye')}</h2>
@@ -253,7 +239,6 @@ export function LandingPageView({ googleClientId, configured, onSignedIn, onEnte
         </section>
 
         <LandingReader />
-        <LandingKnows />
 
         <section className="lp-private" id="privacy" aria-labelledby="lp-private">
           <div>
@@ -278,8 +263,8 @@ export function LandingPageView({ googleClientId, configured, onSignedIn, onEnte
 
         <LandingPricing
           startButton={
-            <button type="button" className="btn lp-cta" disabled={busy} onClick={() => void startAsGuest()}>
-              {t('Start free', 'Free mein shuru karo')}
+            <button type="button" className="btn lp-cta" onClick={() => setIsSigningUp(true)}>
+              {t('Sign up', 'Sign up karo')}
             </button>
           }
         />
@@ -319,6 +304,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn, onEnte
           <h2>{t('Product', 'Product')}</h2>
           <JumpLink to="how">{t('How it works', 'Kaise kaam karta hai')}</JumpLink>
           <JumpLink to="focus">{t('Focus', 'Focus')}</JumpLink>
+          <JumpLink to="plan">{t('Planning', 'Planning')}</JumpLink>
           <JumpLink to="features">{t('Features', 'Features')}</JumpLink>
           <JumpLink to="pricing">{t('Pricing', 'Pricing')}</JumpLink>
           <JumpLink to="questions">{t('Questions', 'Sawaal')}</JumpLink>
@@ -330,10 +316,14 @@ export function LandingPageView({ googleClientId, configured, onSignedIn, onEnte
         </nav>
         <div>
           <h2>{t('Contact', 'Contact')}</h2>
-          <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
         </div>
         <p className="lp-copyright">© 2026 Mempa</p>
       </footer>
+      <SignUpDialog open={isSigningUp} onClose={() => setIsSigningUp(false)}>
+        {googleButton}
+        {problem}
+      </SignUpDialog>
     </div>
   );
 }

@@ -1,11 +1,13 @@
 import demo from '../_auth/demo.js';
 import google from '../_auth/google.js';
+import plan from '../_auth/plan.js';
 import region from '../_auth/region.js';
 
 /** One function for the whole group: Vercel's Hobby plan allows 12 per deployment. */
 const ROUTES = new Map([
   ['demo', demo],
   ['google', google],
+  ['plan', plan],
   ['region', region],
 ]);
 

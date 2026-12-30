@@ -8,6 +8,7 @@ import { useT } from '../lib/uiText';
 import type { MempaReadState, UserMemory } from '../types/mempa';
 import { DailyCall, type DailyCallProps } from './DailyCall';
 import { LangToggle } from './LangToggle';
+import { PlanBox } from './PlanBox';
 
 const LENGTHS = [5, 10, 20, 30];
 
@@ -98,6 +99,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 
       {open && (
         <div className="dialog-body">
+          <PlanBox />
           <section>
             <DailyCall key={dailyCall.times.join()} {...dailyCall} />
           </section>

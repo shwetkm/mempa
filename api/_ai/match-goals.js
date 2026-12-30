@@ -10,4 +10,5 @@ async function handler(req, res) {
   return res.status(200).json({ fits: await matchGoals(getSarvamConfig(req), body.goals, body.books) });
 }
 
-export default withCredits(handler);
+// Without it, goals are still matched by the words they share with a book.
+export default withCredits(handler, { needs: 'plus', otherwise: { fits: null } });

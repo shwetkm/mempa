@@ -21,6 +21,8 @@ export function usePhoneProblem(control: PhoneCallControl | undefined): string {
         ? t('Mempa can only call a few invited numbers for now.', 'Abhi Mempa sirf kuch chune hue numbers par call kar sakti hai.')
         : error === 'time' || isTooLate
           ? t('Mempa calls only between 8 AM and 9:30 PM.', 'Mempa sirf subah 8 se raat 9:30 tak call karti hai.')
+          : call?.status === 'month_used'
+            ? t('You have used this month’s phone calls. They start again on the 1st.', 'Is mahine ke phone calls khatam. 1 tareekh se phir shuru.')
           : call?.status === 'too_many'
             ? t('That is enough calls for today. Try again tomorrow.', 'Aaj ke liye itne call kaafi hain. Kal phir try karo.')
             : error || call?.status === 'failed'

@@ -77,6 +77,7 @@ import { buildShareDiscussUrl, formatShareSummaryText } from '../lib/shareDiscus
 import { getBookActiveChapter } from '../lib/gamification';
 import { formatTimestamp } from '../lib/srs';
 import { useT } from '../lib/uiText';
+import { useProblemText } from './LimitNote';
 import { getPrintedChapterNumber } from '../lib/chapterNav';
 import { HIGHLIGHT_PALETTE, MathBlock, RichMathText } from './MathText';
 import { onStartListening } from '../lib/readerLook';
@@ -285,6 +286,7 @@ export function ReaderView({
   onClearCheckpoints,
 }: ReaderViewProps) {
   const t = useT();
+  const problemText = useProblemText();
   const hasNumberedParts = book.chapters.some((c) => getPrintedChapterNumber(c.title) !== null);
   const collectionOptions = useMemo(
     () => flattenCollectionOptions(collections, [book]),
@@ -767,12 +769,18 @@ export function ReaderView({
         return;
       }
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        const utt = new SpeechSynthesisUtterance(fallbackText);
-        utt.lang = lang;
-        utt.rate = rate;
-        utt.onend = () => resolve();
-        utt.onerror = () => resolve();
-        window.speechSynthesis.speak(utt);
+        // Some browsers cut a long passage off after about 15 seconds and never say so, so it goes a sentence at a time.
+        const parts = fallbackText.match(/[^.!?।]+[.!?।]*\s*/g) || [fallbackText];
+        const next = (i: number) => {
+          if (stopFlagRef.current || i >= parts.length) return resolve();
+          const utt = new SpeechSynthesisUtterance(parts[i]);
+          utt.lang = lang;
+          utt.rate = rate;
+          utt.onend = () => next(i + 1);
+          utt.onerror = () => resolve();
+          window.speechSynthesis.speak(utt);
+        };
+        next(0);
         return;
       }
       setTimeout(resolve, 1400);
@@ -847,7 +855,7 @@ export function ReaderView({
           dictId: book.pronunciationDictId || null,
         });
         setAudioLoading(false);
-        if (res.limitMessage) throw new Error(t('Free voice is finished for today. It is back tomorrow.', 'Aaj ki free voice khatam ho gayi. Kal phir milegi.'));
+        if (res.limitMessage) throw new Error(problemText(res.limitMessage));
         if (stopFlagRef.current) break;
         await playBase64OrBrowser(res.audioBase64, spokenText, langCode, pace);
       } catch (err) {
@@ -933,6 +941,9 @@ export function ReaderView({
         );
       }
       if (!stopFlagRef.current) setActivePodcastTurn(null);
+    } catch (err) {
+      setShowAudioDock(true);
+      setAudioNotice(err instanceof Error ? problemText(err.message) : '');
     } finally {
       setPodcastLoading(false);
     }
@@ -1971,7 +1982,7 @@ export function ReaderView({
                 });
                 if (res.limitMessage) {
                   setShowAudioDock(true);
-                  setAudioNotice(t('Free voice is finished for today. It is back tomorrow.', 'Aaj ki free voice khatam ho gayi. Kal phir milegi.'));
+                  setAudioNotice(problemText(res.limitMessage));
                   return;
                 }
                 await playBase64OrBrowser(res.audioBase64, selectedText, langCode, pace);

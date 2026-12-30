@@ -4,6 +4,8 @@ import zlib from 'node:zlib';
 import { getVerifiedSession } from './authSession.js';
 import { getLocalSql } from './localDb.js';
 import { getMempaSqlClient } from './mempaDb.js';
+import { readJsonBody } from './sarvamClient.js';
+import { PLANS, planAllows, planOf, settingFor } from './plans.js';
 
 /**
  * Keeps the Sarvam bill inside a daily budget.
@@ -22,14 +24,9 @@ export function dailyLimits() {
 
 /** Rupees a day set aside for one signed-in reader, from MEMPA_MEMBER_RUPEES="name@example.com:100, other@example.com:50". */
 export function ownAllowance(email) {
-  const wanted = String(email || '').trim().toLowerCase();
-  if (!wanted) return null;
-  for (const entry of String(process.env.MEMPA_MEMBER_RUPEES || '').split(',')) {
-    const at = entry.lastIndexOf(':');
-    const rupees = Number(entry.slice(at + 1).trim() || NaN);
-    if (at > 0 && entry.slice(0, at).trim().toLowerCase() === wanted && Number.isFinite(rupees) && rupees >= 0) return rupees;
-  }
-  return null;
+  const set = settingFor(email, process.env.MEMPA_MEMBER_RUPEES);
+  const rupees = set === null ? NaN : Number(set);
+  return Number.isFinite(rupees) && rupees >= 0 ? rupees : null;
 }
 
 const scramble = (value) =>
@@ -40,6 +37,10 @@ const scramble = (value) =>
     .slice(0, 24);
 const networkOf = (req) => scramble(String(req.headers?.['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim());
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+/** A month is counted under its first day, so it is still kept on its last one. */
+const thisMonth = () => `${today().slice(0, 8)}01`;
+/** Sorts after every date, so clearing out old days never gives anyone a second trial. */
+const ONCE = 'once';
 
 // ---- What a request costs (docs.sarvam.ai pricing, before GST) ----
 
@@ -108,45 +109,43 @@ function realCost(url, data, reserved) {
   return chatCost(Number(usage.prompt_tokens) || 0, Number(usage.completion_tokens) || 0);
 }
 
-// ---- The day's total ----
-const memory = (globalThis.__mempaCreditUse ||= { day: '', rows: new Map() });
+// ---- What has been used ----
+const memory = (globalThis.__mempaCreditUse ||= new Map());
+const keyOf = (r) => `${r.day}|${r.who}`;
 const memoryBook = {
-  take: async (day, rows, amount) => {
-    if (memory.day !== day) {
-      memory.day = day;
-      memory.rows.clear();
-    }
-    const blocked = rows.filter((r) => (memory.rows.get(r.who) || 0) + amount > r.cap);
+  take: async (rows, amount) => {
+    const blocked = rows.filter((r) => (memory.get(keyOf(r)) || 0) + amount > r.cap);
     if (blocked.length) return blocked.map((r) => r.who);
-    rows.forEach((r) => memory.rows.set(r.who, (memory.rows.get(r.who) || 0) + amount));
+    rows.forEach((r) => memory.set(keyOf(r), (memory.get(keyOf(r)) || 0) + amount));
     return [];
   },
-  adjust: async (day, whos, change) => {
-    if (memory.day === day) whos.forEach((who) => memory.rows.set(who, Math.max(0, (memory.rows.get(who) || 0) + change)));
-  },
+  adjust: async (rows, change) => rows.forEach((r) => memory.has(keyOf(r)) && memory.set(keyOf(r), Math.max(0, memory.get(keyOf(r)) + change))),
+  spent: async (r) => memory.get(keyOf(r)) || 0,
 };
 
+/** Each row is { day, who, cap }, where day can also be the month or the one-time trial. */
 export function sqlBook(sql) {
-  const adjust = async (day, whos, change) => {
-    if (whos.length && change)
-      await sql`UPDATE mempa.credit_use SET spent = GREATEST(0, spent + ${change}::int) WHERE day = ${day} AND who IN (SELECT jsonb_array_elements_text(${JSON.stringify(whos)}::jsonb))`;
+  const adjust = async (rows, change) => {
+    if (rows.length && change)
+      await sql`UPDATE mempa.credit_use AS c SET spent = GREATEST(0, c.spent + ${change}::int) FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS r(day TEXT, who TEXT) WHERE c.day = r.day AND c.who = r.who`;
   };
   return {
     adjust,
+    spent: async (r) => Number((await sql`SELECT spent FROM mempa.credit_use WHERE day = ${r.day} AND who = ${r.who}`)[0]?.spent) || 0,
     /** Returns who is over their limit. Nothing is kept unless everyone has room. */
-    take: async (day, rows, amount) => {
+    take: async (rows, amount) => {
       const kept = await sql`
         INSERT INTO mempa.credit_use (day, who, spent, cap)
-        SELECT ${day}, r.who, ${amount}::int, r.cap FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS r(who TEXT, cap INTEGER)
+        SELECT r.day, r.who, ${amount}::int, r.cap FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS r(day TEXT, who TEXT, cap INTEGER)
         WHERE r.cap >= ${amount}::int
         ON CONFLICT (day, who) DO UPDATE SET spent = credit_use.spent + EXCLUDED.spent, cap = EXCLUDED.cap
         WHERE credit_use.spent + EXCLUDED.spent <= EXCLUDED.cap
         RETURNING who`;
       const whos = kept.map((r) => r.who);
-      const blocked = rows.map((r) => r.who).filter((who) => !whos.includes(who));
-      if (blocked.length) await adjust(day, whos, -amount);
+      const blocked = rows.filter((r) => !whos.includes(r.who));
+      if (blocked.length) await adjust(rows.filter((r) => whos.includes(r.who)), -amount);
       else if (Math.random() < 0.01) await sql`DELETE FROM mempa.credit_use WHERE day < ${new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10)}`;
-      return blocked;
+      return blocked.map((r) => r.who);
     },
   };
 }
@@ -170,18 +169,36 @@ const SITE = 'site';
 
 export function peopleFor(req, session) {
   const limits = dailyLimits();
-  const row = (who, rupees) => ({ who, cap: Math.round(rupees * RUPEE) });
+  const row = (who, rupees, day = today()) => ({ day, who, cap: Math.round(rupees * RUPEE) });
   const site = row(SITE, limits.site);
   if (session && session.provider !== 'demo') {
-    const member = `member:${scramble(session.sub)}`;
+    const id = scramble(session.sub);
     const own = ownAllowance(session.email);
-    // Their allowance is on top of the site's budget, so using it all leaves everyone else's voice alone.
-    return own === null ? [site, row(member, limits.member)] : [row(member, own)];
+    // Paid plans and named allowances are on top of the site's budget, so a busy day on Free never silences them.
+    if (own !== null) return [row(`member:${id}`, own)];
+    const plan = PLANS[planOf(session)];
+    return plan.monthRupees ? [row(`plan:${id}`, plan.monthRupees, thisMonth())] : [site, row(`member:${id}`, limits.member), row(`trial:${id}`, plan.trialRupees, ONCE)];
   }
   const network = networkOf(req);
   // A guest pass from before passes had their own number shares one allowance per network.
   const guest = session?.guest ? scramble(session.guest) : `net-${network}`;
   return [site, row('guests', limits.guests), row(`network:${network}`, limits.network), row(`guest:${guest}`, limits.guest)];
+}
+
+/** The plan of whoever sent the request being handled. Null when they pay the provider themselves. */
+export const currentPlan = () => (current.getStore()?.ownKey ? null : current.getStore()?.plan || 'free');
+
+const callRow = (userId) => ({ day: thisMonth(), who: `calls:${scramble(userId)}`, cap: PLANS.pro.calls });
+/** Counts one phone call this month. False when there are none left. */
+export const takeCall = async (userId) => (await withBook((book) => book.take([callRow(userId)], 1))).length === 0;
+export const giveCallBack = (userId) => withBook((book) => book.adjust([callRow(userId)], -1));
+
+/** For the settings page: the plan, and how much of it is gone. */
+export async function planUse(session) {
+  const plan = planOf(session);
+  const row = peopleFor({}, session).at(-1);
+  const [spent, calls] = await withBook((book) => Promise.all([book.spent(row), PLANS[plan].calls ? book.spent(callRow(session.sub)) : 0]));
+  return { plan, usedPct: row.cap ? Math.min(100, Math.round((spent / row.cap) * 100)) : 100, calls: PLANS[plan].calls ? { used: calls, of: PLANS[plan].calls } : null };
 }
 
 /** Sets the cost aside. Null means go ahead; otherwise why not. */
@@ -190,13 +207,13 @@ export async function reserveCredits(url, options) {
   if (ctx?.ownKey) return { settle: () => {} };
   const reserved = await costOf(url, options);
   if (!reserved) return { settle: () => {} };
-  const day = today();
-  const rows = ctx?.rows || [{ who: SITE, cap: Math.round(dailyLimits().site * RUPEE) }];
+  const rows = ctx?.rows || [{ day: today(), who: SITE, cap: Math.round(dailyLimits().site * RUPEE) }];
   const amount = Math.max(1, Math.ceil(reserved * GST * RUPEE));
-  const blocked = await withBook((book) => book.take(day, rows, amount));
+  const blocked = await withBook((book) => book.take(rows, amount));
   if (blocked.length) {
-    // Signing in helps a guest, unless the whole day's budget is gone.
-    const refused = blocked.includes(SITE) ? 'site' : blocked.some((who) => who.startsWith('member:')) ? 'person' : 'guest';
+    // Say the thing that lasts longest first: a used-up trial does not come back tomorrow.
+    const isBlocked = (kind) => blocked.some((who) => who.startsWith(kind));
+    const refused = isBlocked('trial:') ? 'trial' : isBlocked('plan:') ? 'month' : isBlocked(SITE) ? 'site' : isBlocked('member:') ? 'person' : 'guest';
     if (ctx) ctx.refused = refused;
     console.log(`[credits] refused (${refused}): ${blocked.map((w) => w.split(':')[0]).join(',')}`);
     return { refused };
@@ -206,15 +223,17 @@ export async function reserveCredits(url, options) {
     settle: (ok, data) => {
       const real = ok ? Math.ceil(realCost(url, data, reserved) * GST * RUPEE) : 0;
       if (real === amount) return;
-      const done = withBook((book) => book.adjust(day, rows.map((r) => r.who), real - amount)).catch(() => {});
+      const done = withBook((book) => book.adjust(rows, real - amount)).catch(() => {});
       ctx?.pending.push(done);
     },
   };
 }
 
 const MESSAGES = {
-  signin: 'Please sign in or try Mempa as a guest first.',
-  member_only: 'Sign in with Google to use this.',
+  signin: 'Please sign in first.',
+  plus: 'This is part of Plus. You can see the plans in Settings.',
+  trial: 'You have used your free talks with Mempa. Reading, your plan and distraction detection stay free. Join Plus in Settings to keep talking.',
+  month: 'You have used this month’s talks with Mempa. They start again on the 1st.',
   guest: 'That is all the free voice for today. Sign in with Google for more, or keep reading.',
   person: 'That is all the voice for today. You can keep reading.',
   site: 'Mempa has talked a lot today and is resting until tomorrow. You can keep reading.',
@@ -232,24 +251,27 @@ const isOtherSite = (req) => {
 
 /**
  * Wraps a request that spends Sarvam credits.
- * `open` lets visitors in before they have a pass; `membersOnly` needs a Google account.
+ * `needs` names the plan it takes, for everyone or by what was asked. `otherwise` is a quiet answer for things that run by themselves.
  */
-export function withCredits(handler, { open = false, membersOnly = false } = {}) {
+export function withCredits(handler, { needs = null, otherwise = null } = {}) {
   return async (req, res) => {
     if (req.method === 'OPTIONS') return handler(req, res);
     const refuse = (status, code) => res.status(status).json({ error: MESSAGES[code] || code, code });
     if (isOtherSite(req)) return refuse(403, 'signin');
     const session = getVerifiedSession(req);
-    if (!session && !open) return refuse(401, 'signin');
-    if (membersOnly && session.provider === 'demo') return refuse(403, 'member_only');
+    if (!session) return refuse(401, 'signin');
+    const ownKey = Boolean(String(req.headers?.['x-ai-api-key'] || '').trim());
+    const plan = planOf(session);
+    const needed = typeof needs === 'function' ? needs(readJsonBody(req)) : needs;
+    if (needed && !ownKey && !planAllows(plan, needed)) return otherwise ? res.status(200).json(otherwise) : refuse(403, needed);
 
-    const ctx = { rows: peopleFor(req, session), ownKey: Boolean(String(req.headers?.['x-ai-api-key'] || '').trim()), paid: 0, refused: null, pending: [] };
+    const ctx = { rows: peopleFor(req, session), plan, ownKey, paid: 0, refused: null, pending: [] };
     // Nothing could be done for them, so say why instead of whatever the handler makes of it.
     const send = res.json.bind(res);
     res.json = (payload) => {
       if (!ctx.refused || ctx.paid) return send(payload);
       res.status(429);
-      return send({ error: open ? 'limit' : MESSAGES[ctx.refused], code: ctx.refused });
+      return send({ error: MESSAGES[ctx.refused], code: ctx.refused });
     };
     await current.run(ctx, () => handler(req, res));
     await Promise.all(ctx.pending);

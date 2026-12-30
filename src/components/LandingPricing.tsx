@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { Check, Clock3 } from 'lucide-react';
+import { CONTACT_EMAIL, joinLink } from '../lib/plan';
 import { useT } from '../lib/uiText';
 
-const EMAIL = 'mempa.online@gmail.com';
 const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
-const joinLink = (plan: string, price: string) =>
-  `mailto:${EMAIL}?subject=${encodeURIComponent(`Join Mempa ${plan}`)}&body=${encodeURIComponent(`I would like to join Mempa ${plan} (${price}). Please tell me when it opens.`)}`;
 
 /** Nothing is sold here yet: the paid buttons write an email. */
 export function LandingPricing({ startButton }: { startButton: ReactNode }) {
@@ -23,10 +21,10 @@ export function LandingPricing({ startButton }: { startButton: ReactNode }) {
       has: [
         t('Your library, reader, highlights and notes', 'Library, reader, highlights aur notes'),
         t('Distraction detection, with or without your camera', 'Distraction detection, camera ke saath ya bina'),
-        t('Reading plan and focus timer', 'Reading plan aur focus timer'),
+        t('A four-week plan that adjusts to you', 'Chaar hafte ka plan jo aapke hisaab se badalta hai'),
         t('Calendar reminders for up to 3 reading times a day', 'Din mein 3 reading times tak calendar reminders'),
-        t('Read aloud in English', 'English mein sunna'),
-        t('A few talks with Mempa, to try it', 'Mempa se kuch baatein, try karne ke liye'),
+        t('Read aloud in your device’s voice', 'Device ki awaaz mein sunna'),
+        t('Your first few talks with Mempa', 'Mempa se pehli kuch baatein'),
       ],
     },
     {
@@ -38,6 +36,9 @@ export function LandingPricing({ startButton }: { startButton: ReactNode }) {
       has: [
         t('Everything in Free', 'Free ka sab kuch'),
         t('Talk with Mempa while you read, about 30 sessions a month', 'Padhte waqt Mempa se baat, mahine mein lagbhag 30 sessions'),
+        t('Change your plan by talking', 'Bol kar plan badlo'),
+        t('Matches your books to your goals by meaning', 'Matlab samajh kar books ko goals se jodna'),
+        t('Learns how you like things explained', 'Kaise samjhana pasand hai, yeh seekhna'),
         t('AI checks what you remember', 'Jo yaad raha, AI check karti hai'),
         t('Some page scans and audio summaries', 'Kuch page scans aur audio summaries'),
       ],
@@ -50,8 +51,8 @@ export function LandingPricing({ startButton }: { startButton: ReactNode }) {
       was: 3999,
       has: [
         t('Everything in Plus, with higher limits', 'Plus ka sab kuch, zyada limit ke saath'),
-        t('20 real phone calls a month', 'Mahine mein 20 asli phone calls'),
-        t('Natural voices in 10 Indian languages', '10 Indian bhashaon mein natural awaaz'),
+        t('20 real phone calls a month, timed to your plan', 'Mahine mein 20 asli phone calls, plan ke time par'),
+        t('Whole pages read aloud in Mempa’s natural voice, in 11 languages', 'Poore page Mempa ki natural awaaz mein, 11 bhashaon mein'),
       ],
     },
   ];
@@ -61,7 +62,7 @@ export function LandingPricing({ startButton }: { startButton: ReactNode }) {
       <div className="lp-pricing-top">
         <div>
           <h2 id="lp-pricing-title">{t('Start free. Pay when you want company.', 'Free mein shuru karo. Saath chahiye, tab pay karo.')}</h2>
-          <p>{t('Free keeps you focused. Plus reads with you. Pro phones you.', 'Free dhyan banaye rakhta hai. Plus saath padhta hai. Pro phone karta hai.')}</p>
+          <p>{t('Free plans around your habits. Plus understands you. Pro calls you at the right time.', 'Free aapki aadaton par plan banata hai. Plus aapko samajhta hai. Pro sahi time par phone karta hai.')}</p>
         </div>
         <div className="lp-switch" role="group" aria-label={t('Billing', 'Billing')}>
           <button type="button" aria-pressed={isYearly} onClick={() => setIsYearly(true)}>{t('Yearly', 'Saal ka')}</button>
@@ -126,7 +127,7 @@ export function LandingPricing({ startButton }: { startButton: ReactNode }) {
 
       <p className="lp-pricing-foot">
         {t('Plus and Pro open soon, with Pro by invitation while we test phone calls. You pay nothing now. The button writes us an email, and we reply when your plan is ready.', 'Plus aur Pro jaldi khulenge. Phone calls test ho rahe hain, isliye Pro abhi invitation se. Abhi kuch pay nahi karna. Button se humein email jaata hai, aur plan ready hone par hum jawab denge.')}{' '}
-        <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
+        <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
       </p>
     </section>
   );

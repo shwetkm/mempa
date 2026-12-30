@@ -1,5 +1,6 @@
 import { sayRead } from './sayRead.js';
 import crypto from 'node:crypto';
+import { giveCallBack, takeCall as takeMonthlyCall } from './creditGuard.js';
 import { getLocalSql } from './localDb.js';
 import { sendToDevices } from './push.js';
 import { scheduleWake } from './callQueue.js';
@@ -355,7 +356,14 @@ export function pageAlert({ lang, book, page }) {
 
 /** Rings one person and remembers which call it was, so the answer can be read afterwards. */
 export async function ringPerson(store, row, now = new Date()) {
+  const isReal = callMode() === 'on';
+  if (isReal && !(await takeMonthlyCall(row.userId))) {
+    console.log('[phone call] no calls left this month');
+    return { status: 'month_used' };
+  }
   const call = await placeCall({ userId: row.userId, number: row.number, details: row });
+  // Only a call that really rang counts.
+  if (isReal && call.status !== 'ringing') await giveCallBack(row.userId);
   if (call.status !== 'practice') {
     await store.save(row.userId, { lastStatus: call.status, lastReply: null, lastAttempt: call.attempt || null, lastAt: now.toISOString() });
   }

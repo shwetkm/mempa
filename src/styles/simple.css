@@ -634,18 +634,6 @@ dialog.add-dialog { inline-size: min(560px, calc(100dvw - 1.5rem)); border-radiu
 @media (max-width: 640px) { .today-ahead { padding-inline: 0.25rem; } }
 
 /* Homepage: what Mempa knows about you */
-.lp-knows { padding-block: 1rem 4.5rem; }
-.lp-knows > ol { list-style: none; margin: 2rem 0 0; padding: 0; }
-.lp-knows > ol > li { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 2.5rem; align-items: center; padding-block: 1.4rem; border-block-start: 1px solid var(--border-hairline); }
-.lp-knows > ol > li:first-child { padding-block: 0 0.8rem; border: 0; font-weight: 600; color: var(--ink-secondary); }
-.lp-knows h3 { margin: 0; font: 600 1.35rem/1.3 var(--font-serif); color: var(--brand-forest); }
-.lp-knows > ol h3 { display: flex; align-items: center; gap: 0.55rem; margin-block-end: 0.4rem; font: 600 1rem var(--font-sans); }
-.lp-knows > ol h3 svg { flex: none; color: var(--brand-coral); }
-.lp-knows p { margin: 0; line-height: 1.55; }
-.lp-knows .lp-lead { margin-block-start: 0.6rem; }
-.lp-knows > ol div p { font: 400 1.25rem/1.4 var(--font-serif); }
-.lp-knows > ol > li > p { padding: 1rem 1.25rem; border-radius: 18px; background: var(--bg-butter-soft); font-weight: 500; }
-.lp-knows .lp-knows-foot { padding-block-start: 1.2rem; border-block-start: 1px solid var(--border-hairline); color: var(--ink-secondary); }
 .lp-plan { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 3rem; align-items: center; margin-block-start: 3rem; padding: clamp(1.5rem, 5vw, 3rem); border-radius: 28px; background: #0b3b27; color: #fcf9f4; }
 .lp-plan h3 { font-size: clamp(1.5rem, 3vw, 1.9rem); color: #fcf9f4; text-wrap: balance; }
 .lp-plan p { margin-block-start: 0.8rem; color: #d3dcd5; }
@@ -1003,7 +991,7 @@ html[data-full-screen] .reader-shell:has(.pdf-page-card) { max-inline-size: 1080
 .lp-footer :is(nav, div) > a { display: flex; align-items: center; min-block-size: 2.25rem; text-decoration: none; overflow-wrap: anywhere; }
 .lp-footer p { margin: 0.75rem 0 0; }
 .lp-footer .lp-copyright { grid-column: 1 / -1; margin: 0; padding-block-start: 1.25rem; border-block-start: var(--rule); font-size: 0.88rem; }
-@media (max-width: 960px) { .lp-header nav { display: none; } }
+@media (max-width: 1240px) { .lp-header nav { display: none; } }
 @media (max-width: 760px) {
   .lp .lp-header { padding-inline: 1.15rem; gap: 0.75rem; }
   .lp-header .lang-pick select { max-inline-size: 5.2rem; }
@@ -1040,3 +1028,41 @@ html[data-full-screen] .reader-shell:has(.pdf-page-card) { max-inline-size: 1080
 .lp-focus-private svg { flex: none; margin-block-start: 0.2rem; }
 @media (max-width: 900px) { .lp-focus { grid-template-columns: minmax(0, 1fr); } }
 .lp-close .lp-google { display: grid; justify-content: center; margin-block-start: 1.5rem; }
+
+/* Homepage: a plan to play with */
+.lp-planner-body { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 2rem 3rem; align-items: start; margin-block-start: 2rem; }
+.lp-planner-ask { display: grid; gap: 1.6rem; }
+.lp-planner fieldset { display: flex; flex-wrap: wrap; gap: 0.5rem; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.lp-planner legend { margin-block-end: 0.6rem; padding: 0; font-weight: 600; }
+.lp-planner fieldset button { min-block-size: 44px; padding: 0 1.05rem; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--bg-card); color: var(--ink-primary); font: 500 0.95rem var(--font-sans); }
+.lp-planner fieldset button[aria-pressed='true'] { border-color: var(--brand-forest); background: var(--brand-forest); color: var(--bg-paper); }
+.lp-planner-week { padding: 1.5rem; border: var(--rule); border-radius: 28px; background: var(--bg-card); }
+.lp-planner-week h3 { margin: 0 0 0.5rem; font: 600 1.3rem/1.3 var(--font-serif); color: var(--brand-forest); }
+.lp-planner-week :is(ol, ul) { list-style: none; margin: 0; padding: 0; }
+.lp-planner-week ol > li { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 0.75rem; padding-block: 0.7rem; border-block-end: var(--rule); line-height: 1.45; }
+.lp-planner-week ol b { font-weight: 600; }
+.lp-planner-week ul { display: grid; gap: 0.35rem; }
+.lp-planner-week ul li { display: flex; flex-wrap: wrap; gap: 0 0.7rem; }
+.lp-planner-week ul li > span:first-child { flex: 1 1 11rem; }
+.lp-planner-week ul li > span + span, .lp-planner-week [data-off='true'] { color: var(--ink-secondary); }
+.lp-planner-week em { display: inline-flex; align-items: center; gap: 0.25rem; flex-basis: 100%; font-style: normal; font-weight: 600; font-size: 0.9rem; color: var(--brand-coral); }
+.lp-planner-week > p { display: grid; align-items: center; min-block-size: 3.6rem; margin: 0.9rem 0 0; padding: 0.7rem 1rem; border-radius: 14px; background: var(--bg-butter-soft); font-weight: 600; line-height: 1.45; }
+.lp-planner dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem 2.25rem; margin: 2.5rem 0 0; }
+.lp-planner dt { font: 600 1.2rem/1.3 var(--font-serif); color: var(--brand-forest); }
+.lp-planner dd { margin: 0.35rem 0 0; line-height: 1.55; color: var(--ink-secondary); }
+@media (max-width: 860px) { .lp-planner-body, .lp-planner dl { grid-template-columns: minmax(0, 1fr); } .lp-planner-week { padding: 1.25rem 1.1rem; } }
+
+/* Signing up */
+dialog.lp-signup { inline-size: min(430px, calc(100dvw - 1.5rem)); padding: 2rem 1.75rem 1.5rem; border-radius: 28px; text-align: center; }
+.lp-signup > button { position: absolute; inset-block-start: 0.75rem; inset-inline-end: 0.75rem; min-inline-size: 44px; min-block-size: 44px; }
+.lp-signup h2 { margin: 0.75rem 1.5rem 0; font: 600 1.7rem/1.2 var(--font-serif); color: var(--brand-forest); }
+.lp-signup p { margin: 0.75rem 0 0; line-height: 1.55; color: var(--ink-secondary); }
+.lp-signup .lp-google { display: grid; justify-items: center; gap: 0.5rem; min-block-size: 44px; margin-block-start: 1.4rem; }
+.lp-signup a { color: inherit; }
+
+/* The plan, in Settings */
+.plan-box { display: grid; justify-items: start; gap: 0.6rem; margin-block: 1.1rem 1.25rem; padding: 1.1rem 1.25rem; border-radius: 18px; background: var(--bg-butter-soft); }
+.plan-box h2 { margin: 0; font: 600 1.2rem/1.3 var(--font-serif); color: var(--brand-forest); }
+.plan-box p { margin: 0; line-height: 1.5; }
+.plan-box .btn { text-decoration: none; }
+.plan-box progress { inline-size: 100%; block-size: 8px; accent-color: var(--brand-forest); }

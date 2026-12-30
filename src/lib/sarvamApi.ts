@@ -1,6 +1,5 @@
 import { minutesLeftNow } from './minutesLeft';
 import { useSyncExternalStore } from 'react';
-import { isGoogleReader, signInAsGuest } from './googleAuth';
 import { getChapterPages } from './chapterNav';
 import type {
   GoalFit,
@@ -103,7 +102,7 @@ const watchLimit = (fn: () => void) => {
 };
 export const useIsAtLimit = () => useSyncExternalStore(watchLimit, () => isAtLimit);
 
-async function callGateway<T>(path: string, body?: unknown, method: 'GET' | 'POST' = 'POST', isRetry = false): Promise<T> {
+async function callGateway<T>(path: string, body?: unknown, method: 'GET' | 'POST' = 'POST'): Promise<T> {
   const headers: Record<string, string> = {};
   if (method === 'POST') headers['Content-Type'] = 'application/json';
   if (sessionApiKey) headers['X-Ai-Api-Key'] = sessionApiKey;
@@ -116,15 +115,9 @@ async function callGateway<T>(path: string, body?: unknown, method: 'GET' | 'POS
     ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
   });
   const data = await resp.json();
-  // An older visit may not have a guest pass yet. Someone signed in with Google is never turned into a guest.
-  if (resp.status === 401 && data?.code === 'signin' && !isRetry && !isGoogleReader()) {
-    await signInAsGuest();
-    return callGateway<T>(path, body, method, true);
-  }
-  if (resp.status === 429 && data?.code) {
-    limitMessages.set(data.error, data.code);
-    setAtLimit(true);
-  } else if (resp.ok && data?.mode === 'live' && ['agent', 'recall', 'tts'].includes(cleanPath)) setAtLimit(false);
+  if (!resp.ok && data?.code) limitMessages.set(data.error, data.code);
+  if (resp.status === 429 && data?.code) setAtLimit(true);
+  else if (resp.ok && data?.mode === 'live' && ['agent', 'recall', 'tts'].includes(cleanPath)) setAtLimit(false);
   if (!resp.ok) {
     throw new Error(data?.error || `The AI service returned HTTP ${resp.status}`);
   }

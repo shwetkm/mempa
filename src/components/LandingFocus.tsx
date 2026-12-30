@@ -107,7 +107,7 @@ export function LandingFocus() {
   return (
     <section className="lp-focus" id="focus" aria-labelledby="lp-focus">
       <div>
-        <p className="lp-what">{t('Distraction detection, free for everyone', 'Distraction detection, sabke liye free')}</p>
+        <p className="lp-what">{t('Distraction detection, in every plan', 'Distraction detection, har plan mein')}</p>
         <h2 id="lp-focus">{t('Mempa notices when you drift off', 'Dhyan bhatke, toh Mempa ko pata chal jaata hai')}</h2>
         <p className="lp-lead">
           {t(
@@ -141,7 +141,7 @@ export function LandingFocus() {
         <p className="lp-focus-tab">{t('Now switch to another tab and come back. This one is real.', 'Ab kisi aur tab par jaakar wapas aao. Yeh sach mein kaam karta hai.')}</p>
         <p className="lp-focus-private">
           <Lock size={16} aria-hidden="true" />
-          {t('This demo does not use your camera. In Mempa, the video never leaves your device.', 'Is demo mein camera use nahi hota. Mempa mein bhi video device se bahar nahi jaata.')}
+          {t('This example does not use your camera. In Mempa, the video never leaves your device.', 'Is example mein camera use nahi hota. Mempa mein bhi video device se bahar nahi jaata.')}
         </p>
       </div>
     </section>

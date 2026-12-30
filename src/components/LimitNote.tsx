@@ -6,6 +6,10 @@ export function useProblemText() {
   const t = useT();
   return (message: string) => {
     const code = limitCodeOf(message);
+    if (code === 'plus') return t('This is part of Plus. You can see your plan in Settings.', 'Yeh Plus mein milta hai. Apna plan Settings mein dekho.');
+    if (code === 'trial')
+      return t('You have used your free talks with Mempa. Reading, your plan and distraction detection stay free. Join Plus in Settings to keep talking.', 'Mempa se free baatcheet khatam. Padhna, plan aur distraction detection free rahenge. Baat jaari rakhne ke liye Settings mein Plus join karo.');
+    if (code === 'month') return t('You have used this month’s talks with Mempa. They start again on the 1st.', 'Is mahine ki baatcheet khatam. 1 tareekh se phir shuru.');
     if (code === 'guest')
       return t('That is all the free voice for today. Sign in with Google for more, or keep reading.', 'Aaj ki free voice khatam. Google se sign in karo, ya padhte raho.');
     if (code === 'person') return t('That is all the voice for today. You can keep reading.', 'Aaj ki voice khatam. Padhna jaari rakh sakte ho.');

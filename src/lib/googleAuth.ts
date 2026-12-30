@@ -39,9 +39,6 @@ export async function fetchRegionLang(): Promise<string | null> {
   }
 }
 
-let googleReader = false;
-export const isGoogleReader = () => googleReader;
-
 export async function fetchAuthSession(): Promise<AuthSessionState> {
   const clientEnvId =
     (import.meta.env?.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ||
@@ -54,7 +51,6 @@ export async function fetchAuthSession(): Promise<AuthSessionState> {
     if (res.ok) {
       const data = (await res.json()) as AuthSessionState;
       const googleClientId = data.googleClientId || clientEnvId;
-      googleReader = Boolean(data.authenticated && data.user?.provider === 'google');
       if (data.authenticated && data.user) {
         return {
           authenticated: true,
@@ -106,55 +102,7 @@ export async function verifyGoogleCredential(credential: string): Promise<AuthUs
   if (!res.ok || !data.authenticated || !data.user) {
     throw new Error(data.error || 'Google sign-in verification failed.');
   }
-  googleReader = true;
   return data.user as AuthUser;
-}
-
-export async function signInWithDemoCredentials(
-  username: string,
-  password: string,
-): Promise<AuthUser> {
-  const res = await fetch(`${apiBase()}/api/auth/demo`, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: username.trim(), password }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.authenticated || !data.user) {
-    throw new Error(data.error || 'Invalid demo credentials.');
-  }
-  return data.user as AuthUser;
-}
-
-/** One-click visit with ready-made sample books. Nothing to type, nothing to remember. */
-export async function signInAsGuest(): Promise<AuthUser> {
-  const res = await fetch(`${apiBase()}/api/auth/demo`, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ guest: true }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.authenticated || !data.user) {
-    throw new Error(data.error || 'The demo could not open. Please try again.');
-  }
-  return data.user as AuthUser;
-}
-
-export function enterLocalPreviewSession(): AuthUser {
-  const user: AuthUser = {
-    id: 'local-preview-reader',
-    email: 'reader@local.mempa',
-    name: 'Local Reader',
-    provider: 'local-preview',
-  };
-  try {
-    window.localStorage.setItem(PREVIEW_USER_KEY, JSON.stringify(user));
-  } catch {
-    // ignore
-  }
-  return user;
 }
 
 function readPreviewUser(): AuthUser | null {
@@ -169,7 +117,6 @@ function readPreviewUser(): AuthUser | null {
 }
 
 export async function signOutAuth(): Promise<void> {
-  googleReader = false;
   try {
     window.localStorage.removeItem(PREVIEW_USER_KEY);
   } catch {

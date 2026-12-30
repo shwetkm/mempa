@@ -1,4 +1,5 @@
 import { getVerifiedSession } from '../_lib/authSession.js';
+import { planAllows, planOf } from '../_lib/plans.js';
 import { cleanDevice, publicPushKey } from '../_lib/push.js';
 import { readJsonBody } from '../_lib/sarvamClient.js';
 import { callMode, callStore, cleanDetails, cleanNumber, isAllowedNumber, isCallableTime, nowStamp, placeCall, ringPerson, settleCall, wakeFor } from '../_lib/phoneCalls.js';
@@ -32,11 +33,16 @@ export default async function handler(req, res) {
     const store = canSave ? await callStore() : null;
     const status = async (extra = {}) =>
       res.status(200).json({ mode, canSave: Boolean(store), saved: store ? describe(await settleCall(store, await store.get(userId))) : null, pushKey: store ? await publicPushKey() : null, ...extra });
-    if (req.method === 'GET') return await status();
+    if (req.method === 'GET') {
+      const isOffered = planAllows(planOf(session), 'pro') || (store && (await store.get(userId)));
+      return isOffered ? await status() : res.status(200).json({ mode: 'off', canSave: false, saved: null });
+    }
     if (req.method === 'DELETE') {
       if (store) await store.remove(userId);
       return await status();
     }
+    // Phone calls are part of Pro. Someone who already has them can still see and stop them.
+    if (!planAllows(planOf(session), 'pro') && readJsonBody(req).action !== 'update') return res.status(403).json({ error: 'pro' });
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
     const body = readJsonBody(req);

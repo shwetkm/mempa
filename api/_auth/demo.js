@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { handlePreflight, readJsonBody } from '../_lib/sarvamClient.js';
-import { createSessionToken, getVerifiedSession, setSessionCookie } from '../_lib/authSession.js';
+import { createSessionToken, getVerifiedSession, isGuestOpen, setSessionCookie } from '../_lib/authSession.js';
 
 function safeEqual(a, b) {
   const bufA = Buffer.from(String(a || ''), 'utf8');
@@ -21,12 +21,11 @@ export default async function handler(req, res) {
   }
 
   const body = readJsonBody(req);
-  // One-click visit from the homepage. Set MEMPA_GUEST_DEMO=off to require the username and password again.
-  const asGuest = body.guest === true && process.env.MEMPA_GUEST_DEMO !== 'off';
+  const asGuest = body.guest === true && isGuestOpen();
   const username = String(body.username || '').trim().toLowerCase();
   const password = String(body.password || '').trim();
 
-  // No built-in password: without both settings, only the one-click visit works.
+  // No built-in password: without both settings, nobody gets in this way.
   const expectedUser = (process.env.MEMPA_DEMO_USERNAME || '').trim().toLowerCase();
   const expectedPass = (process.env.MEMPA_DEMO_PASSWORD || '').trim();
 

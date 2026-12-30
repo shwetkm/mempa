@@ -16,7 +16,7 @@ export type PhoneStatus = {
   } | null;
   /** For the notification that opens their page */
   pushKey?: string | null;
-  call?: { status: 'practice' | 'ringing' | 'failed' | 'not_listed' | 'too_many'; line?: string };
+  call?: { status: 'practice' | 'ringing' | 'failed' | 'not_listed' | 'too_many' | 'month_used'; line?: string };
 };
 export type PhoneDetails = { times: string[]; lang: string; book: string; bookId: string; page: number; minutes: number; /** When they last started reading today: "2026-12-29 08:05" */ readOn: string | null; daysOff: number[] };
 export type PhoneError = 'number' | 'agree' | 'not_listed' | 'account' | 'time' | 'failed';

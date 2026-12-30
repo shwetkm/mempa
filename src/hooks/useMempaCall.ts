@@ -333,7 +333,7 @@ export function useMempaCall(deps: Deps) {
     if (!res || res.verdict === 'unsure') {
       ref.current.onSaveNote(book.id, question, text, part.title);
       const line = isLimitReached
-        ? say('I have reached my limit for today, so I kept your words in the notes.', 'आज की मेरी limit पूरी हो गई है। आपके शब्द notes में रख लिए हैं।')
+        ? say('I have reached my limit, so I kept your words in the notes.', 'मेरी limit पूरी हो गई है। आपके शब्द notes में रख लिए हैं।')
         : say('I could not check that right now, so I kept your words in the notes.', 'अभी check नहीं हो पाया। आपके शब्द notes में रख लिए हैं।');
       return { text: `${line} ${wrapUp()}` };
     }

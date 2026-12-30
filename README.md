@@ -30,7 +30,7 @@ browser, keeps you company while you read, and asks what you remember. It works 
 | **Languages** | English, Hinglish, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu, for the voice and the main screens. A few labels are still in English. |
 | **Runs on** | Any modern browser, on a phone or a computer. Nothing to install. |
 | **AI** | Sarvam AI for speech, conversation, translation, scanned pages, checking answers and phone calls. |
-| **Status** | Live, with a 3-minute guided demo that needs no sign-up. |
+| **Status** | Live. Trying it needs a Google account. |
 
 **What makes it different**
 
@@ -275,7 +275,7 @@ A note that starts with the same words as an existing one is not saved twice. Me
 | **Server** | Node.js on Vercel Functions |
 | **Call timing** | Vercel Queues, with Vercel Schedules as a safety net |
 | **Database** | Neon Postgres. PGlite, a small local Postgres, during development |
-| **Sign-in** | Google, or a guest session with no sign-up |
+| **Sign-in** | Google |
 | **Reading files** | PDF.js for PDFs, fflate for EPUBs, KaTeX for formulas |
 | **Notifications** | Web Push |
 
@@ -339,17 +339,9 @@ flowchart TB
 
 ## Try it
 
-Open [www.mempa.online](https://www.mempa.online) and tap **Try it in 3 minutes, no sign-up**. You are walked through one
-real session in five steps:
-
-1. Answer the call.
-2. Read a short story, from Swami Vivekananda's 1893 Chicago speech.
-3. Get distracted on purpose, and see Mempa catch it.
-4. Ask a question about the story.
-5. Say what you remember.
-
-You can skip it, or tap **Exit the demo** to go back to the homepage. What guests add stays in their browser. Sign in with
-Google to back up your library and set up daily calls, and anything you added as a guest can come with you.
+Open [www.mempa.online](https://www.mempa.online) and sign up with Google. Every account starts on Free, which includes a
+one-time taste of talking with Mempa. The homepage has two things to play with before that: getting distracted on purpose, and
+a reading plan that changes with your goal and your time.
 
 ## Run it on your computer
 
@@ -372,14 +364,15 @@ Only `SARVAM_API_KEY` is needed to start.
 | Name | What it is for |
 |---|---|
 | `SARVAM_API_KEY` | Voice, answers and translation |
-| `MEMPA_DAILY_RUPEES` | The most to spend on Sarvam in a day, in rupees. 100 if empty. Guests share 70% of it, and one internet connection can use up to 50%. Phone calls are billed separately |
+| `MEMPA_DAILY_RUPEES` | The most to spend on Sarvam in a day, in rupees. 100 if empty. Everyone on Free shares it; Plus, Pro and named allowances are on top of it. Phone calls are billed separately |
 | `DATABASE_URL` | Postgres (Neon), for cloud backup and daily calls on a live site |
 | `AUTH_SESSION_SECRET` | A long random value that protects sign-in. **Always set this on a live site** |
 | `GOOGLE_CLIENT_ID` | Google sign-in with your own Google project |
 | `MEMPA_SITE_URL` | The live address, starting with `https` |
 | `MEMPA_PUSH_PUBLIC_KEY`, `MEMPA_PUSH_PRIVATE_KEY` | "Your page is ready" notifications on a live site |
 | `MEMPA_PHONE_CALLS`, `MEMPA_CALL_NUMBERS`, `SARVAM_CALLS_*` | Real phone calls. See [Phone calls](docs/PHONE_CALLS.md) |
-| `MEMPA_GUEST_DEMO`, `MEMPA_LANDING_CALL` | Set to `off` to turn off guest visits, or the API for a short call on the homepage (not on the page at the moment) |
+| `MEMPA_PLANS` | Who is on a paid plan, until payments exist: `name@example.com:plus, other@example.com:pro`. Everyone else is on Free. What each plan may spend is in `api/_lib/plans.js` |
+| `MEMPA_GUEST_DEMO` | Set to `on` to let visitors in without an account, for example while developing. Off if empty |
 
 Without the phone settings, calls run in practice mode: Mempa shows what it would say and no phone rings.
 
@@ -416,7 +409,7 @@ Pushing to `staging` deploys a Vercel preview laid out like the live site (`npm 
 
 - Camera video is checked on your device. It is never recorded, saved or sent.
 - The homepage may suggest a language, using the state your connection comes from. Only the language is sent back, and the state is not saved.
-- Guest libraries stay in the browser. Signed-in libraries are kept in the account, not in the browser, and only their owner can open them. The browser holds only changes that are still on their way to the account.
+- Libraries are kept in the account, not in the browser, and only their owner can open them. The browser holds only changes that are still on their way to the account.
 - What you say, and the text needed to answer you, is sent to Sarvam.
 - On-screen conversations are saved with your library. You can delete them in Settings, which also removes them from the call log.
 - For phone calls, Mempa keeps your number, reading time, book, page and answer, but not what was said. Sarvam keeps its own record of each call.
