@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { setRegion, useRegion, type Region } from '../lib/region';
 import { showUiLang, useT } from '../lib/uiText';
 
@@ -21,30 +23,54 @@ export function Flag({ region }: { region: Region }) {
   );
 }
 
-/** At the very top of the homepage. */
+/** A flag that opens the other flags. The names are only for screen readers. */
 export function RegionFlags() {
   const t = useT();
   const region = useRegion();
-  const names: Array<[Region, string]> = [
-    ['in', t('India', 'India')],
-    ['us', t('United States', 'United States')],
-  ];
+  const [isOpen, setIsOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const names: Record<Region, string> = { in: t('India', 'India'), us: t('United States', 'United States') };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setIsOpen(false);
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', close);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', close);
+    };
+  }, [isOpen]);
+
   return (
-    <div className="lp-region" role="group" aria-label={t('Your country', 'Aapka desh')}>
-      {names.map(([id, name]) => (
-        <button
-          key={id}
-          type="button"
-          aria-pressed={region === id}
-          onClick={() => {
-            setRegion(id);
-            // The US page is in English. Other languages are still in Settings.
-            if (id === 'us') void showUiLang('en');
-          }}
-        >
-          <Flag region={id} /> {name}
-        </button>
-      ))}
+    <div className="lp-region" ref={ref}>
+      <button type="button" aria-expanded={isOpen} aria-label={`${t('Your country', 'Aapka desh')}: ${names[region]}`} onClick={() => setIsOpen(!isOpen)}>
+        <Flag region={region} />
+        <ChevronDown size={16} aria-hidden="true" />
+      </button>
+      {isOpen && (
+        <div role="group" aria-label={t('Your country', 'Aapka desh')}>
+          {(['in', 'us'] as const).map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={region === id}
+              aria-label={names[id]}
+              onClick={() => {
+                setRegion(id);
+                setIsOpen(false);
+                ref.current?.querySelector('button')?.focus();
+                // The US page is in English. Other languages are still in Settings.
+                if (id === 'us') void showUiLang('en');
+              }}
+            >
+              <Flag region={id} />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

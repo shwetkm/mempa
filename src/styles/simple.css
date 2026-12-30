@@ -1067,9 +1067,35 @@ dialog.lp-signup { inline-size: min(430px, calc(100dvw - 1.5rem)); padding: 2rem
 .plan-box .btn { text-decoration: none; }
 .plan-box progress { inline-size: 100%; block-size: 8px; accent-color: var(--brand-forest); }
 
-/* Homepage: which country, above everything else */
-.lp-region { display: flex; justify-content: flex-end; gap: 0.35rem; max-inline-size: 1080px; margin-inline: auto; padding: 0.3rem 1.5rem; }
-.lp-region button { display: inline-flex; align-items: center; gap: 0.5rem; min-block-size: 44px; padding-inline: 0.7rem; border: 0; border-block-end: 2px solid transparent; background: none; color: var(--ink-secondary); font: 500 0.92rem var(--font-sans); }
-.lp-region button[aria-pressed='true'] { border-color: var(--brand-forest); color: var(--brand-forest); font-weight: 600; }
-.lp-region svg { border-radius: 3px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.14); }
-@media (max-width: 640px) { .lp-region { justify-content: center; padding-inline: 1.15rem; } }
+/* Homepage: which country, as a flag */
+.lp-region { position: relative; }
+.lp-region button { display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem; min-block-size: 44px; min-inline-size: 44px; padding-inline: 0.4rem; border: 0; border-radius: 10px; background: none; color: var(--ink-secondary); }
+.lp-region button:hover { background: var(--bg-butter-soft); }
+.lp-region > div { position: absolute; inset-block-start: calc(100% + 0.35rem); inset-inline-start: 0; z-index: 30; display: grid; gap: 0.2rem; padding: 0.35rem; border: var(--rule); border-radius: 14px; background: var(--bg-card); box-shadow: 0 12px 30px rgb(0 0 0 / 0.14); }
+.lp-region > div button { min-inline-size: 56px; }
+.lp-region > div button[aria-pressed='true'] { background: var(--bg-butter-soft); box-shadow: inset 0 0 0 2px var(--brand-forest); }
+.lp-region svg { flex: none; }
+.lp-region svg[viewBox='0 0 30 20'] { border-radius: 3px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.14); }
+@media (max-width: 480px) { .lp-header-side { gap: 0.4rem; } .lp-region button { padding-inline: 0.15rem; } }
+/* Tamil and Malayalam words are long, and the header has to stay on one line. */
+:is(:lang(ta), :lang(ml)) .lp-header { gap: 0.75rem; }
+:is(:lang(ta), :lang(ml)) .lp-header nav { gap: 0; }
+:is(:lang(ta), :lang(ml)) .lp-header nav a { padding-inline: 0.45rem; font-size: 0.85rem; }
+:is(:lang(ta), :lang(ml)) .lp-header .lang-pick select { max-inline-size: 5.5rem; }
+:is(:lang(ta), :lang(ml)) .lp-header-side { gap: 0.4rem; }
+/* On a phone the logo, flag, language and sign-up share one line. */
+@media (max-width: 480px) {
+  .lp .lp-header { gap: 0.4rem; padding-inline: 1rem; }
+  .lp-header .lp-header-side { gap: 0.3rem; }
+  .lp-header .lang-pick { padding-inline: 0.6rem 0.3rem; }
+  .lp-header .lang-pick svg { display: none; }
+  .lp-header .lang-pick select { max-inline-size: 4.6rem; }
+  .lp-header-side .btn { padding-inline: 0.7rem; }
+}
+@media (max-width: 359px) { .lp-header .lang-pick select { max-inline-size: 3.4rem; } }
+/* Not enough room for the name: the logo stands alone. */
+@media (max-width: 359px) { .lp-header a.lp-brand { font-size: 0; } }
+@media (max-width: 480px) {
+  :is(:lang(ta), :lang(ml)) .lp-header a.lp-brand { font-size: 0; }
+  :is(:lang(ta), :lang(ml)) .lp-header-side .btn { font-size: 0.85rem; }
+}

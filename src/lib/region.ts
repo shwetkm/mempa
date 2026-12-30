@@ -7,21 +7,15 @@ const KEY = 'mempa_region_v1';
 const listeners = new Set<() => void>();
 let current: Region | null = null;
 
-/** Without a choice, the clock says it: India for Indian time, the US for everyone else. */
-function guess(): Region {
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return zone === 'Asia/Kolkata' || zone === 'Asia/Calcutta' ? 'in' : 'us';
-}
-
 export function getRegion(): Region {
   if (current) return current;
   let saved: string | null = null;
   try {
     saved = window.localStorage.getItem(KEY);
   } catch {
-    // Private mode: the guess is used.
+    // Private mode: India, like any first visit.
   }
-  current = saved === 'in' || saved === 'us' ? saved : guess();
+  current = saved === 'us' ? 'us' : 'in';
   return current;
 }
 

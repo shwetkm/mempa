@@ -169,7 +169,6 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
 
   return (
     <div className="lp">
-      <RegionFlags />
       <header className="lp-header">
         <a className="lp-brand" href="#/" onClick={() => window.scrollTo(0, 0)}>
           <MempaBookmarkLogo size={26} /> mempa
@@ -182,9 +181,10 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
           <JumpLink to="pricing">{t('Pricing', 'Pricing')}</JumpLink>
         </nav>
         <div className="lp-header-side">
+          <RegionFlags />
           {(!isUs || lang !== 'en') && <LangToggle />}
           <button type="button" className="btn btn-primary" onClick={() => setIsSigningUp(true)}>
-            {t('Sign up', 'Sign up karo')}
+            {t('Sign up', 'Sign up')}
           </button>
         </div>
       </header>
@@ -274,7 +274,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
         <LandingPricing
           startButton={
             <button type="button" className="btn lp-cta" onClick={() => setIsSigningUp(true)}>
-              {t('Sign up', 'Sign up karo')}
+              {t('Sign up', 'Sign up')}
             </button>
           }
         />
