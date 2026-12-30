@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -52,7 +53,9 @@ function sarvamLocalApiPlugin(mode: string): Plugin {
         }
 
         try {
-          const filePath = path.resolve(process.cwd(), 'api', `${relRoute}.js`);
+          // Grouped routes live in api/_sarvam, api/_auth and api/_calls, behind a [route].js file on Vercel.
+          const grouped = path.resolve(process.cwd(), 'api', `_${relRoute}.js`);
+          const filePath = existsSync(grouped) ? grouped : path.resolve(process.cwd(), 'api', `${relRoute}.js`);
           const mod = await import(`${pathToFileURL(filePath).href}?t=${Date.now()}`);
           const handler = mod.default;
           if (typeof handler !== 'function') {

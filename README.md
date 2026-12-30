@@ -132,7 +132,7 @@ The first session is 8 minutes, and the usual range is 3 to 45. Two good session
 
 ### 3. Calling you
 
-A message is queued for the minute each call is due, and a check every 15 minutes picks up any that were missed. Sarvam Voice Agents makes the phone call and returns your answer: yes, later or not today. That answer changes what Mempa does next (`api/calls/`, `api/_lib/phoneCalls.js`).
+A message is queued for the minute each call is due, and a check every 15 minutes picks up any that were missed. Sarvam Voice Agents makes the phone call and returns your answer: yes, later or not today. That answer changes what Mempa does next (`api/calls/`, `api/_calls/`, `api/_lib/phoneCalls.js`).
 
 ### 4. Talking with you
 
@@ -167,7 +167,7 @@ The model never touches the app directly. It proposes, and Mempa's own code deci
 ```
 
 1. **Described in the prompt.** Each of the 24 tools has a name, its inputs and rules for when to use it. The model answers in JSON.
-2. **Checked on the server.** Any tool that is not on the approved list is dropped, and known mistakes are corrected (`api/sarvam/agent.js`).
+2. **Checked on the server.** Any tool that is not on the approved list is dropped, and known mistakes are corrected (`api/_sarvam/agent.js`).
 3. **Run in the browser.** Inputs are checked again. For example, a book must really be in your library. Then the app's own functions do the work, and some tools are blocked in the demo (`src/lib/voiceAgentTools.ts`).
 
 The model has no access to the database, your account or the API key.
@@ -185,8 +185,8 @@ The model has no access to the database, your account or the API key.
 **A few details that matter**
 
 - **Only speech is sent.** The browser checks that a sound is speech, stands out from the room, and is about as loud as this reader usually is. That keeps out most background talk and TV (`src/lib/noiseGate.ts`).
-- **Words match actions.** For reader settings such as text size, the spoken reply in English and Hindi is built from the action itself, so Mempa does not say one thing and do another (`api/sarvam/agent.js`).
-- **Short answers are understood in context.** "Yes" or "a little more" is read against what Mempa just asked, by meaning and not only by word lists (`api/sarvam/call-intent.js`).
+- **Words match actions.** For reader settings such as text size, the spoken reply in English and Hindi is built from the action itself, so Mempa does not say one thing and do another (`api/_sarvam/agent.js`).
+- **Short answers are understood in context.** "Yes" or "a little more" is read against what Mempa just asked, by meaning and not only by word lists (`api/_sarvam/call-intent.js`).
 - **Text is prepared for speech.** Times, money and short forms are written out, and "read" is said as "reed" or "red" depending on the sentence (`api/_lib/speech.js`, `api/_lib/sayRead.js`).
 
 ### 5. Noticing distraction
@@ -203,7 +203,7 @@ Leaving the tab or window is noticed separately and needs no camera (`src/lib/fo
 
 ### 6. Checking what you remember
 
-Two Sarvam models check each answer at the same time (`api/sarvam/recall.js`):
+Two Sarvam models check each answer at the same time (`api/_sarvam/recall.js`):
 
 | Model | Job |
 |---|---|
