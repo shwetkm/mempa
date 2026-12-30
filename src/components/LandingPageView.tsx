@@ -11,6 +11,7 @@ import { GoogleButton } from './GoogleButton';
 import { LandingFilm } from './LandingFilm';
 import { LandingFeatures } from './LandingFeatures';
 import { LandingKnows } from './LandingKnows';
+import { LandingPricing, showPricing } from './LandingPricing';
 import { LandingReader } from './LandingReader';
 import { LangToggle } from './LangToggle';
 import { LanguageOffer } from './LanguageOffer';
@@ -130,7 +131,7 @@ export function LandingPageView({
           <MempaBookmarkLogo size={26} /> mempa
         </span>
         <div className="lp-header-side">
-          <a href="#/pricing">{t('Pricing', 'Pricing')}</a>
+          <a href="#/pricing" onClick={() => setTimeout(showPricing)}>{t('Pricing', 'Pricing')}</a>
           <LangToggle />
         </div>
       </header>
@@ -209,6 +210,14 @@ export function LandingPageView({
             <LandingFeatures />
           </details>
         </div>
+
+        <LandingPricing
+          startButton={
+            <button type="button" className="btn lp-cta" disabled={busy} onClick={() => void enter(signInAsGuest, true)}>
+              {t('Start free', 'Free mein shuru karo')}
+            </button>
+          }
+        />
 
         <section className="lp-answers" aria-labelledby="lp-answers">
           <h2 id="lp-answers">{t('Common questions', 'Aksar pooche jaane wale sawaal')}</h2>
