@@ -1,3 +1,4 @@
+import { useRegion } from '../lib/region';
 import { useEffect, useState } from 'react';
 import { LANGUAGES, type Lang } from '../lib/languages';
 import { fetchRegionLang } from '../lib/googleAuth';
@@ -20,6 +21,7 @@ const ASK: Record<Exclude<Lang, 'en'>, string> = {
 /** English stays until they say yes. One answer, either way, and it does not ask again. */
 export function LanguageOffer() {
   const uiLang = useUiLang();
+  const region = useRegion();
   const [offer, setOffer] = useState<Exclude<Lang, 'en'> | null>(null);
 
   useEffect(() => {
@@ -34,7 +36,7 @@ export function LanguageOffer() {
   }, []);
 
   const language = LANGUAGES.find((l) => l.lang === offer);
-  if (!offer || !language || uiLang !== 'en') return null;
+  if (!offer || !language || uiLang !== 'en' || region === 'us') return null;
   return (
     <section className="lang-offer" aria-label="Language">
       <p>

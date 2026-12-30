@@ -1,3 +1,4 @@
+import { localeOf } from '../lib/region';
 import { CalendarDays, Trash2 } from 'lucide-react';
 import type { Book, ReadingPlannerSettings } from '../types/mempa';
 import { shortTitle } from '../lib/mempaCall';
@@ -19,7 +20,7 @@ export function PlanMemory({
   const t = useT();
   const lang = useUiLang();
   const format = (d: Date, options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat(`${lang === 'hinglish' ? 'en' : lang === 'od' ? 'or' : lang}-IN`, options).format(d);
+    new Intl.DateTimeFormat(localeOf(lang), options).format(d);
   const today = dateKey(new Date());
   const titleOf = (id: string) => {
     const book = books.find((b) => b.id === id && !b.finished && !b.archived);

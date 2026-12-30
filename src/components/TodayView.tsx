@@ -1,3 +1,4 @@
+import { localeOf } from '../lib/region';
 import { useMemo, useState } from 'react';
 import { BookMarked, BookOpen, FileText, Globe, Headphones, Mic, Minus, Phone, Plus } from 'lucide-react';
 import type {
@@ -158,7 +159,7 @@ export function TodayView({
   const next = nextCallTime(dailyCall.times, guidedSessions);
   const saidNotToday = callLog.some((c) => c.outcome === 'no' && new Date(c.at).toDateString() === new Date().toDateString());
   const dayName = (date: Date, weekday: 'short' | 'long') =>
-    new Intl.DateTimeFormat(`${plainLang === 'od' ? 'or' : plainLang}-IN`, { weekday }).format(date);
+    new Intl.DateTimeFormat(localeOf(plainLang), { weekday }).format(date);
   // Not when Mempa is about to ask for it: seeing the answer first would spoil the asking.
   const lastWords =
     book && readyBook?.id !== book.id

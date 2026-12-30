@@ -1,3 +1,4 @@
+import { useRegion } from '../lib/region';
 import { useState } from 'react';
 import { BellRing, Loader2, Phone } from 'lucide-react';
 import { hasDeclinedCalls, setDeclinedCalls } from '../lib/phoneCall';
@@ -34,6 +35,7 @@ export function usePhoneProblem(control: PhoneCallControl | undefined): string {
 export function PhoneCall({ control }: { control: PhoneCallControl }) {
   const t = useT();
   const lang = useUiLang();
+  const region = useRegion();
   const { status, busy, details } = control;
   // Offered open. Where it cannot be saved, it is only a one-time call, so it waits to be asked for.
   const [isOpen, setIsOpen] = useState(!hasDeclinedCalls());
@@ -42,6 +44,7 @@ export function PhoneCall({ control }: { control: PhoneCallControl }) {
   const problem = usePhoneProblem(control);
 
   if (!status) return null;
+  if (status.mode === 'off' && region === 'us') return <small>{t('Mempa cannot call US phone numbers yet. Add your reading time to your calendar, and it will remind you.', 'Mempa abhi US numbers par call nahi kar sakti. Reading time calendar mein daalo, woh yaad dilayega.')}</small>;
   if (status.mode === 'off') {
     return <small>{t('Coming soon: Mempa rings your phone at your reading time.', 'Jaldi aa raha hai: padhne ke time Mempa aapke phone par call karegi.')}</small>;
   }

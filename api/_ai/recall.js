@@ -11,7 +11,7 @@ import { SOUND_TYPE, speechPayload } from '../_lib/speech.js';
 import { buildRecallQuestions, previewPrismRecall } from './prism.js';
 
 const LANG_LABELS = {
-  'en-IN': 'clear Indian English',
+  'en-IN': 'clear, natural English',
   'hi-IN': 'natural Hindi (or simple Hinglish)',
   'kn-IN': 'natural Kannada (ಕನ್ನಡ)',
   'ta-IN': 'natural Tamil (தமிழ்)',

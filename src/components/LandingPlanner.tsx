@@ -1,3 +1,4 @@
+import { localeOf } from '../lib/region';
 import { useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
 import { buildReadingPlan, fromKey, NO_PLANNER } from '../lib/readingPlan';
@@ -57,7 +58,7 @@ export function LandingPlanner() {
     return { week: plan(minutes).days.slice(0, 7), line: { top: top.id, date: now || (enough && endOf(enough)), enough, fits: Boolean(now) } };
   }, [goal, minutes, weekendsOff]);
 
-  const locale = `${lang === 'hinglish' ? 'en' : lang === 'od' ? 'or' : lang}-IN`;
+  const locale = localeOf(lang);
   const weekday = (date: string) => new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric' }).format(fromKey(date));
   const day = line.date ? new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' }).format(fromKey(line.date)) : '';
   const name = titles[line.top].replace(/^[^:]+:\s*/, '');

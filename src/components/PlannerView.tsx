@@ -1,3 +1,4 @@
+import { localeOf } from '../lib/region';
 import { useState } from 'react';
 import { BookOpen, Check, Mic, Minus, Plus } from 'lucide-react';
 import type { Book, ReadingPlannerSettings } from '../types/mempa';
@@ -70,7 +71,7 @@ export function PlannerView({
   const [span, setSpan] = useState<'goals' | 'days'>('goals');
   const [request, setRequest] = useState<PickRequest | null>(null);
 
-  const locale = `${lang === 'hinglish' ? 'en' : lang === 'od' ? 'or' : lang}-IN`;
+  const locale = localeOf(lang);
   const format = (key: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, options).format(fromKey(key));
   const dayMonth = (key: string) => format(key, { day: 'numeric', month: 'short' });
   const formatDay = (key: string) => format(key, { weekday: 'short', day: 'numeric', month: 'short' });

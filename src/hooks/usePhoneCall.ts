@@ -1,3 +1,4 @@
+import { useRegion } from '../lib/region';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { minuteOf } from '../lib/callTimes';
 import { pageAlertState, turnOnPageAlert, type AlertState } from '../lib/pageAlert';
@@ -11,7 +12,9 @@ const minutesNow = () => new Date().getHours() * 60 + new Date().getMinutes();
 
 /** The phone call and this screen are one conversation: a "yes" on the phone opens the book here. */
 export function usePhoneCall({ isSignedIn, isOn, details, onYes }: { isSignedIn: boolean; isOn: boolean; details: PhoneDetails; onYes: () => void }) {
-  const [status, setStatus] = useState<PhoneStatus | null>(null);
+  const [found, setStatus] = useState<PhoneStatus | null>(null);
+  // Mempa cannot ring US numbers yet. Calls someone already set up can still be seen and stopped.
+  const status = useRegion() === 'us' && found && !found.saved ? { ...found, mode: 'off' as const, canSave: false } : found;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<PhoneError | ''>('');
   const saved = status?.saved || null;

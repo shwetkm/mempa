@@ -1066,3 +1066,10 @@ dialog.lp-signup { inline-size: min(430px, calc(100dvw - 1.5rem)); padding: 2rem
 .plan-box p { margin: 0; line-height: 1.5; }
 .plan-box .btn { text-decoration: none; }
 .plan-box progress { inline-size: 100%; block-size: 8px; accent-color: var(--brand-forest); }
+
+/* Homepage: which country, above everything else */
+.lp-region { display: flex; justify-content: flex-end; gap: 0.35rem; max-inline-size: 1080px; margin-inline: auto; padding: 0.3rem 1.5rem; }
+.lp-region button { display: inline-flex; align-items: center; gap: 0.5rem; min-block-size: 44px; padding-inline: 0.7rem; border: 0; border-block-end: 2px solid transparent; background: none; color: var(--ink-secondary); font: 500 0.92rem var(--font-sans); }
+.lp-region button[aria-pressed='true'] { border-color: var(--brand-forest); color: var(--brand-forest); font-weight: 600; }
+.lp-region svg { border-radius: 3px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.14); }
+@media (max-width: 640px) { .lp-region { justify-content: center; padding-inline: 1.15rem; } }

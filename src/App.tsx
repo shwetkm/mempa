@@ -1,3 +1,4 @@
+import { localeOf, useRegion } from './lib/region';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Mic, X } from 'lucide-react';
 import type {
@@ -315,6 +316,8 @@ export default function App() {
     return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
   }, []);
   const uiLang = useUiLang();
+  // Prices, dates and phone calls follow it, so everything is drawn again when it changes.
+  useRegion();
   const t = useT();
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
   const sessionSecondsRef = useRef(0);
@@ -3701,7 +3704,7 @@ export default function App() {
   const describeDay = (date: string) =>
     date === localDateIso(0)
       ? t('today', 'aaj')
-      : new Intl.DateTimeFormat(`${uiLang === 'hinglish' ? 'en' : uiLang === 'od' ? 'or' : uiLang}-IN`, { weekday: 'long', day: 'numeric', month: 'long' }).format(fromKey(date));
+      : new Intl.DateTimeFormat(localeOf(uiLang), { weekday: 'long', day: 'numeric', month: 'long' }).format(fromKey(date));
   const todayPick = getPick();
   const callBook = todayPick.book;
   const describePick = (pick: ReturnType<typeof getPick>) =>

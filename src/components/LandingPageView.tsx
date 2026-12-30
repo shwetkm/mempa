@@ -3,7 +3,8 @@ import { ChevronDown, Loader2 } from 'lucide-react';
 import type { AuthUser } from '../lib/googleAuth';
 import { LANGUAGES } from '../lib/languages';
 import { CONTACT_EMAIL } from '../lib/plan';
-import { useT } from '../lib/uiText';
+import { useRegion } from '../lib/region';
+import { useT, useUiLang } from '../lib/uiText';
 import { GoogleButton } from './GoogleButton';
 import { LandingFocus } from './LandingFocus';
 import { LandingFilm } from './LandingFilm';
@@ -13,6 +14,7 @@ import { LandingReader } from './LandingReader';
 import { LangToggle } from './LangToggle';
 import { LanguageOffer } from './LanguageOffer';
 import { MempaBookmarkLogo } from './MempaCompanionVisuals';
+import { RegionFlags } from './RegionFlags';
 import { SignUpDialog } from './SignUpDialog';
 
 type LandingPageViewProps = {
@@ -36,6 +38,8 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const isUs = useRegion() === 'us';
+  const lang = useUiLang();
   const [isSigningUp, setIsSigningUp] = useState(false);
 
   // A shared link to one section opens on it.
@@ -61,7 +65,9 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
 
   const facts = [
     [t('Reads what you read', 'Jo aap padhte ho'), t('Web articles, PDFs, EPUBs and paper books', 'Web articles, PDF, EPUB aur paper books')],
-    [t('Speaks your language', 'Aapki bhasha mein'), t('English, Hinglish and 10 Indian languages', 'English, Hinglish aur 10 Indian bhashaein')],
+    isUs
+      ? [t('Talks with you', 'Aapse baat karti hai'), t('A voice you can ask, argue with and answer', 'Ek awaaz jisse poochho, behes karo, jawab do')]
+      : [t('Speaks your language', 'Aapki bhasha mein'), t('English, Hinglish and 10 Indian languages', 'English, Hinglish aur 10 Indian bhashaein')],
     [t('Works where you are', 'Kahin bhi'), t('Any modern browser, on a laptop or phone', 'Laptop ya phone, kisi bhi modern browser mein')],
   ];
 
@@ -123,7 +129,10 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
     ],
     [
       t('Does Mempa call my phone?', 'Kya Mempa mere phone par call karti hai?'),
-      t(
+      isUs ? t(
+        'Not in the US yet. For now, your calendar reminds you, with a link that opens your book. When calls open here, Mempa will ring only people who have asked for it, and you can stop at any time.',
+        'US mein abhi nahi. Filhaal calendar yaad dilata hai, link se book khulti hai. Calls shuru honge toh sirf unhe jinhone khud maanga ho, aur jab chaho band kar sakte ho.',
+      ) : t(
         'Only on Pro, at the time you choose, between 8 AM and 9:30 PM. Pro is by invitation while we test calls. You can stop them at any time, and Mempa forgets your number.',
         'Sirf Pro mein, aapke chune time par, subah 8 se raat 9:30 ke beech. Calls test ho rahe hain, isliye Pro abhi invitation se hai. Jab chaho band karo, Mempa number bhool jaati hai.',
       ),
@@ -143,7 +152,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
       ),
     ],
     [
-      t('When can I buy Plus or Pro?', 'Plus ya Pro kab le sakte hain?'),
+      isUs ? t('When can I buy Plus?', 'Plus kab le sakte hain?') : t('When can I buy Plus or Pro?', 'Plus ya Pro kab le sakte hain?'),
       t(
         'Soon. Use the button on the plan you want, and we will write to you when it opens. You pay nothing until then.',
         'Jaldi. Jo plan chahiye uska button dabao, khulne par hum likhenge. Tab tak kuch pay nahi karna.',
@@ -160,6 +169,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
 
   return (
     <div className="lp">
+      <RegionFlags />
       <header className="lp-header">
         <a className="lp-brand" href="#/" onClick={() => window.scrollTo(0, 0)}>
           <MempaBookmarkLogo size={26} /> mempa
@@ -172,7 +182,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
           <JumpLink to="pricing">{t('Pricing', 'Pricing')}</JumpLink>
         </nav>
         <div className="lp-header-side">
-          <LangToggle />
+          {(!isUs || lang !== 'en') && <LangToggle />}
           <button type="button" className="btn btn-primary" onClick={() => setIsSigningUp(true)}>
             {t('Sign up', 'Sign up karo')}
           </button>
@@ -197,7 +207,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
 
           <div className="lp-hero-film">
             <LandingFilm />
-            <p className="lp-note">{t('The phone call in this film is part of Pro.', 'Is film wala phone call Pro mein milta hai.')}</p>
+            <p className="lp-note">{isUs ? t('Phone calls, like the one in this film, are not available in the US yet.', 'Is film jaisa phone call US mein abhi nahi milta.') : t('The phone call in this film is part of Pro.', 'Is film wala phone call Pro mein milta hai.')}</p>
           </div>
         </section>
 
@@ -286,8 +296,14 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
 
         <section className="lp-close">
           <h2>{t('What will you finish first?', 'Sabse pehle kya poora karoge?')}</h2>
-          <p>{t('Read and talk in the language you prefer.', 'Jo bhasha pasand ho, usi mein padho aur baat karo.')}</p>
-          <p className="lp-tongues" lang="mul">{LANGUAGES.map((l) => l.native).join(' · ')}</p>
+          {isUs ? (
+            <p>{t('Start with the one you keep putting off.', 'Usi se shuru karo jo baar baar taalte ho.')}</p>
+          ) : (
+            <>
+              <p>{t('Read and talk in the language you prefer.', 'Jo bhasha pasand ho, usi mein padho aur baat karo.')}</p>
+              <p className="lp-tongues" lang="mul">{LANGUAGES.map((l) => l.native).join(' · ')}</p>
+            </>
+          )}
           {googleButton}
           {problem}
         </section>

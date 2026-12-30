@@ -1,3 +1,4 @@
+import { setRegion, useRegion, type Region } from '../lib/region';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, Download, Loader2, Trash2, Upload, X } from 'lucide-react';
 import { capturePersonalMemory } from '../lib/sarvamApi';
@@ -35,6 +36,7 @@ type SettingsDialogProps = {
 export function SettingsDialog(props: SettingsDialogProps) {
   const { open, state, dailyCall, onClose } = props;
   const t = useT();
+  const region = useRegion();
   const ref = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState('');
   const [isAdding, setIsAdding] = useState(false);
@@ -116,6 +118,17 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 </button>
               ))}
             </div>
+          </section>
+
+          <section>
+            <label>
+              <h2>{t('Country', 'Desh')}</h2>
+              <select value={region} onChange={(e) => setRegion(e.target.value as Region)}>
+                <option value="in">{t('India', 'India')}</option>
+                <option value="us">{t('United States', 'United States')}</option>
+              </select>
+              <small>{t('For dates, prices and phone calls.', 'Dates, prices aur phone calls ke liye.')}</small>
+            </label>
           </section>
 
           <section className="settings-pair">

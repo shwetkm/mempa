@@ -246,7 +246,7 @@ function buildFallbackLibraryOrganization({ books = [], collections = [], onlyUn
 const VALID_MEMORY_CATEGORIES = new Set(['goal', 'taste', 'style', 'fact', 'tension']);
 
 const MEMORY_LANG_LABELS = {
-  'en-IN': 'clear Indian English',
+  'en-IN': 'clear, natural English',
   'hi-IN': 'natural conversational Hindi (or simple Hinglish)',
   'kn-IN': 'natural Kannada (ಕನ್ನಡ)',
   'ta-IN': 'natural Tamil (தமிழ்)',

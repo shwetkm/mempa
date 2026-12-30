@@ -1,3 +1,4 @@
+import { localeOf } from './region';
 import type { CameraState } from './cameraChoice';
 import type { Lang } from './languages';
 import { translate } from './translate';
@@ -87,7 +88,7 @@ export function buildGreeting(params: {
 
 /** "8 AM, 1 PM and 9 PM" */
 export const spokenTimes = (times: string[], lang: Lang) =>
-  new Intl.ListFormat(`${lang === 'od' ? 'or' : lang}-IN`, { type: 'conjunction' }).format(times.map((x) => spokenTime(x, lang)));
+  new Intl.ListFormat(localeOf(lang), { type: 'conjunction' }).format(times.map((x) => spokenTime(x, lang)));
 
 export function spokenTime(time: string, lang: Lang): string {
   const [h, m] = time.split(':').map(Number);

@@ -97,7 +97,7 @@ async function handler(req, res) {
             role: 'system',
             content:
               `Write a lively 4-turn 2-host Book Club audio recap between Aanya (warm synthesizer) and Kabir (curious challenger) in ${
-                languageCode === 'hi-IN' ? 'natural conversational Hinglish' : 'crisp conversational Indian English'
+                languageCode === 'hi-IN' ? 'natural conversational Hinglish' : 'crisp, conversational English'
               }. Each turn must be 1-2 short spoken sentences (under 35 words). Reference the reader's highlights! Output ONLY JSON: {"turns": [{"host": "Aanya"|"Kabir", "text": "..."}]}.`,
           },
           {

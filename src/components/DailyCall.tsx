@@ -57,7 +57,7 @@ export function DailyCall({ enabled, times, minutes, onChange, phone }: DailyCal
           setTime();
         }}
       >
-        <h2>{t('When should Mempa call you to read?', 'Padhne ke liye Mempa kab call kare?')}</h2>
+        <h2>{canCall || hasDaily ? t('When should Mempa call you to read?', 'Padhne ke liye Mempa kab call kare?') : t('When do you want to read?', 'Kab padhna hai?')}</h2>
         <div className="daily-call-times">
           {draft.map((time, i) => (
             <span key={i}>

@@ -1,9 +1,11 @@
+import { useRegion } from '../lib/region';
 import { joinLink, usePlanUse } from '../lib/plan';
 import { useT } from '../lib/uiText';
 
 /** In Settings: which plan this is, how much of it is left, and the next one up. */
 export function PlanBox() {
   const t = useT();
+  const region = useRegion();
   const use = usePlanUse();
   if (!use) return null;
   const left = 100 - use.usedPct;
@@ -24,7 +26,7 @@ export function PlanBox() {
           {t('Join Plus', 'Plus join karo')}
         </a>
       )}
-      {use.plan === 'plus' && (
+      {use.plan === 'plus' && region === 'in' && (
         <a className="btn" href={joinLink('Pro')}>
           {t('Request an invite to Pro', 'Pro ka invite maango')}
         </a>

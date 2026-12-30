@@ -1,3 +1,4 @@
+import { localeOf } from '../lib/region';
 import { useMemo, useState } from 'react';
 import { Phone } from 'lucide-react';
 import type { CallLogEntry, GuidedSession, VoiceChatSession } from '../types/mempa';
@@ -14,7 +15,7 @@ type CallLogProps = { calls: CallLogEntry[]; sittings: GuidedSession[]; conversa
 export function CallLog({ calls, sittings, conversations, onClear }: CallLogProps) {
   const t = useT();
   const lang = useUiLang();
-  const locale = `${lang === 'hinglish' ? 'en' : lang === 'od' ? 'or' : lang}-IN`;
+  const locale = localeOf(lang);
   const [isAll, setIsAll] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const stories = useMemo(() => tellCalls(calls, sittings, conversations), [calls, sittings, conversations]);
