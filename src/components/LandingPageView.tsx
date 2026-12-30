@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronDown, Loader2 } from 'lucide-react';
+import { Check, ChevronDown, Loader2 } from 'lucide-react';
 import type { AuthUser } from '../lib/googleAuth';
 import { LANGUAGES } from '../lib/languages';
 import { CONTACT_EMAIL } from '../lib/plan';
@@ -203,6 +203,15 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
             </p>
             <div className="lp-actions">{googleButton}</div>
             {problem}
+            <dl className="lp-facts">
+              {facts.map(([name, fact]) => (
+                <div key={name}>
+                  <Check size={18} aria-hidden="true" />
+                  <dt>{name}</dt>
+                  <dd>{fact}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
 
           <div className="lp-hero-film">
@@ -210,15 +219,6 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
             <p className="lp-note">{isUs ? t('Phone calls, like the one in this film, are not available in the US yet.', 'Is film jaisa phone call US mein abhi nahi milta.') : t('The phone call in this film is part of Pro.', 'Is film wala phone call Pro mein milta hai.')}</p>
           </div>
         </section>
-
-        <dl className="lp-facts">
-          {facts.map(([name, fact]) => (
-            <div key={name}>
-              <dt>{name}</dt>
-              <dd>{fact}</dd>
-            </div>
-          ))}
-        </dl>
 
         <section className="lp-steps" id="how" aria-labelledby="lp-steps">
           <h2 id="lp-steps">{t('A few minutes a day, in three steps', 'Roz ke kuch minute, teen steps mein')}</h2>

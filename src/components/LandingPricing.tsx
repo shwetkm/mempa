@@ -4,10 +4,10 @@ import { Check, Clock3 } from 'lucide-react';
 import { CONTACT_EMAIL, joinLink } from '../lib/plan';
 import { useT } from '../lib/uiText';
 
-/** Yearly prices are launch prices. `was` is what India pays afterwards; the US has no earlier price to strike out. */
+/** Launch prices. `was` is the regular price in India; the US has no earlier price to strike out. */
 const PRICES = {
-  in: { plus: { month: 149, year: 999, was: 1499 }, pro: { month: 399, year: 2500, was: 3999 } },
-  us: { plus: { month: 5, year: 39, was: 0 }, pro: null },
+  in: { plus: { month: 99, monthWas: 149, year: 999, yearWas: 1499 }, pro: { month: 249, monthWas: 399, year: 2500, yearWas: 3999 } },
+  us: { plus: { month: 5, monthWas: 0, year: 39, yearWas: 0 }, pro: null },
 };
 
 /** Nothing is sold here yet: the paid buttons write an email. */
@@ -25,8 +25,9 @@ export function LandingPricing({ startButton }: { startButton: ReactNode }) {
       soon: t('Coming soon: app and email reminders', 'Jaldi: app aur email reminders'),
       promise: t('Keeps you focused', 'Dhyan banaye rakhta hai'),
       month: 0,
+      monthWas: 0,
       year: 0,
-      was: 0,
+      yearWas: 0,
       has: [
         t('Your library, reader, highlights and notes', 'Library, reader, highlights aur notes'),
         t('Distraction detection, with or without your camera', 'Distraction detection, camera ke saath ya bina'),
@@ -53,7 +54,7 @@ export function LandingPricing({ startButton }: { startButton: ReactNode }) {
     {
       id: 'Pro',
       promise: t('Phones you', 'Phone karti hai'),
-      ...(prices.pro || { month: null, year: null, was: 0 }),
+      ...(prices.pro || { month: null, monthWas: 0, year: null, yearWas: 0 }),
       has: [
         t('Everything in Plus, with higher limits', 'Plus ka sab kuch, zyada limit ke saath'),
         isUs ? t('Real phone calls, once we can offer them in the US', 'Asli phone calls, jab US mein shuru honge') : t('20 real phone calls a month, timed to your plan', 'Mahine mein 20 asli phone calls, plan ke time par'),
@@ -78,6 +79,7 @@ export function LandingPricing({ startButton }: { startButton: ReactNode }) {
       <div className="lp-plans">
         {plans.map((plan) => {
           const price = isYearly ? plan.year : plan.month;
+          const was = isYearly ? plan.yearWas : plan.monthWas;
           const perMonth = money(isUs ? (plan.year || 0) / 12 : Math.round((plan.year || 0) / 12));
           return (
             <article key={plan.id} data-plan={plan.id} aria-labelledby={`plan-${plan.id}`}>
@@ -87,14 +89,14 @@ export function LandingPricing({ startButton }: { startButton: ReactNode }) {
               </div>
               <div>
                 <p className="lp-price">
-                  <strong>{price === null ? t('Coming later', 'Baad mein') : money(price)}</strong>
-                  {price !== null && price > 0 && <span>{isYearly ? t('a year', 'saal ka') : t('a month', 'mahine ka')}</span>}
-                  {isYearly && plan.was > 0 && (
+                  {was > 0 && (
                     <s>
                       <span className="sr-only">{t('Regular price', 'Regular price')} </span>
-                      {money(plan.was)}
+                      {money(was)}
                     </s>
                   )}
+                  <strong>{price === null ? t('Coming later', 'Baad mein') : money(price)}</strong>
+                  {price !== null && price > 0 && <span>{isYearly ? t('a year', 'saal ka') : t('a month', 'mahine ka')}</span>}
                 </p>
                 <p>
                   {price === null
@@ -103,7 +105,9 @@ export function LandingPricing({ startButton }: { startButton: ReactNode }) {
                     ? t('No card needed', 'Card ki zaroorat nahi')
                     : isYearly
                       ? t(`Launch price, about ${perMonth} a month`, `Launch price, lagbhag ${perMonth} mahina`)
-                      : t(`${money(plan.year || 0)} if you pay yearly`, `Saal ka lo toh ${money(plan.year || 0)}`)}
+                      : was > 0
+                        ? t(`Launch price, or ${money(plan.year || 0)} a year`, `Launch price, ya saal ka ${money(plan.year || 0)}`)
+                        : t(`${money(plan.year || 0)} if you pay yearly`, `Saal ka lo toh ${money(plan.year || 0)}`)}
                 </p>
               </div>
               {price === 0 ? (
