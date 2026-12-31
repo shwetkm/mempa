@@ -245,6 +245,7 @@
  "The reading companion for busy professionals": "பிஸியான professionals-க்கான reading companion",
  "Finish what you saved to read": "நீங்கள் படிக்க சேவ் செய்ததை முடித்துவிடுங்கள்",
  "Reports, articles and books pile up. Mempa plans a few minutes a day, notices when you get distracted, and helps you remember what mattered.": "Reports, articles மற்றும் books குவியும். Mempa தினமும் சில நிமிஷங்கள் plan பண்ணுது, நீங்க எப்போ distract ஆகுறீங்கன்னு கவனிச்சு, எது முக்கியமோ அத ஞாபகப்படுத்த உதவி பண்ணுது.",
+ "The reminder in this film comes from your own calendar.": "இந்த film-ல வர்ற reminder உங்க calendar-ல இருந்து வருது.",
  "The phone call in this film is part of Pro.": "இந்த படத்தில வரும் phone call Pro-வில் உள்ளது.",
  "A few minutes a day, in three steps": "ஒரு நாளைக்கு சில நிமிடங்கள், மூன்று படிகளில்",
  "What gets you to the last page": "கடைசி பக்கத்திற்கு உங்களை அழைத்துச் செல்வது எது",
@@ -854,5 +855,9 @@
  "This is enough to finish it.": "இதை முடிக்க இதுவே போதும்.",
  "The time you set in your plan.": "உங்க பிளான்ல நீங்க செட் பண்ணியிருக்கிற நேரம்.",
  "A short part, as you asked.": "நீங்கள் கேட்டபடி, ஒரு சிறிய பகுதி",
- "The reminder in this film comes from your own calendar.": "இந்த film-ல வர்ற reminder உங்க calendar-ல இருந்து வருது."
+ "Ready. It runs on this computer.": "ரெடி. இது இந்த கம்ப்யூட்டர்ல வேலை செய்யும்.",
+ "Getting ready: {0}%": "ரெடி ஆகிட்டு இருக்கு: {0}%",
+ "Downloads once, about 90 MB, when you first talk with Mempa.": "முதல் தடவையா Mempa கூட பேசும்போது, ஒரு தடவ டவுன்லோட் ஆகும், சுமார் 90 MB.",
+ "The American voice is not available on this device.": "இந்த டிவைஸ்ல American வாய்ஸ் கிடைக்கல.",
+ "American": "அமெரிக்கன்"
 }

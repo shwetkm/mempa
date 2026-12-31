@@ -145,6 +145,7 @@ export default defineConfig(({ mode }) => ({
     port: 5175,
     strictPort: false,
   },
+  worker: { format: 'es' },
   build: {
     target: 'esnext',
     rollupOptions: {

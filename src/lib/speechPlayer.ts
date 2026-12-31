@@ -14,7 +14,8 @@ export class SpeechPlayer {
   private startedAt = 0;
   private stopped = false;
 
-  constructor(private base64: string) {}
+  /** A sound file, as base64 or as its bytes */
+  constructor(private sound: string | ArrayBuffer) {}
 
   get currentTime(): number {
     if (!this.source || !sharedContext) return this.offset;
@@ -29,8 +30,8 @@ export class SpeechPlayer {
     const context = sharedContext;
     if (context.state !== 'running') void context.resume().catch(() => {});
     if (!this.buffer) {
-      const bytes = Uint8Array.from(atob(this.base64), (c) => c.charCodeAt(0));
-      this.buffer = await context.decodeAudioData(bytes.buffer);
+      const bytes = typeof this.sound === 'string' ? Uint8Array.from(atob(this.sound), (c) => c.charCodeAt(0)).buffer : this.sound;
+      this.buffer = await context.decodeAudioData(bytes);
     }
     // Paused or stopped while it was still decoding.
     if (this.paused || this.stopped || this.source) return;

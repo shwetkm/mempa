@@ -1,4 +1,5 @@
 import { withOpenPdf } from '../lib/readerLook';
+import { americanSpeech, prepareAmericanVoice, speaksAmerican } from '../lib/americanVoice';
 import { asksSomething } from '../lib/callWords';
 import { langOfText, toCode, toLang, voiceChoice } from '../lib/languages';
 import { recordedSpeech } from '../lib/recordedSpeech';
@@ -295,7 +296,10 @@ export function useMempaVoiceCompanion({
   const speechLanguageRef = useRef(speechLanguageFor);
   speechLanguageRef.current = speechLanguageFor;
 
+  /** Goes up each time Mempa is told to stop, so a line in several pieces does not carry on with the next one. */
+  const stopsRef = useRef(0);
   const stopPlayback = useCallback(() => {
+    stopsRef.current += 1;
     if (audioElRef.current) {
       audioElRef.current.stop();
       audioElRef.current = null;
@@ -466,42 +470,64 @@ export function useMempaVoiceCompanion({
 
       // Match TTS language & voice cleanly to the actual script of Mempa's reply
       const resolvedLang = toCode(langOfText(text, toLang(langCode)) || 'en');
-      const recorded = await recordedSpeech({ text, languageCode: resolvedLang, voiceLanguage: langCode, speaker: ttsSpeaker });
+      const stops = stopsRef.current;
+      const isStopped = () => runIdRef.current !== myRunId || stopsRef.current !== stops;
+      const american = resolvedLang === 'en-IN' && toLang(langCode) === 'en' && (await speaksAmerican());
+      if (runIdRef.current !== myRunId) return;
+      const recorded = american ? null : await recordedSpeech({ text, languageCode: resolvedLang, voiceLanguage: langCode, speaker: ttsSpeaker });
       if (runIdRef.current !== myRunId) return;
       const speak = () =>
         synthesizeBulbulSpeech({ text: text.slice(0, 900), languageCode: resolvedLang, voiceLanguage: langCode, speaker: ttsSpeaker, pace: 1.0, talk: true });
 
+      const play = async (sound: string | ArrayBuffer) => {
+        const audio = new SpeechPlayer(sound);
+        audioElRef.current = audio;
+        // Engage Silero barge-in watch & calibrate speaker-echo floor right as real audio starts playing!
+        if (monitorRef.current && alwaysOnRef.current) {
+          monitorRef.current.setMode('barge_in_watch');
+          monitorRef.current.markPlaybackStarted();
+        }
+        await new Promise<void>((resolve) => {
+          // Some devices accept audio and never play it. Do not leave the call hanging on that.
+          let lastTime = -1;
+          const watchdog = window.setInterval(() => {
+            if (audio.paused && pausedAudioRef.current === audio) return;
+            if (audio.currentTime === lastTime) done();
+            lastTime = audio.currentTime;
+          }, 4000);
+          const done = () => {
+            window.clearInterval(watchdog);
+            if (playbackResolveRef.current === done) playbackResolveRef.current = null;
+            resolve();
+          };
+          playbackResolveRef.current = done;
+          audio.onended = done;
+          void audio.play().catch(done);
+        });
+      };
+
       try {
+        if (american) {
+          let heard = false;
+          try {
+            for await (const sound of americanSpeech(text.slice(0, 900))) {
+              if (isStopped()) return;
+              heard = true;
+              await play(sound);
+              if (isStopped()) return;
+            }
+          } catch {
+            // Said in the usual voice below, unless part of it was already heard.
+          }
+          if (heard || isStopped()) return;
+        }
         // One more try keeps a brief hiccup from leaving a silent line in the middle of a talk.
         const tts: Partial<Awaited<ReturnType<typeof speak>>> | null = recorded ? { audioBase64: recorded } : await speak().catch(() => (runIdRef.current === myRunId ? speak() : null));
         if (runIdRef.current !== myRunId || !tts) return;
         if (tts.limitMessage) setErrorMsg(tts.limitMessage);
 
         if (tts.audioBase64) {
-          const audio = new SpeechPlayer(tts.audioBase64);
-          audioElRef.current = audio;
-          // Engage Silero barge-in watch & calibrate speaker-echo floor right as real audio starts playing!
-          if (monitorRef.current && alwaysOnRef.current) {
-            monitorRef.current.setMode('barge_in_watch');
-            monitorRef.current.markPlaybackStarted();
-          }
-          await new Promise<void>((resolve) => {
-            // Some devices accept audio and never play it. Do not leave the call hanging on that.
-            let lastTime = -1;
-            const watchdog = window.setInterval(() => {
-              if (audio.paused && pausedAudioRef.current === audio) return;
-              if (audio.currentTime === lastTime) done();
-              lastTime = audio.currentTime;
-            }, 4000);
-            const done = () => {
-              window.clearInterval(watchdog);
-              if (playbackResolveRef.current === done) playbackResolveRef.current = null;
-              resolve();
-            };
-            playbackResolveRef.current = done;
-            audio.onended = done;
-            void audio.play().catch(done);
-          });
+          await play(tts.audioBase64);
         } else if (tts.awaitingKey && 'speechSynthesis' in window) {
           // Only when running without a Sarvam key.
           monitorRef.current?.markPlaybackStarted();
@@ -918,6 +944,7 @@ export function useMempaVoiceCompanion({
       if (context) activeContextRef.current = context;
       setErrorMsg(null);
       setMicMuted(false);
+      if (talkRef.current.lang === 'en') void prepareAmericanVoice();
 
       if (monitorRef.current?.isRunning()) {
         alwaysOnRef.current = true;

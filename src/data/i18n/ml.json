@@ -245,6 +245,7 @@
  "The reading companion for busy professionals": "തിരക്കുള്ള പ്രൊഫഷണലുകൾക്കായുള്ള റീഡിംഗ് കൂട്ടുകാരൻ",
  "Finish what you saved to read": "വായിക്കാൻ മാറ്റിവെച്ചത് പൂർത്തിയാക്കുക",
  "Reports, articles and books pile up. Mempa plans a few minutes a day, notices when you get distracted, and helps you remember what mattered.": "റിപ്പോർട്ടുകളും ലേഖനങ്ങളും പുസ്തകങ്ങളും കുന്നുകൂടുന്നു. Mempa ദിവസത്തിൽ കുറച്ച് മിനിറ്റുകൾ പ്ലാൻ ചെയ്യുന്നു, നിങ്ങൾ ശ്രദ്ധ മാറുമ്പോൾ അത് ശ്രദ്ധിക്കുന്നു, പ്രധാനപ്പെട്ട കാര്യങ്ങൾ ഓർമ്മിക്കാൻ നിങ്ങളെ സഹായിക്കുന്നു.",
+ "The reminder in this film comes from your own calendar.": "ഈ ഫിലിമിലെ റിമൈൻഡർ നിങ്ങളുടെ സ്വന്തം കലണ്ടറിൽ നിന്നാണ് വരുന്നത്.",
  "The phone call in this film is part of Pro.": "ഈ ഫിലിമിലെ phone call Pro-യുടെ ഭാഗമാണ്.",
  "A few minutes a day, in three steps": "ദിവസവും കുറച്ച് മിനിറ്റുകൾ, മൂന്ന് സ്റ്റെപ്പുകളിൽ",
  "What gets you to the last page": "അവസാന പേജിലേക്ക് നിങ്ങളെ എത്തിക്കുന്നത് എന്താണ്",
@@ -854,5 +855,9 @@
  "This is enough to finish it.": "ഇത് തീർക്കാൻ ഇത് മതി.",
  "The time you set in your plan.": "നിങ്ങളുടെ പ്ലാനിൽ സെറ്റ് ചെയ്ത സമയം.",
  "A short part, as you asked.": "നിങ്ങൾ ആവശ്യപ്പെട്ടതുപോലെ ഒരു ചെറിയ ഭാഗം.",
- "The reminder in this film comes from your own calendar.": "ഈ ഫിലിമിലെ റിമൈൻഡർ നിങ്ങളുടെ സ്വന്തം കലണ്ടറിൽ നിന്നാണ് വരുന്നത്."
+ "American": "അമേരിക്കൻ",
+ "Ready. It runs on this computer.": "റെഡി. ഇത് ഈ കമ്പ്യൂട്ടറിൽ വർക്ക് ചെയ്യും.",
+ "Getting ready: {0}%": "റെഡിയാവുന്നു: {0}%",
+ "Downloads once, about 90 MB, when you first talk with Mempa.": "ആദ്യമായി Mempa-യുമായി സംസാരിക്കുമ്പോൾ ഒരു തവണ ഡൗൺലോഡ് ചെയ്യും, ഏകദേശം 90 MB വരും.",
+ "The American voice is not available on this device.": "ഈ ഡിവൈസിൽ അമേരിക്കൻ വോയ്‌സ് ലഭ്യമല്ല."
 }

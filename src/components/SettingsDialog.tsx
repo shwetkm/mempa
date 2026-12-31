@@ -1,6 +1,7 @@
 import { setRegion, useRegion, type Region } from '../lib/region';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, Download, Loader2, Trash2, Upload, X } from 'lucide-react';
+import { chooseAmericanVoice, useAmericanVoice } from '../lib/americanVoice';
 import { capturePersonalMemory } from '../lib/sarvamApi';
 import { exportMempaBackup } from '../lib/storage';
 import { VOICE_CHOICES, voiceChoice } from '../lib/languages';
@@ -37,6 +38,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
   const { open, state, dailyCall, onClose } = props;
   const t = useT();
   const region = useRegion();
+  const american = useAmericanVoice();
+  const isAmerican = region === 'us' && american.state !== 'no' && american.state !== 'off';
   const ref = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState('');
   const [isAdding, setIsAdding] = useState(false);
@@ -138,13 +141,33 @@ export function SettingsDialog(props: SettingsDialogProps) {
             </div>
             <label>
               <h2>{t('Mempa’s voice', 'Mempa ki awaaz')}</h2>
-              <select value={voiceChoice(state.languagePreferences?.preferredTtsSpeaker)} onChange={(e) => props.onSetVoice(e.target.value)}>
+              <select
+                value={isAmerican ? 'american' : voiceChoice(state.languagePreferences?.preferredTtsSpeaker)}
+                onChange={(e) => {
+                  if (region === 'us') chooseAmericanVoice(e.target.value === 'american');
+                  if (e.target.value !== 'american') props.onSetVoice(e.target.value);
+                }}
+              >
+                {region === 'us' && american.state !== 'no' && <option value="american">{t('American', 'American')}</option>}
                 {VOICE_CHOICES.map((v) => (
                   <option key={v.id} value={v.id}>
                     {v.label}
                   </option>
                 ))}
               </select>
+              {region === 'us' && (
+                <small role="status">
+                  {american.state === 'ready'
+                    ? t('Ready. It runs on this computer.', 'Taiyaar hai. Isi computer par chalti hai.')
+                    : american.state === 'loading'
+                      ? t(`Getting ready: ${american.percent}%`, `Taiyaar ho rahi hai: ${american.percent}%`)
+                      : american.state === 'waiting'
+                        ? t('Downloads once, about 90 MB, when you first talk with Mempa.', 'Mempa se pehli baat par ek baar download hogi, kareeb 90 MB.')
+                        : american.state === 'no'
+                          ? t('The American voice is not available on this device.', 'American awaaz is device par nahi chalti.')
+                          : null}
+                </small>
+              )}
             </label>
           </section>
 

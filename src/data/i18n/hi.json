@@ -245,6 +245,7 @@
  "The reading companion for busy professionals": "बिज़ी प्रोफेशनल्स के लिए reading companion",
  "Finish what you saved to read": "जो आपने पढ़ने के लिए सेव किया था, उसे पूरा करें",
  "Reports, articles and books pile up. Mempa plans a few minutes a day, notices when you get distracted, and helps you remember what mattered.": "रिपोर्ट्स, आर्टिकल्स और बुक्स का ढेर लग जाता है। Mempa दिन में कुछ मिनट प्लान करती है, नोटिस करती है जब आप भटकते हैं, और जो ज़रूरी है उसे याद रखने में मदद करती है।",
+ "The reminder in this film comes from your own calendar.": "इस फिल्म का रिमाइंडर आपके अपने कैलेंडर से आता है।",
  "The phone call in this film is part of Pro.": "इस फिल्म का phone call Pro का हिस्सा है।",
  "A few minutes a day, in three steps": "दिन में कुछ मिनट, तीन steps में",
  "What gets you to the last page": "जो आपको आखिरी page तक ले जाए",
@@ -854,5 +855,9 @@
  "This is enough to finish it.": "इतना काफी है इसे खत्म करने के लिए।",
  "The time you set in your plan.": "आपके प्लान में जो टाइम सेट किया है।",
  "A short part, as you asked.": "एक छोटा हिस्सा, जैसा आपने कहा।",
- "The reminder in this film comes from your own calendar.": "इस फिल्म का रिमाइंडर आपके अपने कैलेंडर से आता है।"
+ "Ready. It runs on this computer.": "तैयार। यह इसी कंप्यूटर पर चलती है।",
+ "Getting ready: {0}%": "तैयार हो रही है: {0}%",
+ "Downloads once, about 90 MB, when you first talk with Mempa.": "Mempa से पहली बार बात करने पर एक बार डाउनलोड होगी, लगभग 90 MB।",
+ "The American voice is not available on this device.": "American आवाज़ इस डिवाइस पर उपलब्ध नहीं है।",
+ "American": "अमेरिकन"
 }

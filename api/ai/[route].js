@@ -6,6 +6,7 @@ import matchGoals from '../_ai/match-goals.js';
 import memoryFeed from '../_ai/memory-feed.js';
 import memorySearch from '../_ai/memory-search.js';
 import personalizeMemory from '../_ai/personalize-memory.js';
+import phonemes from '../_ai/phonemes.js';
 import podcast from '../_ai/podcast.js';
 import prism from '../_ai/prism.js';
 import pronunciation from '../_ai/pronunciation.js';
@@ -28,6 +29,7 @@ const ROUTES = new Map([
   ['memory-feed', memoryFeed],
   ['memory-search', memorySearch],
   ['personalize-memory', personalizeMemory],
+  ['phonemes', phonemes],
   ['podcast', podcast],
   ['prism', prism],
   ['pronunciation', pronunciation],
