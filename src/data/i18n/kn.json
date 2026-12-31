@@ -245,7 +245,6 @@
  "The reading companion for busy professionals": "ಬಿಡುವಿಲ್ಲದ ವೃತ್ತಿಪರರಿಗೆ reading companion",
  "Finish what you saved to read": "ನೀವು ಓದಲು ಸೇವ್ ಮಾಡಿದ್ದನ್ನು ಮುಗಿಸಿ",
  "Reports, articles and books pile up. Mempa plans a few minutes a day, notices when you get distracted, and helps you remember what mattered.": "ರಿಪೋರ್ಟ್‌ಗಳು, ಲೇಖನಗಳು ಮತ್ತು ಪುಸ್ತಕಗಳು ರಾಶಿಯಾಗುತ್ತವೆ. Mempa ದಿನಕ್ಕೆ ಕೆಲವು ನಿಮಿಷಗಳನ್ನು ಪ್ಲಾನ್ ಮಾಡುತ್ತದೆ, ನೀವು ಗಮನ ಕಳೆದುಕೊಂಡಾಗ ಗಮನಿಸುತ್ತದೆ ಮತ್ತು ಯಾವುದು ಮುಖ್ಯ ಎಂಬುದನ್ನು ನೆನಪಿಟ್ಟುಕೊಳ್ಳಲು ಸಹಾಯ ಮಾಡುತ್ತದೆ.",
- "Phone calls, like the one in this film, are not available in the US yet.": "ಈ film ನಲ್ಲಿರುವಂತಹ Phone calls ಇನ್ನೂ US ನಲ್ಲಿ ಲಭ್ಯವಿಲ್ಲ.",
  "The phone call in this film is part of Pro.": "ಈ film ನಲ್ಲಿರೋ phone call Pro ನ ಒಂದು ಭಾಗ.",
  "A few minutes a day, in three steps": "ದಿನಕ್ಕೆ ಕೆಲವು ನಿಮಿಷಗಳು, ಮೂರು ಹಂತಗಳಲ್ಲಿ",
  "What gets you to the last page": "ಕೊನೆಯ page ಗೆ ನಿಮ್ಮನ್ನು ಯಾವುದು ತಲುಪಿಸುತ್ತದೆ",
@@ -327,6 +326,7 @@
  "Price to be announced": "ಬೆಲೆಯನ್ನು ನಂತರ ಪ್ರಕಟಿಸಲಾಗುವುದು",
  "No card needed": "ಕಾರ್ಡ್ ಬೇಕಾಗಿಲ್ಲ",
  "Launch price, about {0} a month": "ಲಾಂಚ್ ಪ್ರೈಸ್, ತಿಂಗಳಿಗೆ ಸುಮಾರು {0}",
+ "Launch price, or {0} a year": "ಲಾಂಚ್ ಬೆಲೆ, ಅಥವಾ ವರ್ಷಕ್ಕೆ {0}",
  "{0} if you pay yearly": "ನೀವು ವರ್ಷಕ್ಕೆ ಪೇ ಮಾಡಿದರೆ {0}",
  "Tell me when it opens": "ಅದು ಶುರುವಾದಾಗ ನನಗೆ ತಿಳಿಸಿ",
  "Request an invite": "ಇನ್ವೈಟ್ ರಿಕ್ವೆಸ್ಟ್ ಮಾಡಿ",
@@ -854,5 +854,5 @@
  "This is enough to finish it.": "ಇದನ್ನು ಮುಗಿಸಲು ಇದು ಸಾಕಾಗುತ್ತದೆ.",
  "The time you set in your plan.": "ನಿಮ್ಮ ಪ್ಲಾನ್‌ನಲ್ಲಿ ನೀವು ಸೆಟ್ ಮಾಡಿದ ಸಮಯ.",
  "A short part, as you asked.": "ನೀವು ಕೇಳಿದ ಹಾಗೆ, ಒಂದು ಚಿಕ್ಕ ಭಾಗ.",
- "Launch price, or {0} a year": "ಲಾಂಚ್ ಬೆಲೆ, ಅಥವಾ ವರ್ಷಕ್ಕೆ {0}"
+ "The reminder in this film comes from your own calendar.": "ಈ ಫಿಲ್ಮ್‌ನಲ್ಲಿನ ರಿಮೈಂಡರ್ ನಿಮ್ಮ ಸ್ವಂತ ಕ್ಯಾಲೆಂಡರ್‌ನಿಂದ ಬರುತ್ತದೆ."
 }

@@ -245,7 +245,6 @@
  "The reading companion for busy professionals": "பிஸியான professionals-க்கான reading companion",
  "Finish what you saved to read": "நீங்கள் படிக்க சேவ் செய்ததை முடித்துவிடுங்கள்",
  "Reports, articles and books pile up. Mempa plans a few minutes a day, notices when you get distracted, and helps you remember what mattered.": "Reports, articles மற்றும் books குவியும். Mempa தினமும் சில நிமிஷங்கள் plan பண்ணுது, நீங்க எப்போ distract ஆகுறீங்கன்னு கவனிச்சு, எது முக்கியமோ அத ஞாபகப்படுத்த உதவி பண்ணுது.",
- "Phone calls, like the one in this film, are not available in the US yet.": "இந்த படத்தில் உள்ளதைப் போன்ற Phone calls இன்னும் US-ல் கிடைக்கவில்லை.",
  "The phone call in this film is part of Pro.": "இந்த படத்தில வரும் phone call Pro-வில் உள்ளது.",
  "A few minutes a day, in three steps": "ஒரு நாளைக்கு சில நிமிடங்கள், மூன்று படிகளில்",
  "What gets you to the last page": "கடைசி பக்கத்திற்கு உங்களை அழைத்துச் செல்வது எது",
@@ -327,6 +326,7 @@
  "Price to be announced": "விலை பின்னர் அறிவிக்கப்படும்",
  "No card needed": "கார்டு தேவையில்லை",
  "Launch price, about {0} a month": "Launch விலை, மாதத்திற்கு சுமார் {0}",
+ "Launch price, or {0} a year": "தொடக்க விலை, அல்லது {0} ஒரு வருஷத்துக்கு",
  "{0} if you pay yearly": "வருடாந்திரம் செலுத்தினால் {0}",
  "Tell me when it opens": "இது தொடங்கும்போது எனக்குச் சொல்லுங்கள்",
  "Request an invite": "ஒரு அழைப்பிதழை கோருங்கள்",
@@ -854,5 +854,5 @@
  "This is enough to finish it.": "இதை முடிக்க இதுவே போதும்.",
  "The time you set in your plan.": "உங்க பிளான்ல நீங்க செட் பண்ணியிருக்கிற நேரம்.",
  "A short part, as you asked.": "நீங்கள் கேட்டபடி, ஒரு சிறிய பகுதி",
- "Launch price, or {0} a year": "தொடக்க விலை, அல்லது {0} ஒரு வருஷத்துக்கு"
+ "The reminder in this film comes from your own calendar.": "இந்த film-ல வர்ற reminder உங்க calendar-ல இருந்து வருது."
 }

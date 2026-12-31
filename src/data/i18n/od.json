@@ -245,7 +245,6 @@
  "The reading companion for busy professionals": "ବ୍ୟସ୍ତ ପ୍ରଫେସନାଲମାନଙ୍କ ପାଇଁ ରିଡିଂ ସାଥୀ",
  "Finish what you saved to read": "ଆପଣ ସେଭ୍ କରିଥିବା ଜିନିଷ ପଢ଼ିବା ଶେଷ କରନ୍ତୁ",
  "Reports, articles and books pile up. Mempa plans a few minutes a day, notices when you get distracted, and helps you remember what mattered.": "ରିପୋର୍ଟ, ଆର୍ଟିକିଲ୍ ଏବଂ ବହି ଜମା ହେବାକୁ ଲାଗେ। Mempa ଦିନକୁ କିଛି ମିନିଟ୍ ପ୍ଲାନ୍ କରେ, ଆପଣ କେତେବେଳେ ଧ୍ୟାନ ହଟାଉଛନ୍ତି ତାହା ଲକ୍ଷ୍ୟ କରେ, ଆଉ କଣ ଗୁରୁତ୍ୱପୂର୍ଣ୍ଣ ଥିଲା ତାହା ମନେ ରଖିବାରେ ସାହାଯ୍ୟ କରେ।",
- "Phone calls, like the one in this film, are not available in the US yet.": "ଫୋନ୍ କଲ୍, ଯେପରି ଏହି ଫିଲ୍ମରେ ଦେଖାଯାଇଛି, ଆମେରିକାରେ ଏପର୍ଯ୍ୟନ୍ତ ଉପଲବ୍ଧ ନାହିଁ।",
  "The phone call in this film is part of Pro.": "ଏହି ଫିଲ୍ମର ଫୋନ୍ କଲ୍ Pro ର ଏକ ଅଂଶ।",
  "A few minutes a day, in three steps": "ଦିନକୁ କିଛି ମିନିଟ୍, ତିନୋଟି ଷ୍ଟେପ୍‌ରେ",
  "What gets you to the last page": "କେଉଁ ଜିନିଷ ଆପଣଙ୍କୁ ଶେଷ ପୃଷ୍ଠା ପର୍ଯ୍ୟନ୍ତ ନେଇଯାଏ",
@@ -327,6 +326,7 @@
  "Price to be announced": "ମୂଲ୍ୟ ପରେ ଘୋଷଣା କରାଯିବ",
  "No card needed": "କୌଣସି କାର୍ଡ ଦରକାର ନାହିଁ",
  "Launch price, about {0} a month": "ଲଞ୍ଚ ପ୍ରାଇସ୍, ମାସକୁ ପ୍ରାୟ {0}",
+ "Launch price, or {0} a year": "ଲଞ୍ଚ୍ ପ୍ରାଇସ୍, କିମ୍ବା ବର୍ଷକୁ {0}",
  "{0} if you pay yearly": "ଯଦି ଆପଣ ବାର୍ଷିକ ପେ କରନ୍ତି ତେବେ {0}",
  "Tell me when it opens": "ଏହା ଖୋଲିଲେ ମୋତେ ଜଣାନ୍ତୁ",
  "Request an invite": "ଏକ ଇନଭାଇଟ୍ ରିକ୍ୱେଷ୍ଟ କରନ୍ତୁ",
@@ -854,5 +854,5 @@
  "This is enough to finish it.": "ଏହାକୁ ଶେଷ କରିବା ପାଇଁ ଏତିକି ଯଥେଷ୍ଟ।",
  "The time you set in your plan.": "ଆପଣଙ୍କ ପ୍ଲାନ୍‌ରେ ସେଟ୍ କରିଥିବା ସମୟ।",
  "A short part, as you asked.": "ଆପଣ କହିବା ଅନୁସାରେ, ଗୋଟିଏ ଛୋଟ ଅଂଶ।",
- "Launch price, or {0} a year": "ଲଞ୍ଚ୍ ପ୍ରାଇସ୍, କିମ୍ବା ବର୍ଷକୁ {0}"
+ "The reminder in this film comes from your own calendar.": "ଏହି ଫିଲ୍ମର୍ ରିମାଇଣ୍ଡର ଆପଣଙ୍କ ନିଜ କ୍ୟାଲେଣ୍ଡରରୁ ଆସିଥାଏ।"
 }

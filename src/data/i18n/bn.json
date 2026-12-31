@@ -245,7 +245,6 @@
  "The reading companion for busy professionals": "ব্যস্ত প্রফেশনালদের জন্য রিডিং কম্প্যানিয়ন",
  "Finish what you saved to read": "যা পড়ার জন্য সেভ করেছেন, তা শেষ করুন",
  "Reports, articles and books pile up. Mempa plans a few minutes a day, notices when you get distracted, and helps you remember what mattered.": "রিপোর্ট, আর্টিকেল আর বই জমতে থাকে। Mempa দিনে কয়েক মিনিট প্ল্যান করে, আপনি কখন অন্যদিকে যান তা খেয়াল রাখে, আর কোনটা গুরুত্বপূর্ণ তা মনে রাখতে সাহায্য করে।",
- "Phone calls, like the one in this film, are not available in the US yet.": "ফোন কল, যেমনটা এই ফিল্মে দেখানো হয়েছে, যুক্তরাষ্ট্রে এখনো পাওয়া যাচ্ছে না।",
  "The phone call in this film is part of Pro.": "এই ফিল্মের ফোন call-টা Pro-এর অংশ।",
  "A few minutes a day, in three steps": "দিনে কয়েক মিনিট, তিন ধাপে",
  "What gets you to the last page": "কোন জিনিসটা আপনাকে শেষ পেজে নিয়ে যায়",
@@ -327,6 +326,7 @@
  "Price to be announced": "দাম পরে জানানো হবে",
  "No card needed": "কার্ডের দরকার নেই",
  "Launch price, about {0} a month": "লঞ্চ প্রাইস, মাসে প্রায় {0}",
+ "Launch price, or {0} a year": "লঞ্চ প্রাইস, বা বছরে {0}",
  "{0} if you pay yearly": "যদি বছরে পেমেন্ট করেন, তাহলে {0}",
  "Tell me when it opens": "যখন এটা চালু হবে তখন আমাকে জানাবেন",
  "Request an invite": "আমন্ত্রণ চেয়ে পাঠান",
@@ -854,5 +854,5 @@
  "This is enough to finish it.": "এটা শেষ করার জন্য এটাই যথেষ্ট।",
  "The time you set in your plan.": "আপনার প্ল্যানে সেট করা সময়টা।",
  "A short part, as you asked.": "আপনি যেমনটা বলেছেন, একটা ছোট অংশ।",
- "Launch price, or {0} a year": "লঞ্চ প্রাইস, বা বছরে {0}"
+ "The reminder in this film comes from your own calendar.": "এই ফিল্মের রিমাইন্ডারটা আপনার নিজের ক্যালেন্ডার থেকেই আসছে।"
 }

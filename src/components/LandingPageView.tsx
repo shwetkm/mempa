@@ -216,7 +216,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
 
           <div className="lp-hero-film">
             <LandingFilm />
-            <p className="lp-note">{isUs ? t('Phone calls, like the one in this film, are not available in the US yet.', 'Is film jaisa phone call US mein abhi nahi milta.') : t('The phone call in this film is part of Pro.', 'Is film wala phone call Pro mein milta hai.')}</p>
+            <p className="lp-note">{isUs ? t('The reminder in this film comes from your own calendar.', 'Is film ka reminder aapke apne calendar se aata hai.') : t('The phone call in this film is part of Pro.', 'Is film wala phone call Pro mein milta hai.')}</p>
           </div>
         </section>
 

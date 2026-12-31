@@ -245,7 +245,6 @@
  "The reading companion for busy professionals": "व्यस्त प्रोफेशनल्ससाठी रीडिंग कम्पॅनियन",
  "Finish what you saved to read": "तुम्ही जे वाचण्यासाठी सेव्ह केलंय, ते पूर्ण करा",
  "Reports, articles and books pile up. Mempa plans a few minutes a day, notices when you get distracted, and helps you remember what mattered.": "रिपोर्ट्स, लेख आणि पुस्तके साचत जातात. Mempa दिवसाचे काही मिनिटे प्लॅन करते, तुम्ही भरकटलात की ओळखते, आणि महत्त्वाच्या गोष्टी लक्षात ठेवण्यास मदत करते.",
- "Phone calls, like the one in this film, are not available in the US yet.": "या फिल्ममधील कॉलसारखे phone calls, अमेरिकेत (US) अजून उपलब्ध नाहीत.",
  "The phone call in this film is part of Pro.": "या film मधला phone call Pro चा भाग आहे.",
  "A few minutes a day, in three steps": "दिवसाचे काही मिनिटे, तीन स्टेप्समध्ये",
  "What gets you to the last page": "तुम्हाला शेवटच्या page पर्यंत काय घेऊन जातं",
@@ -327,6 +326,7 @@
  "Price to be announced": "किंमत नंतर जाहीर केली जाईल",
  "No card needed": "कार्डची गरज नाही",
  "Launch price, about {0} a month": "लॉन्च प्राईस, महिन्याला साधारण {0}",
+ "Launch price, or {0} a year": "लॉन्च प्राईस, किंवा {0} वर्ष",
  "{0} if you pay yearly": "जर तुम्ही वार्षिक पैसे दिले तर {0}",
  "Tell me when it opens": "जेव्हा हे उघडेल तेव्हा मला सांगा",
  "Request an invite": "इन्व्हिटेशनची विनंती करा",
@@ -854,5 +854,5 @@
  "This is enough to finish it.": "हे पूर्ण करण्यासाठी एवढं पुरेसं आहे.",
  "The time you set in your plan.": "तुम्ही प्लॅनमध्ये सेट केलेली वेळ.",
  "A short part, as you asked.": "तुम्ही सांगितल्याप्रमाणे, एक छोटा भाग.",
- "Launch price, or {0} a year": "लॉन्च प्राईस, किंवा {0} वर्ष"
+ "The reminder in this film comes from your own calendar.": "या फिल्ममधील रिमाइंडर तुमच्या स्वतःच्या कॅलेंडरमधून येतो."
 }
