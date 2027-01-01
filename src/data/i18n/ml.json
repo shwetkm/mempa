@@ -261,6 +261,7 @@
  "Try a distraction": "ശ്രദ്ധ മാറ്റാൻ ശ്രമിക്കുക",
  "Now switch to another tab and come back. This one is real.": "ഇപ്പോൾ മറ്റൊരു ടാബിലേക്ക് പോയി തിരികെ വരിക. ഇത് യഥാർത്ഥമാണ്.",
  "This example does not use your camera. In Mempa, the video never leaves your device.": "ഈ ഉദാഹരണത്തിൽ നിങ്ങളുടെ ക്യാമറ ഉപയോഗിക്കുന്നില്ല. Mempa-യിൽ, വീഡിയോ ഒരിക്കലും നിങ്ങളുടെ ഡിവൈസിൽ നിന്ന് പുറത്തുപോകില്ല.",
+ "Sign up": "സൈൻ അപ്പ്",
  "Signing in": "സൈൻ ഇൻ ചെയ്യുന്നു",
  "Sign-in is not available right now. Please try again later.": "സൈൻ-ഇൻ ഇപ്പോൾ ലഭ്യമല്ല. ദയവായി പിന്നീട് വീണ്ടും ശ്രമിക്കുക.",
  "How it works": "ഇത് എങ്ങനെ പ്രവർത്തിക്കുന്നു",
@@ -287,7 +288,6 @@
  "You can see what Mempa knows": "Mempa-യ്ക്ക് എന്തൊക്കെ അറിയാം എന്ന് നിങ്ങൾക്ക് കാണാം",
  "Read it, correct it or delete it at any time.": "എപ്പോൾ വേണമെങ്കിലും വായിക്കുക, തിരുത്തുക അല്ലെങ്കിൽ ഡിലീറ്റ് ചെയ്യുക.",
  "Main": "പ്രധാനം",
- "Sign up": "സൈൻ അപ്പ്",
  "Contact": "കോൺടാക്റ്റ്",
  "The reminder in this film comes from your own calendar.": "ഈ ഫിലിമിലെ റിമൈൻഡർ നിങ്ങളുടെ സ്വന്തം കലണ്ടറിൽ നിന്നാണ് വരുന്നത്.",
  "The phone call in this film is part of Pro.": "ഈ ഫിലിമിലെ phone call Pro-യുടെ ഭാഗമാണ്.",
@@ -598,6 +598,7 @@
  "{0}% of your free talks with Mempa are left. They do not refill.": "{0}% ഫ്രീ ടോക്കുകൾ Mempa-യിൽ ബാക്കിയുണ്ട്. അവ റീഫിൽ ആകില്ല.",
  "Your free talks are used up. Reading, your plan and distraction detection stay free.": "നിങ്ങളുടെ ഫ്രീ ടോക്കുകൾ തീർന്നു. റീഡിങ്, പ്ലാൻ, ഡിസ്ട്രാക്ഷൻ ഡിറ്റക്ഷൻ എന്നിവ ഫ്രീ ആയി തുടരും.",
  "{0}% of this month’s talks are left. They refill on the 1st.": "ഈ മാസത്തെ ടോക്കുകളുടെ {0}% ബാക്കിയുണ്ട്. അവ 1-ാം തീയതി റീഫിൽ ആകും.",
+ "{0} phone calls used this month.": "{0} ഫോൺ കോളുകൾ ഈ മാസം ഉപയോഗിച്ചു.",
  "Request an invite to Pro": "Pro-ലേക്ക് ഒരു ഇൻവൈറ്റ് റിക്വസ്റ്റ് ചെയ്യുക",
  "What do you want to finish this week?": "ഈ ആഴ്ച എന്താണ് പൂർത്തിയാക്കാൻ ആഗ്രഹിക്കുന്നത്?",
  "What do you want to finish next week?": "അടുത്ത ആഴ്ച എന്താണ് പൂർത്തിയാക്കാൻ ആഗ്രഹിക്കുന്നത്?",
@@ -1070,5 +1071,9 @@
  "This is enough to finish it.": "ഇത് തീർക്കാൻ ഇത് മതി.",
  "The time you set in your plan.": "നിങ്ങളുടെ പ്ലാനിൽ സെറ്റ് ചെയ്ത സമയം.",
  "A short part, as you asked.": "നിങ്ങൾ ആവശ്യപ്പെട്ടതുപോലെ ഒരു ചെറിയ ഭാഗം.",
- "{0} phone calls used this month.": "{0} ഫോൺ കോളുകൾ ഈ മാസം ഉപയോഗിച്ചു."
+ "Mempa could not open. Please try again.": "Mempa തുറക്കാൻ കഴിഞ്ഞില്ല. ദയവായി ഒന്നുകൂടി ശ്രമിക്കൂ.",
+ "Start now": "ഇപ്പോൾ തുടങ്ങാം",
+ "Start without an account": "അക്കൗണ്ട് ഇല്ലാതെ തുടങ്ങാം",
+ "Everything you add stays in this browser.": "നിങ്ങൾ ചേർക്കുന്നതെല്ലാം ഈ ബ്രൗസറിൽ തന്നെ ഉണ്ടാകും.",
+ "Open Mempa without an account": "അക്കൗണ്ട് ഇല്ലാതെ Mempa തുറക്കുക"
 }

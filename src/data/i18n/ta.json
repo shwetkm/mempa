@@ -261,6 +261,7 @@
  "Try a distraction": "கவனத்தை சிதறடிக்க முயற்சி பண்ணுங்க",
  "Now switch to another tab and come back. This one is real.": "இப்போ வேற ஒரு tab-க்கு மாறிட்டு திரும்பி வாங்க. இது நிஜமானது.",
  "This example does not use your camera. In Mempa, the video never leaves your device.": "இந்த உதாரணம் உங்க camera-வை பயன்படுத்தாது. Mempa-வில், வீடியோ உங்க device-ஐ விட்டு வெளியே போகாது.",
+ "Sign up": "பதிவு செய்",
  "Signing in": "Sign in ஆகிறது",
  "Sign-in is not available right now. Please try again later.": "Sign-in இப்போது கிடைக்கவில்லை. தயவுசெய்து பிறகு மீண்டும் முயற்சிக்கவும்.",
  "How it works": "இது எப்படி வேலை செய்கிறது",
@@ -287,7 +288,6 @@
  "You can see what Mempa knows": "Mempa-க்கு என்ன தெரியும்னு நீங்க பார்க்கலாம்",
  "Read it, correct it or delete it at any time.": "எப்போ வேணும்னாலும் இத படிக்கலாம், திருத்தலாம் அல்லது delete பண்ணலாம்.",
  "Main": "முக்கியமானது",
- "Sign up": "பதிவு செய்",
  "Contact": "தொடர்பு",
  "The reminder in this film comes from your own calendar.": "இந்த film-ல வர்ற reminder உங்க calendar-ல இருந்து வருது.",
  "The phone call in this film is part of Pro.": "இந்த படத்தில வரும் phone call Pro-வில் உள்ளது.",
@@ -598,6 +598,7 @@
  "{0}% of your free talks with Mempa are left. They do not refill.": "Mempa-வோட {0}% ஃப்ரீ பேச்சுகள் மீதி இருக்கு. இது திரும்ப வராது.",
  "Your free talks are used up. Reading, your plan and distraction detection stay free.": "உங்க ஃப்ரீ பேச்சுகள் தீர்ந்துடுச்சு. படிக்கிறது, உங்க பிளான், அப்புறம் கவனச்சிதறல் கண்டுபிடிப்பான் எல்லாம் ஃப்ரீயாவே இருக்கும்.",
  "{0}% of this month’s talks are left. They refill on the 1st.": "இந்த மாசத்துல {0}% பேச்சுகள் மீதி இருக்கு. இது 1-ஆம் தேதி ரீஃபில் ஆகும்.",
+ "{0} phone calls used this month.": "{0} இந்த மாசம் போன் கால்ஸ் யூஸ் பண்ணியிருக்கீங்க.",
  "Request an invite to Pro": "Pro-க்கு ஒரு இன்வைட் கேளுங்க",
  "What do you want to finish this week?": "இந்த வாரம் எதை முடிக்க விரும்புகிறீர்கள்?",
  "What do you want to finish next week?": "அடுத்த வாரம் எதை முடிக்க விரும்புகிறீர்கள்?",
@@ -1070,5 +1071,9 @@
  "This is enough to finish it.": "இதை முடிக்க இதுவே போதும்.",
  "The time you set in your plan.": "உங்க பிளான்ல நீங்க செட் பண்ணியிருக்கிற நேரம்.",
  "A short part, as you asked.": "நீங்கள் கேட்டபடி, ஒரு சிறிய பகுதி",
- "{0} phone calls used this month.": "{0} இந்த மாசம் போன் கால்ஸ் யூஸ் பண்ணியிருக்கீங்க."
+ "Mempa could not open. Please try again.": "Mempa திறக்கல. தயவுசெஞ்சு மறுபடியும் முயற்சி பண்ணுங்க.",
+ "Start now": "இப்போவே ஆரம்பிங்க",
+ "Start without an account": "அக்கவுண்ட் இல்லாம ஆரம்பிங்க",
+ "Everything you add stays in this browser.": "நீங்க சேர்க்கிற எல்லாமே இந்த browser-லேயே இருக்கும்.",
+ "Open Mempa without an account": "அக்கவுண்ட் இல்லாம Mempa-வை ஓபன் பண்ணுங்க"
 }

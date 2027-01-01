@@ -392,12 +392,13 @@ function createCompactStateForStorage(state: MempaReadState): MempaReadState {
   };
 }
 
-export function loadSarvamDemoState(): MempaReadState {
+/** With `startEmpty`, a new guest gets an empty shelf instead of the sample book, and an empty shelf stays empty. */
+export function loadSarvamDemoState(startEmpty = false): MempaReadState {
   try {
     const raw = window.localStorage.getItem(SARVAM_DEMO_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as MempaReadState;
-      if (parsed && Array.isArray(parsed.books) && parsed.books.length > 0) {
+      if (parsed && Array.isArray(parsed.books) && (startEmpty || parsed.books.length > 0)) {
         parsed.books = parsed.books.map(withOpenText);
         // The demo once came with a shelf of samples. Visitors from then get today's one book and keep what they added.
         if (!parsed.books.some((b) => b.id === DEMO_BOOK_ID) && parsed.books.some((b) => isSampleBook(b.id))) {
@@ -432,7 +433,7 @@ export function loadSarvamDemoState(): MempaReadState {
   } catch {
     // fall through to fresh seeded demo state
   }
-  const fresh = createSarvamDemoState();
+  const fresh = startEmpty ? createBlankState() : createSarvamDemoState();
   try {
     window.localStorage.setItem(SARVAM_DEMO_STORAGE_KEY, JSON.stringify(fresh));
   } catch {
@@ -443,7 +444,7 @@ export function loadSarvamDemoState(): MempaReadState {
 
 /** The guest library in this browser, if there ever was one. Looking does not create it. */
 export const loadGuestLibrary = (): MempaReadState | null =>
-  window.localStorage.getItem(SARVAM_DEMO_STORAGE_KEY) ? loadSarvamDemoState() : null;
+  window.localStorage.getItem(SARVAM_DEMO_STORAGE_KEY) ? loadSarvamDemoState(true) : null;
 
 export function saveSarvamDemoState(state: MempaReadState): SaveStateResult {
   try {

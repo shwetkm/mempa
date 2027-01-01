@@ -440,13 +440,15 @@ export default function App() {
     setGuestWork([]);
     if (accountId === 'demo') {
       markGuestTab();
-      showLibraryRef.current(loadSarvamDemoState(), accountId);
+      const guestLibrary = loadSarvamDemoState(true);
+      showLibraryRef.current(guestLibrary, accountId);
+      setIsLibrarySettled(true);
       const wantsTry = askedToTryRef.current || !hasSeenWelcome();
       askedToTryRef.current = false;
       if (!wantsTry || opensByLinkRef.current) return;
       // Someone who already named their own book on the homepage goes straight to it.
       if (landingWishRef.current?.book) setWelcomeOpen(true);
-      else if (loadSarvamDemoState().books.some((b) => b.id === DEMO_BOOK_ID)) startTryRef.current();
+      else if (guestLibrary.books.some((b) => b.id === DEMO_BOOK_ID)) startTryRef.current();
       return;
     }
     setSyncAccount(accountId);
@@ -4728,6 +4730,7 @@ export default function App() {
       <LandingPageView
         googleClientId={authSession.googleClientId}
         configured={authSession.configured}
+        guestOpen={authSession.guestOpen === true}
         onSignedIn={(user) => {
           askedToTryRef.current = user.provider !== 'google';
           setAuthSession((prev) => ({ ...prev, authenticated: true, user }));

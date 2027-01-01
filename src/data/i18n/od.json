@@ -261,6 +261,7 @@
  "Try a distraction": "ଧ୍ୟାନ ହଟାଇ ଚେଷ୍ଟା କରନ୍ତୁ",
  "Now switch to another tab and come back. This one is real.": "ବର୍ତ୍ତମାନ ଅନ୍ୟ ଏକ ଟ୍ୟାବ୍‌କୁ ଯାଆନ୍ତୁ ଆଉ ଫେରିଆସନ୍ତୁ। ଏହା ପ୍ରକୃତରେ କାମ କରେ।",
  "This example does not use your camera. In Mempa, the video never leaves your device.": "ଏହି ଉଦାହରଣରେ ଆପଣଙ୍କ କ୍ୟାମେରା ବ୍ୟବହାର କରାଯାଇନାହିଁ। Mempa ରେ, ଭିଡିଓ କେବେବି ଆପଣଙ୍କ ଡିଭାଇସ୍‌ରୁ ବାହାରକୁ ଯାଏ ନାହିଁ।",
+ "Sign up": "ସାଇନ୍ ଅପ୍",
  "Signing in": "ସାଇନିଂ ଇନ୍",
  "Sign-in is not available right now. Please try again later.": "ସାଇନ୍-ଇନ୍ ବର୍ତ୍ତମାନ ଉପଲବ୍ଧ ନାହିଁ। ଦୟାକରି ପରେ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
  "How it works": "ଏହା କିପରି କାମ କରେ",
@@ -287,7 +288,6 @@
  "You can see what Mempa knows": "Mempa କ'ଣ ଜାଣେ ଆପଣ ଦେଖିପାରିବେ",
  "Read it, correct it or delete it at any time.": "ଏହାକୁ ପଢନ୍ତୁ, ଠିକ୍ କରନ୍ତୁ କିମ୍ବା ଯେକୌଣସି ସମୟରେ ଡିଲିଟ୍ କରନ୍ତୁ.",
  "Main": "Main",
- "Sign up": "ସାଇନ୍ ଅପ୍",
  "Contact": "କଣ୍ଟାକ୍ଟ",
  "The reminder in this film comes from your own calendar.": "ଏହି ଫିଲ୍ମର୍ ରିମାଇଣ୍ଡର ଆପଣଙ୍କ ନିଜ କ୍ୟାଲେଣ୍ଡରରୁ ଆସିଥାଏ।",
  "The phone call in this film is part of Pro.": "ଏହି ଫିଲ୍ମର ଫୋନ୍ କଲ୍ Pro ର ଏକ ଅଂଶ।",
@@ -598,6 +598,7 @@
  "{0}% of your free talks with Mempa are left. They do not refill.": "{0}% ଫ୍ରି କଥାବାର୍ତ୍ତା Mempa ରେ ବାକି ଅଛି। ସେଗୁଡ଼ିକ ରିଫିଲ୍ ହୁଏ ନାହିଁ।",
  "Your free talks are used up. Reading, your plan and distraction detection stay free.": "ଆପଣଙ୍କ ଫ୍ରି କଥାବାର୍ତ୍ତା ସରିଯାଇଛି। ପଢ଼ିବା, ପ୍ଲାନ୍ ଏବଂ ଡିଷ୍ଟ୍ରାକ୍ସନ୍ ଡିଟେକ୍ସନ୍ ଫ୍ରି ରହିବ।",
  "{0}% of this month’s talks are left. They refill on the 1st.": "ଏହି ମାସର କଥାବାର୍ତ୍ତାର {0}% ବାକି ଅଛି। ୧ ତାରିଖରେ ସେଗୁଡ଼ିକ ରିଫିଲ୍ ହେବ।",
+ "{0} phone calls used this month.": "{0} ଫୋନ୍ କଲ୍ ଏହି ମାସରେ ବ୍ୟବହାର ହୋଇଛି।।",
  "Request an invite to Pro": "Pro ପାଇଁ ଇନଭାଇଟ୍ ରିକ୍ୱେଷ୍ଟ କରନ୍ତୁ",
  "What do you want to finish this week?": "ଏହି ସପ୍ତାହରେ ଆପଣ କ'ଣ ଶେଷ କରିବାକୁ ଚାହୁଁଛନ୍ତି?",
  "What do you want to finish next week?": "ଆସନ୍ତା ସପ୍ତାହରେ ଆପଣ କ'ଣ ଶେଷ କରିବାକୁ ଚାହୁଁଛନ୍ତି?",
@@ -1070,5 +1071,9 @@
  "This is enough to finish it.": "ଏହାକୁ ଶେଷ କରିବା ପାଇଁ ଏତିକି ଯଥେଷ୍ଟ।",
  "The time you set in your plan.": "ଆପଣଙ୍କ ପ୍ଲାନ୍‌ରେ ସେଟ୍ କରିଥିବା ସମୟ।",
  "A short part, as you asked.": "ଆପଣ କହିବା ଅନୁସାରେ, ଗୋଟିଏ ଛୋଟ ଅଂଶ।",
- "{0} phone calls used this month.": "{0} ଫୋନ୍ କଲ୍ ଏହି ମାସରେ ବ୍ୟବହାର ହୋଇଛି।।"
+ "Mempa could not open. Please try again.": "Mempa ଖୋଲ୍ ହେଇପାରିଲାନି। ଦୟାକରି ଆଉଥରେ ଚେଷ୍ଟା କରନ୍ତୁ।",
+ "Start now": "ଏବେ ଆରମ୍ଭ କରନ୍ତୁ",
+ "Start without an account": "ଆକାଉଣ୍ଟ ବିନା ଆରମ୍ଭ କରନ୍ତୁ",
+ "Everything you add stays in this browser.": "ଆପଣ ଯାହା ବି ଯୋଡ଼ିବେ, ଏହି ବ୍ରାଉଜରରେ ହିଁ ରହିବ।",
+ "Open Mempa without an account": "ଆକାଉଣ୍ଟ ବିନା Mempa ଖୋଲନ୍ତୁ"
 }

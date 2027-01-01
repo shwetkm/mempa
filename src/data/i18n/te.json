@@ -261,6 +261,7 @@
  "Try a distraction": "ట్రై ఏ డిస్ట్రాక్షన్",
  "Now switch to another tab and come back. This one is real.": "ఇప్పుడు వేరే ట్యాబ్‌కి వెళ్లి మళ్లీ రండి. ఇది రియల్.",
  "This example does not use your camera. In Mempa, the video never leaves your device.": "ఈ ఉదాహరణలో మీ camera వాడటం లేదు. Mempa లో, వీడియో ఎప్పుడూ మీ device నుండే బయటకు వెళ్లదు.",
+ "Sign up": "సైన్ అప్",
  "Signing in": "Sign in చేయడం",
  "Sign-in is not available right now. Please try again later.": "Sign-in ప్రస్తుతం అందుబాటులో లేదు. దయచేసి మళ్లీ ప్రయత్నించండి.",
  "How it works": "ఇది ఎలా పనిచేస్తుంది",
@@ -287,7 +288,6 @@
  "You can see what Mempa knows": "Mempa కి ఏం తెలుసో మీరు చూడొచ్చు",
  "Read it, correct it or delete it at any time.": "ఎప్పుడైనా దీన్ని చదవండి, సరిచేయండి లేదా డిలీట్ చేయండి.",
  "Main": "మెయిన్",
- "Sign up": "సైన్ అప్",
  "Contact": "కాంటాక్ట్",
  "The reminder in this film comes from your own calendar.": "ఈ ఫిల్మ్‌లోని రిమైండర్ మీ సొంత క్యాలెండర్ నుంచే వస్తుంది.",
  "The phone call in this film is part of Pro.": "ఈ film లోని phone call Pro లో భాగం.",
@@ -598,6 +598,7 @@
  "{0}% of your free talks with Mempa are left. They do not refill.": "{0}% మీ ఉచిత Mempa కాల్స్ మిగిలి ఉన్నాయి. అవి మళ్లీ రీఫిల్ అవ్వవు.",
  "Your free talks are used up. Reading, your plan and distraction detection stay free.": "మీ ఫ్రీ టాక్స్ అయిపోయాయి. రీడింగ్, మీ ప్లాన్ మరియు డిస్ట్రాక్షన్ డిటెక్షన్ ఫ్రీగా ఉంటాయి.",
  "{0}% of this month’s talks are left. They refill on the 1st.": "ఈ నెల టాక్స్‌లో {0}% మిగిలి ఉన్నాయి. అవి 1వ తేదీన రీఫిల్ అవుతాయి.",
+ "{0} phone calls used this month.": "{0} ఈ నెల ఫోన్ కాల్స్ వాడారు.",
  "Request an invite to Pro": "ప్రో కి ఇన్వైట్ రిక్వెస్ట్ చేయండి",
  "What do you want to finish this week?": "ఈ వారం మీరు ఏది పూర్తి చేయాలనుకుంటున్నారు?",
  "What do you want to finish next week?": "వచ్చే వారం మీరు ఏది పూర్తి చేయాలనుకుంటున్నారు?",
@@ -1070,5 +1071,9 @@
  "This is enough to finish it.": "దీన్ని పూర్తి చేయడానికి ఇంత సరిపోతుంది.",
  "The time you set in your plan.": "మీరు మీ ప్లాన్‌లో సెట్ చేసిన సమయం.",
  "A short part, as you asked.": "మీరు అడిగినట్లుగా ఒక చిన్న భాగం.",
- "{0} phone calls used this month.": "{0} ఈ నెల ఫోన్ కాల్స్ వాడారు."
+ "Everything you add stays in this browser.": "మీరు యాడ్ చేసేదంతా ఈ బ్రౌజర్‌లోనే ఉంటుంది.",
+ "Open Mempa without an account": "అకౌంట్ లేకుండా Mempa ఓపెన్ చేయండి",
+ "Mempa could not open. Please try again.": "Mempa ఓపెన్ అవ్వలేదు. దయచేసి మళ్లీ ప్రయత్నించండి.",
+ "Start now": "ఇప్పుడే స్టార్ట్ చేయండి",
+ "Start without an account": "అకౌంట్ లేకుండా స్టార్ట్ చేయండి"
 }

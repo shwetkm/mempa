@@ -11,6 +11,8 @@ export type AuthSessionState = {
   configured: boolean;
   googleClientId: string | null;
   user: AuthUser | null;
+  /** This copy of Mempa lets people in without an account */
+  guestOpen?: boolean;
 };
 
 const PREVIEW_USER_KEY = 'mempa_preview_auth_user_v1';
@@ -77,6 +79,7 @@ export async function fetchAuthSession(): Promise<AuthSessionState> {
         configured: Boolean(googleClientId),
         googleClientId,
         user: null,
+        guestOpen: data.guestOpen === true,
       };
     }
   } catch {
@@ -103,6 +106,19 @@ export async function verifyGoogleCredential(credential: string): Promise<AuthUs
   if (!res.ok || !data.authenticated || !data.user) {
     throw new Error(data.error || 'Google sign-in verification failed.');
   }
+  return data.user as AuthUser;
+}
+
+/** Lets someone in without an account, where the server allows it. */
+export async function enterAsGuest(): Promise<AuthUser> {
+  const res = await fetch(`${apiBase()}/api/auth/demo`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ guest: true }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.user) throw new Error('Guest entry is closed.');
   return data.user as AuthUser;
 }
 

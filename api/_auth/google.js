@@ -3,6 +3,7 @@ import {
   clearSessionCookie,
   createSessionToken,
   getVerifiedSession,
+  isGuestOpen,
   setSessionCookie,
 } from '../_lib/authSession.js';
 
@@ -29,6 +30,7 @@ export default async function handler(req, res) {
       authenticated: Boolean(session),
       googleClientId: googleClientId || null,
       configured: Boolean(googleClientId),
+      guestOpen: isGuestOpen(),
       user: session
         ? {
             id: session.sub,

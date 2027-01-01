@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, Loader2 } from 'lucide-react';
-import type { AuthUser } from '../lib/googleAuth';
+import { enterAsGuest, type AuthUser } from '../lib/googleAuth';
 import { landingCopy } from '../data/landingCopy';
 import { AUDIENCE_PATH, audienceOf } from '../lib/audience';
 import { LANGUAGES } from '../lib/languages';
@@ -23,6 +23,8 @@ import { SignUpDialog } from './SignUpDialog';
 type LandingPageViewProps = {
   googleClientId: string | null;
   configured: boolean;
+  /** No account is needed here: one tap opens the app */
+  guestOpen: boolean;
   onSignedIn: (user: AuthUser) => void;
 };
 
@@ -37,7 +39,7 @@ function JumpLink({ to, children }: { to: string; children: ReactNode }) {
   );
 }
 
-export function LandingPageView({ googleClientId, configured, onSignedIn }: LandingPageViewProps) {
+export function LandingPageView({ googleClientId, configured, guestOpen, onSignedIn }: LandingPageViewProps) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -57,7 +59,27 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
     </div>
   );
 
-  const googleButton = configured && googleClientId ? (
+  const startAsGuest = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      onSignedIn(await enterAsGuest());
+    } catch {
+      setError(t('Mempa could not open. Please try again.', 'Mempa nahi khul paayi. Phir koshish karo.'));
+      setBusy(false);
+    }
+  };
+  const startLabel = guestOpen ? t('Start now', 'Abhi shuru karo') : t('Sign up', 'Sign up');
+  const begin = () => (guestOpen ? void startAsGuest() : setIsSigningUp(true));
+
+  const googleButton = guestOpen ? (
+    <div className="lp-guest">
+      <button type="button" className="btn btn-primary lp-cta" disabled={busy} onClick={() => void startAsGuest()}>
+        {t('Start without an account', 'Bina account ke shuru karo')}
+      </button>
+      <p className="lp-note">{t('Everything you add stays in this browser.', 'Jo bhi daaloge, isi browser mein rahega.')}</p>
+    </div>
+  ) : configured && googleClientId ? (
     <div className="lp-google">
       <GoogleButton clientId={googleClientId} onSignedIn={onSignedIn} onBusy={setBusy} onError={setError} />
       {busy && <Loader2 size={18} className="spin" aria-label={t('Signing in', 'Sign in ho raha hai')} />}
@@ -115,8 +137,8 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
           <RegionFlags />
           {(!isUs || lang !== 'en') && <LangToggle />}
           {isExams ? (
-            <button type="button" className="btn btn-primary" onClick={() => setIsSigningUp(true)}>
-              {t('Sign up', 'Sign up')}
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={begin}>
+              {startLabel}
             </button>
           ) : (
             <a className="btn btn-primary" href={copy.pilot.link}>
@@ -214,8 +236,8 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
         {isExams && (
           <LandingPricing
             startButton={
-              <button type="button" className="btn lp-cta" onClick={() => setIsSigningUp(true)}>
-                {t('Sign up', 'Sign up')}
+              <button type="button" className="btn lp-cta" disabled={busy} onClick={begin}>
+                {startLabel}
               </button>
             }
           />
@@ -256,8 +278,8 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
           ) : (
             <>
               <div className="lp-close-actions">{pilotButton}</div>
-              <button type="button" className="recall-link" onClick={() => setIsSigningUp(true)}>
-                {t('Already have an account? Sign in', 'Account hai? Sign in karo')}
+              <button type="button" className="recall-link" disabled={busy} onClick={begin}>
+                {guestOpen ? t('Open Mempa without an account', 'Bina account ke Mempa kholo') : t('Already have an account? Sign in', 'Account hai? Sign in karo')}
               </button>
             </>
           )}
