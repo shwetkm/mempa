@@ -1,18 +1,26 @@
 import { localeOf } from '../lib/region';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { BookOpen, Check, Mic, Minus, Plus } from 'lucide-react';
 import type { Book, ReadingPlannerSettings } from '../types/mempa';
 import { detectIndicScriptClass } from '../lib/indicTypography';
 import { shortTitle } from '../lib/mempaCall';
 import { fromKey, type GoalWeek, type PlanDay, type ReadingPlan } from '../lib/readingPlan';
-import { MAX_SESSION, MIN_SESSION } from '../lib/sessionPlan';
+import { MIN_SESSION } from '../lib/sessionPlan';
 import { useT, useUiLang } from '../lib/uiText';
 import { BookThumb } from './BookThumb';
 import { PlanGoals } from './PlanGoals';
 import { PlanPicker, type PickRequest } from './PlanPicker';
 
 type Line = [en: string, hinglish: string];
+export type PlanSpan = 'goals' | 'days' | 'chapters';
 type PlannerViewProps = {
+  /** The exam, or an invitation to set one */
+  exam: ReactNode;
+  /** Every chapter of the syllabus. Only with an exam. */
+  chapters: ReactNode | null;
+  span: PlanSpan;
+  onSpan: (span: PlanSpan) => void;
+  maxMinutes: number;
   plan: ReadingPlan;
   weeks: GoalWeek[];
   /** Everything unfinished that can be planned, best first */
@@ -45,6 +53,11 @@ type PlannerViewProps = {
 
 /** The whole shelf, spread over the days ahead. */
 export function PlannerView({
+  exam,
+  chapters,
+  span: asked,
+  onSpan: setSpan,
+  maxMinutes,
   plan,
   weeks,
   books,
@@ -68,7 +81,7 @@ export function PlannerView({
 }: PlannerViewProps) {
   const t = useT();
   const lang = useUiLang();
-  const [span, setSpan] = useState<'goals' | 'days'>('goals');
+  const span = asked === 'chapters' && !chapters ? 'goals' : asked;
   const [request, setRequest] = useState<PickRequest | null>(null);
 
   const locale = localeOf(lang);
@@ -81,7 +94,9 @@ export function PlannerView({
   const week = plan.days.slice(0, 7);
   const top = books.find((b) => b.id === settings.top) || null;
   const weekdayMinutes = settings.minutesPerDay ?? learned.weekday;
-  const setMinutes = (by: number) => onChange({ minutesPerDay: Math.min(MAX_SESSION * sittings, Math.max(MIN_SESSION, weekdayMinutes + by)) });
+  // One minute at a time would take all day for someone studying for hours.
+  const step = weekdayMinutes >= 60 ? 15 : 1;
+  const setMinutes = (by: number) => onChange({ minutesPerDay: Math.min(maxMinutes, Math.max(MIN_SESSION, weekdayMinutes + by)) });
   const toggleDay = (day: number) => {
     const next = settings.daysOff.includes(day) ? settings.daysOff.filter((d) => d !== day) : [...settings.daysOff, day];
     if (next.length < 7) onChange({ daysOff: next });
@@ -110,6 +125,8 @@ export function PlannerView({
         <button type="button" className="btn btn-primary" onClick={onAdd}>
           <Plus size={16} aria-hidden="true" /> {t('Add something to read', 'Kuch padhne ke liye daalo')}
         </button>
+        {exam}
+        {chapters}
       </div>
     );
   }
@@ -144,10 +161,19 @@ export function PlannerView({
           <button type="button" aria-pressed={span === 'days'} onClick={() => setSpan('days')}>
             {t('Day by day', 'Din ke hisaab se')}
           </button>
+          {chapters && (
+            <button type="button" aria-pressed={span === 'chapters'} onClick={() => setSpan('chapters')}>
+              {t('Chapters', 'Chapters')}
+            </button>
+          )}
         </div>
       </header>
 
-      {span === 'goals' ? (
+      {exam}
+
+      {span === 'chapters' ? (
+        chapters
+      ) : span === 'goals' ? (
         <PlanGoals
           plan={plan}
           weeks={weeks}
@@ -235,15 +261,15 @@ export function PlannerView({
           <div>
             <h3>{t('Minutes a day', 'Roz kitne minute')}</h3>
             <div className="plan-minutes">
-              <button type="button" onClick={() => setMinutes(-1)} disabled={weekdayMinutes <= MIN_SESSION} aria-label={t('One minute less', 'Ek minute kam')}>
+              <button type="button" onClick={() => setMinutes(-step)} disabled={weekdayMinutes <= MIN_SESSION} aria-label={step === 1 ? t('One minute less', 'Ek minute kam') : t('15 minutes less', '15 minute kam')}>
                 <Minus size={16} aria-hidden="true" />
               </button>
               <output>{weekdayMinutes}</output>
-              <button type="button" onClick={() => setMinutes(1)} disabled={weekdayMinutes >= MAX_SESSION * sittings} aria-label={t('One minute more', 'Ek minute zyada')}>
+              <button type="button" onClick={() => setMinutes(step)} disabled={weekdayMinutes >= maxMinutes} aria-label={step === 1 ? t('One minute more', 'Ek minute zyada') : t('15 minutes more', '15 minute zyada')}>
                 <Plus size={16} aria-hidden="true" />
               </button>
             </div>
-            {sittings > 1 && <p>{t(`About ${Math.max(MIN_SESSION, Math.round(weekdayMinutes / sittings))} minutes at each of your ${sittings} reading times.`, `Aapke ${sittings} reading time mein har baar lagbhag ${Math.max(MIN_SESSION, Math.round(weekdayMinutes / sittings))} minute.`)}</p>}
+            {sittings > 1 && weekdayMinutes / sittings <= 45 && <p>{t(`About ${Math.max(MIN_SESSION, Math.round(weekdayMinutes / sittings))} minutes at each of your ${sittings} reading times.`, `Aapke ${sittings} reading time mein har baar lagbhag ${Math.max(MIN_SESSION, Math.round(weekdayMinutes / sittings))} minute.`)}</p>}
             {settings.minutesPerDay === null ? (
               <p>
                 {learned.weekend !== learned.weekday

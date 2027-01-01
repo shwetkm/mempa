@@ -236,7 +236,7 @@ export function loadMempaState(unsaved?: string): MempaReadState {
     for (const ev of [...resolvedEvents].sort(
       (a, b) => (Date.parse(b.reviewedAt) || 0) - (Date.parse(a.reviewedAt) || 0),
     )) {
-      if (!latestEventByBook.has(ev.bookId)) latestEventByBook.set(ev.bookId, ev);
+      if (!ev.isSelfChecked && !latestEventByBook.has(ev.bookId)) latestEventByBook.set(ev.bookId, ev);
     }
     const evidenceBackedBooks = normalizedBooks.map((book) => {
       const latestEv = latestEventByBook.get(book.id);

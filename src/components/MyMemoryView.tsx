@@ -46,9 +46,11 @@ import { buildLivingThemes, exportMemoryAsMarkdown } from '../lib/memoryThemes';
 import { formatTimestamp } from '../lib/srs';
 import { useT } from '../lib/uiText';
 import { PlanMemory } from './PlanMemory';
+import type { ChapterReview } from '../lib/revision';
 import { RememberedIdeas } from './RememberedIdeas';
 
 type MyMemoryViewProps = {
+  reviews: ChapterReview[];
   planner: ReadingPlannerSettings;
   onChangePlanner: (change: (prev: ReadingPlannerSettings) => ReadingPlannerSettings) => void;
   onOpenPlan: () => void;
@@ -106,6 +108,7 @@ export function MyMemoryView({
   startOpen,
   onLeave,
   onSayAgain,
+  reviews,
   books,
   collections,
   recalls,
@@ -327,7 +330,7 @@ export function MyMemoryView({
         <h1>{t('What I remember', 'Mujhe kya yaad hai')}</h1>
         <p>{t('Ideas you explained yourself, in your own words.', 'Woh baatein jo aapne khud samjhayi, apne shabdon mein.')}</p>
       </header>
-      <RememberedIdeas recalls={recalls} books={books} onSayAgain={onSayAgain} onOpenBook={onOpenBook} />
+      <RememberedIdeas recalls={recalls} books={books} reviews={reviews} onSayAgain={onSayAgain} onOpenBook={onOpenBook} />
 
       <details ref={aboutRef} className="memory-about">
         <summary>{t('What Mempa knows about you', 'Mempa aapke baare mein kya jaanti hai')}</summary>

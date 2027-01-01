@@ -95,7 +95,7 @@ import {
   RHYTHM_MEMORY_ID,
   SHORT_PART_REASON,
   shouldRing,
-  MIN_SESSION,
+  MAX_SESSION, MIN_SESSION,
   type SessionPlan,
 } from './lib/sessionPlan';
 import { MEMPA_VOICE, toCode } from './lib/languages';
@@ -119,7 +119,13 @@ import {
   getBookActiveChapter,
   todayKey,
 } from './lib/gamification';
-import { isBookDueNow, RECALL_PASS_THRESHOLD } from './lib/srs';
+import { RECALL_PASS_THRESHOLD } from './lib/srs';
+import { chapterReviews, gapAfterAnswer, gapBeforeExam, nextDueAt } from './lib/revision';
+import { examBooks, examChapters, examDates, examPace, markChapter, withChapterNames } from './lib/exam';
+import { ExamDialog } from './components/ExamDialog';
+import { ExamCard, ExamInvite } from './components/ExamCard';
+import { ChapterList } from './components/ChapterList';
+import type { PlanSpan } from './components/PlannerView';
 import { PrimaryNavShell } from './components/PrimaryNavShell';
 import { TodayView } from './components/TodayView';
 import { BookshelfView } from './components/BookshelfView';
@@ -130,6 +136,7 @@ import { ReadyDialog } from './components/ReadyDialog';
 import { LandingPageView } from './components/LandingPageView';
 import { executeVoiceAgentTools } from './lib/voiceAgentTools';
 import { indexPdfInBackground } from './lib/pdfExtract';
+import { withPdfText } from './lib/pageParts';
 import {
   fetchAuthSession,
   signOutAuth,
@@ -172,7 +179,7 @@ import { PutOffDialog, type PutOffAnswer } from './components/PutOffDialog';
 import { minutesLeftNow } from './lib/minutesLeft';
 import { getCallTimes, withTime } from './lib/callTimes';
 import { clearOpenSitting, keepOpenSitting, takeOpenSitting } from './lib/openSitting';
-import { buildReadingPlan, dateKey, fromKey, groupGoals, minutesThatFit, isPuttingOff, learnDailyMinutes, NO_PLANNER, PUT_OFF_LIMIT, SHORT_PART, suggestDayOff } from './lib/readingPlan';
+import { buildReadingPlan, dateKey, fromKey, groupGoals, MAX_STUDY_DAY, minutesThatFit, isPuttingOff, learnDailyMinutes, NO_PLANNER, PUT_OFF_LIMIT, SHORT_PART, suggestDayOff } from './lib/readingPlan';
 import { AddBookDialog, type ImportSourceTab } from './components/AddBookDialog';
 import { callLine } from './lib/mempaCall';
 import { setFullScreen, useFullScreen } from './lib/fullScreen';
@@ -754,7 +761,12 @@ export default function App() {
   };
 
   const activeBook = state.books.find((b) => b.id === activeBookId) || state.books[0];
-  const dueCount = state.books.filter((b) => isBookDueNow(b)).length;
+  const exam = state.readingPlanner?.exam || null;
+  const examDate = exam?.date || null;
+  const reviews = chapterReviews({ books: state.books, events: state.reviewEvents || [], examDate });
+  const dueCount = reviews.filter((r) => r.isDue).length;
+  const [isExamOpen, setExamOpen] = useState(false);
+  const [planSpan, setPlanSpan] = useState<PlanSpan>('goals');
   const coachPreferences: CoachPreferences = {
     ...DEFAULT_COACH_PREFERENCES,
     ...(state.coachPreferences || {}),
@@ -1781,7 +1793,7 @@ export default function App() {
             const latestEv = nextEvents
               .filter((e) => e.bookId === b.id)
               .sort((a, x) => (Date.parse(x.reviewedAt) || 0) - (Date.parse(a.reviewedAt) || 0))[0];
-            return { ...b, retentionPct: latestEv ? latestEv.retentionPct : null };
+            return { ...b, retentionPct: latestEv ? latestEv.retentionPct : null, dueAt: nextDueAt(b, nextEvents, prev.readingPlanner?.exam?.date) };
           })
         : prev.books;
       return {
@@ -2228,7 +2240,8 @@ export default function App() {
           retentionPct: session.retentionPct,
           nextReviewDays: session.nextReviewDays,
           lastReviewedAt: nowIso,
-          dueAt,
+          // The chapter that comes up first, which need not be this one
+          dueAt: nextDueAt(b, [newEvent, ...(prev.reviewEvents || [])], prev.readingPlanner?.exam?.date) || dueAt,
           dueForRecall: false,
           chapters: b.chapters.map((ch) =>
             ch.title === session.chapterTitle && passed ? { ...ch, mastered: true } : ch,
@@ -2264,6 +2277,39 @@ export default function App() {
       };
     });
   };
+
+  /** An answer that was wrong, or a chapter the reader judged for themselves. It decides when the chapter comes back. */
+  const addReview = (review: Pick<ReviewEvent, 'bookId' | 'userResponse' | 'passed' | 'intervalAfterDays'> & Partial<ReviewEvent>) =>
+    setState((prev) => {
+      const event: ReviewEvent = {
+        id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        reviewSurface: 'chapter_recall',
+        inputModality: 'text',
+        retentionPct: review.passed ? RECALL_PASS_THRESHOLD : 20,
+        reviewedAt: new Date().toISOString(),
+        ...review,
+      };
+      const reviewEvents = [event, ...(prev.reviewEvents || [])];
+      return {
+        ...prev,
+        reviewEvents,
+        books: prev.books.map((b) =>
+          b.id === event.bookId
+            ? { ...b, dueForRecall: false, dueAt: nextDueAt(b, reviewEvents, prev.readingPlanner?.exam?.date), ...(event.isSelfChecked ? {} : { retentionPct: event.retentionPct }) }
+            : b,
+        ),
+      };
+    });
+  const lastReview = (bookId: string, chapterTitle: string) => reviews.find((r) => r.book.id === bookId && r.event.chapterOrSection === chapterTitle)?.event || null;
+  const handleSelfCheck = (bookId: string, chapterId: string, isKnown: boolean) => {
+    const title = state.books.find((b) => b.id === bookId)?.chapters.find((c) => c.id === chapterId)?.title;
+    if (!title) return;
+    const last = lastReview(bookId, title);
+    const days = isKnown ? gapBeforeExam(gapAfterAnswer(last, Math.min(30, (last?.intervalAfterDays || 1) * 2 + 1)), new Date(), examDate) : 1;
+    addReview({ bookId, chapterOrSection: title, userResponse: '', passed: isKnown, intervalAfterDays: days, isSelfChecked: true, reviewSurface: 'scheduled_checkin' });
+    enqueueNotice(days === 1 ? t('Mempa will ask you again tomorrow', 'Mempa kal phir poochhegi') : t(`Mempa will ask you again in ${days} days`, `Mempa ${days} din baad phir poochhegi`));
+  };
+  const changeBook = (bookId: string, change: (book: Book) => Book) => setState((prev) => ({ ...prev, books: prev.books.map((b) => (b.id === bookId ? change(b) : b)) }));
 
   const handleCompleteBlitzTurn = (params: {
     bookId: string;
@@ -2412,13 +2458,11 @@ export default function App() {
               ...prev,
               books: prev.books.map((b) => {
                 if (b.id !== added.id) return b;
-                const nextChapters = chapters && chapters.length >= 2 ? chapters : b.chapters;
                 return {
                   ...b,
                   pdfPageCount: pageCount,
                   totalPages: pageCount,
-                  blocks: blocks.length > b.blocks.length ? blocks : b.blocks,
-                  chapters: nextChapters,
+                  ...withPdfText(b, blocks, chapters),
                   minutesLeft: b.progressPct === 0 ? estimatedMinutes : b.minutesLeft,
                 };
               }),
@@ -2436,6 +2480,29 @@ export default function App() {
 
     // The Add dialog has its own "Added" screen, and Today asks for a daily time next.
     if (!stamped[0].finished && !addBookState.open) setReadyBookId(stamped[0].id);
+  };
+
+  /** For a PDF added before Mempa looked for chapters, or whose list of chapters was not found */
+  const handleFindChapters = async (book: Book) => {
+    if (!book.pdfStorageKey) return;
+    enqueueNotice(t('Looking for the chapters', 'Chapters dhoondh rahi hoon'));
+    setState((prev) => ({ ...prev }));
+    let found = 0;
+    const isRead = await indexPdfInBackground({
+      pdfStorageKey: book.pdfStorageKey,
+      onComplete: ({ pageCount, blocks, chapters }) => {
+        found = chapters?.length || 0;
+        changeBook(book.id, (b) => ({ ...b, pdfPageCount: pageCount, totalPages: pageCount, ...withPdfText(b, blocks, chapters) }));
+      },
+    });
+    enqueueNotice(
+      found > 1
+        ? t(`${found} chapters found`, `${found} chapters mile`)
+        : isRead
+          ? t('No chapters found in this PDF', 'Is PDF mein chapters nahi mile')
+          : t('This PDF could not be read here. Open Mempa on the device where you added it.', 'Yeh PDF yahan nahi khuli. Jis device par daali thi, wahan Mempa kholo.'),
+    );
+    setState((prev) => ({ ...prev }));
   };
 
   const handleAppendChapter = (
@@ -3551,7 +3618,7 @@ export default function App() {
     if (planner.short?.includes(book.id) && !hasDate && suggested.minutes > SHORT_PART) return { ...suggested, minutes: SHORT_PART, reason: SHORT_PART_REASON };
     if (planner.minutesPerDay === null || suggested.minutes === Math.ceil(book.minutesLeft)) return suggested;
     // A length the reader set in their plan is theirs. Mempa only stops where the book does.
-    const each = Math.max(MIN_SESSION, Math.round(planner.minutesPerDay / sittingsADay));
+    const each = Math.min(MAX_SESSION, Math.max(MIN_SESSION, Math.round(planner.minutesPerDay / sittingsADay)));
     return { ...suggested, minutes: Math.min(each, Math.max(3, Math.ceil(book.minutesLeft || each))), reason: PLANNED_MINUTES_REASON };
   };
 
@@ -3577,7 +3644,14 @@ export default function App() {
   const daySittings = statedLimit === null ? sittingsADay : 1;
   const dayMinutes = { weekday: learnedMinutes.weekday * daySittings, weekend: learnedMinutes.weekend * daySittings };
   const minutesReadToday = getLastSevenDays(state.readingSessions || [], guidedSessions)[6].minutes;
+  const syllabus = exam ? examBooks(state.books, exam, DEMO_BOOK_ID) : [];
+  const syllabusChapters = examChapters(syllabus, reviews);
+  const isExamAhead = Boolean(examDate && examDate > dateKey(new Date()));
+  const lastRead: Record<string, string> = {};
+  for (const s of guidedSessions) if (s.startedAt > (lastRead[s.bookId] || '')) lastRead[s.bookId] = s.startedAt;
   const planParams = (excludeId?: string) => ({
+    exam: exam && isExamAhead ? { bookIds: syllabus.map((b) => b.id), readBy: examDates(exam).readBy } : null,
+    lastRead,
     ranked: rankBooks({ ...pickParams, excludeId }),
     commitments: pickParams.commitments,
     settings: planner,
@@ -3899,7 +3973,8 @@ export default function App() {
         ...prev,
         goal: { ...prev.goal, ritualTime: next.times[0], callTimes: next.times },
         // Another reading time means more reading that day, not shorter sittings.
-        ...(perDay && after !== before ? { readingPlanner: { ...prev.readingPlanner!, minutesPerDay: Math.max(MIN_SESSION, Math.round(perDay / before)) * after } } : {}),
+        // With an exam, the hours are for the whole day, however many times Mempa calls.
+        ...(perDay && after !== before && !prev.readingPlanner?.exam ? { readingPlanner: { ...prev.readingPlanner!, minutesPerDay: Math.max(MIN_SESSION, Math.round(perDay / before)) * after } } : {}),
       };
     });
     handleSaveCoachPreferences({
@@ -4107,6 +4182,34 @@ export default function App() {
     return `${now} Daily call: ${dailyCall.enabled ? `on at ${callTimes.join(', ')}` : 'off'}. Phone: ${phoneCall.status?.saved?.daily ? 'rings daily' : phoneCall.status?.canSave && !hasDeclinedCalls() ? 'number needed' : 'not used'}. Last sittings: ${sittings || 'none yet'}.`;
   };
 
+  const pace = exam ? examPace({ exam, books: syllabus, settings: planner, minutes: dayMinutes, minutesReadToday }) : null;
+  /** So that Mempa talks about the same exam the reader sees */
+  const describeExam = (): string[] => {
+    if (!exam || !pace || pace.state === 'over') return [];
+    const read = syllabusChapters.filter((c) => c.isRead).length;
+    const revise = syllabusChapters.filter((c) => c.state === 'weak' || c.state === 'due').slice(0, 4).map((c) => `"${c.chapter.title.slice(0, 40)}"`);
+    return [
+      `EXAM: "${exam.name}" on ${exam.date}, ${pace.daysLeft} days left. ${read} of ${syllabusChapters.length} chapters read.` +
+        (pace.finishOn ? ` At this pace the reading ends on ${pace.finishOn}.` : pace.state === 'late' ? ' At this pace it will not all be read in time.' : '') +
+        (pace.minutesNeeded ? ` ${pace.minutesNeeded} minutes a day would fit.` : '') +
+        (revise.length ? ` To revise: ${revise.join(', ')}.` : ''),
+    ];
+  };
+  const formatShort = (day: Date) => new Intl.DateTimeFormat(localeOf(uiLang), { day: 'numeric', month: 'short' }).format(day);
+  const examCard = {
+    exam,
+    pace: pace!,
+    chapters: syllabusChapters,
+    formatDay: (date: string) => formatShort(fromKey(date)),
+    onChange: () => setExamOpen(true),
+    onMinutes: (minutesPerDay: number) => savePlanner((prev) => ({ ...prev, minutesPerDay })),
+    onAdd: () => setAddBookState({ open: true, mode: 'pdf' as const, targetBookId: 'new' }),
+  };
+  const openChapters = () => {
+    setPlanSpan('chapters');
+    setActiveTab('plan');
+  };
+
   const hiddenAgentSignals = computeHiddenAgentSignals({
     books: state.books,
     commitments: state.readingCommitments || [],
@@ -4158,9 +4261,9 @@ export default function App() {
             ? callLine('You can add your own books right after this short story. Shall we start it?', 'इस छोटी कहानी के बाद आप अपनी किताबें जोड़ सकते हैं। शुरू करें?', call.lang)
             : callLine('You can add your own books right after this short story.', 'इस छोटी कहानी के बाद आप अपनी किताबें जोड़ सकते हैं।', call?.lang || 'en'),
       todayPick: isTrying ? undefined : describePick(todayPick),
-      weekPlan: isTrying ? undefined : readingPlan.days
+      weekPlan: isTrying ? undefined : [...describeExam(), ...readingPlan.days
         .slice(0, 7)
-        .map((d) => `${d.date} ${fromKey(d.date).toLocaleDateString('en-IN', { weekday: 'short' })}: ${d.isOff ? 'day off' : d.isDone ? 'done' : d.items.map((x) => `"${x.book.title.slice(0, 50)}" ${x.minutes} min${x.finishes ? ', finishes it' : ''}`).join(' + ') || 'nothing left'}`)
+        .map((d) => `${d.date} ${fromKey(d.date).toLocaleDateString('en-IN', { weekday: 'short' })}: ${d.isOff ? 'day off' : d.isDone ? 'done' : d.items.map((x) => `"${x.book.title.slice(0, 50)}" ${x.minutes} min${x.finishes ? ', finishes it' : ''}`).join(' + ') || 'nothing left'}`)]
         .concat(state.books.filter((b) => b.id === planner.top && !b.finished && !b.archived).map((b) => `TOP PRIORITY: "${b.title.slice(0, 50)}" (bookId="${b.id}")`))
         .concat(
           (planner.putOff || [])
@@ -4197,6 +4300,7 @@ export default function App() {
         currentSurface: currentVoiceSurface,
         focusBook,
         recentUserText,
+        maxMinutesADay: isExamAhead ? MAX_STUDY_DAY : undefined,
         getPlanDefaults: (book) => {
           const d = computeSmartCommitmentDefaults({
             book,
@@ -4244,7 +4348,7 @@ export default function App() {
           // After this turn's state has settled, so the question is the next thing said.
           window.setTimeout(() => {
             if (activeSession?.bookId === bookId) mempaCall.finishReading({ always: true });
-            else mempaCall.beginRecall(bookId, { voice: modality === 'voice' });
+            else mempaCall.beginRecall(bookId, { voice: modality === 'voice', chapterId: reviews.find((r) => r.isDue && r.book.id === bookId)?.chapter.id });
           }, 0);
         },
         onOpenBook: (bookId, autoListen, jump) => {
@@ -4550,6 +4654,10 @@ export default function App() {
       handleSaveRecallSession(session, 'chapter_recall');
       triggerBackgroundMemoryAutoLearn(session);
     },
+    onMissedRecall: ({ bookId, chapterTitle, question, answer, isSpoken, missed }) =>
+      addReview({ bookId, chapterOrSection: chapterTitle, promptQuestion: question, userResponse: answer, inputModality: isSpoken ? 'voice' : 'text', missedNuance: missed, passed: false, intervalAfterDays: 1 }),
+    lastReview,
+    fitGap: (days) => gapBeforeExam(days, new Date(), examDate),
     onSaveNote: (bookId, question, answer, chapterTitle) =>
       handleAddNote(bookId, 'reflection-journal', `Q: ${question}\n${answer}`, { chapterOrSection: chapterTitle }),
     onSaveQuestions: handleSaveIntelligentQuestions,
@@ -4759,6 +4867,10 @@ export default function App() {
               weeklyReflections={state.weeklyReflections || []}
               onSaveWeeklyReflection={handleSaveWeeklyReflection}
               pick={todayPick}
+              exam={{ ...examCard, onOpenChapters: openChapters }}
+              reviews={reviews}
+              onSelfCheck={handleSelfCheck}
+              minutesPlanned={isExamAhead ? planner.minutesPerDay : null}
               nextUp={(() => {
                 const day = readingPlan.days.slice(1).find((d) => d.items.length > 0);
                 return day ? { title: day.items[0].book.title, day: describeDay(day.date), isTomorrow: day === readingPlan.days[1] } : null;
@@ -4803,7 +4915,7 @@ export default function App() {
               }
               onInterruptVoice={() => void voiceCompanion.interrupt()}
               onRetryVoice={() => void voiceCompanion.retryLastTurn()}
-              onStartRecall={(b) => mempaCall.beginRecall(b.id, { voice: true })}
+              onStartRecall={(b, chapterId) => mempaCall.beginRecall(b.id, { chapterId, voice: true })}
               onSnoozeRecall={handleSnoozeRecall}
               onOpenReviewMore={handleOpenReviewMore}
               onOpenAssistantForBook={handleOpenAssistantForBook}
@@ -4820,6 +4932,32 @@ export default function App() {
 
           {activeTab === 'plan' && (
             <PlannerView
+              exam={exam ? <ExamCard {...examCard} exam={exam} /> : <ExamInvite onOpen={() => setExamOpen(true)} />}
+              chapters={
+                exam ? (
+                  <ChapterList
+                    chapters={syllabusChapters}
+                    formatDay={formatShort}
+                    onOpen={(book, chapterId) => {
+                      handleOpenBook(book.id);
+                      handleSelectChapter(book.id, chapterId);
+                    }}
+                    onExplain={(book, chapterId) => mempaCall.beginRecall(book.id, { chapterId, voice: true })}
+                    onMark={(bookId, chapterId, isRead) => changeBook(bookId, (b) => markChapter(b, chapterId, isRead))}
+                    onSelfCheck={handleSelfCheck}
+                    onNameChapters={(bookId, text) => {
+                      const book = state.books.find((b) => b.id === bookId);
+                      const named = book && withChapterNames(book, text);
+                      if (named) changeBook(bookId, (b) => withChapterNames(b, text) || b);
+                      return Boolean(named);
+                    }}
+                    onFindChapters={(book) => void handleFindChapters(book)}
+                  />
+                ) : null
+              }
+              span={planSpan}
+              onSpan={setPlanSpan}
+              maxMinutes={isExamAhead ? MAX_STUDY_DAY : MAX_SESSION * sittingsADay}
               plan={readingPlan}
               weeks={groupGoals(planParams(), readingPlan)}
               books={(() => {
@@ -5006,6 +5144,7 @@ export default function App() {
 
           {activeTab === 'memory' && (
             <MyMemoryView
+              reviews={reviews}
               planner={planner}
               onChangePlanner={savePlanner}
               onOpenPlan={() => setActiveTab('plan')}
@@ -5092,6 +5231,24 @@ export default function App() {
         onApplyDecisions={handleApplyBacklogDecisions}
         onOpenCommitment={(book) => setPlanBookId(book.id)}
         onOpenTalk={() => openMempa()}
+      />
+
+      <ExamDialog
+        open={isExamOpen}
+        exam={exam}
+        minutesPerDay={planner.minutesPerDay}
+        books={state.books.filter((b) => !b.archived && b.id !== DEMO_BOOK_ID)}
+        formatDay={(date) => formatShort(fromKey(date))}
+        onSave={(next, minutesPerDay) => {
+          savePlanner((prev) => ({ ...prev, exam: next, minutesPerDay }));
+          setExamOpen(false);
+        }}
+        onRemove={() => {
+          // Hours a day were chosen for the exam, so they go with it.
+          savePlanner((prev) => ({ ...prev, exam: null, minutesPerDay: null }));
+          setExamOpen(false);
+        }}
+        onClose={() => setExamOpen(false)}
       />
 
       <BookPlanDialog
@@ -5284,6 +5441,7 @@ export default function App() {
           if (accountId && claimOldLibrary()) showLibrary(loadMempaState(), accountId);
           setOldBooks(0);
         }}
+        onExam={exam ? undefined : () => setExamOpen(true)}
         onTalk={() => {
           openMempa('', true);
           void voiceCompanion.askProactivelyAndListen(

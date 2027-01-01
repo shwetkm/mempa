@@ -1,17 +1,18 @@
 import { useMemo, useState } from 'react';
 import { BookOpen, Eye, Mic } from 'lucide-react';
 import type { Book, RecallSession } from '../types/mempa';
-import { isBookDueNow, RECALL_PASS_THRESHOLD } from '../lib/srs';
+import type { ChapterReview } from '../lib/revision';
+import { RECALL_PASS_THRESHOLD } from '../lib/srs';
 import { detectIndicScriptClass } from '../lib/indicTypography';
 import { useT } from '../lib/uiText';
 
 export type RememberedIdea = { recall: RecallSession; book: Book | null; attempts: number; ready: boolean };
 
 /** The latest explanation of each part of each book. Ideas ready to say again come first. */
-export function getRememberedIdeas(recalls: RecallSession[], books: Book[]): RememberedIdea[] {
+export function getRememberedIdeas(recalls: RecallSession[], books: Book[], reviews: ChapterReview[]): RememberedIdea[] {
   const bookById = new Map(books.map((b) => [b.id, b]));
   const byPart = new Map<string, RememberedIdea>();
-  const readyClaimed = new Set<string>();
+  const due = new Set(reviews.filter((r) => r.isDue).map((r) => `${r.book.id}::${r.event.chapterOrSection}`));
   const newestFirst = [...recalls].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   for (const recall of newestFirst) {
     const key = `${recall.bookId}::${recall.chapterTitle}`;
@@ -21,9 +22,7 @@ export function getRememberedIdeas(recalls: RecallSession[], books: Book[]): Rem
       continue;
     }
     const book = bookById.get(recall.bookId) || null;
-    // The schedule is kept per book, so only its newest idea is the one being asked about.
-    const ready = Boolean(book && isBookDueNow(book) && !readyClaimed.has(recall.bookId));
-    readyClaimed.add(recall.bookId);
+    const ready = Boolean(book && due.has(key));
     byPart.set(key, { recall, book, attempts: 1, ready });
   }
   return [...byPart.values()].sort((a, b) => Number(b.ready) - Number(a.ready));
@@ -32,16 +31,18 @@ export function getRememberedIdeas(recalls: RecallSession[], books: Book[]): Rem
 export function RememberedIdeas({
   recalls,
   books,
+  reviews,
   onSayAgain,
   onOpenBook,
 }: {
   recalls: RecallSession[];
   books: Book[];
+  reviews: ChapterReview[];
   onSayAgain: (book: Book, chapterId?: string) => void;
   onOpenBook: (bookId: string) => void;
 }) {
   const t = useT();
-  const ideas = useMemo(() => getRememberedIdeas(recalls, books), [recalls, books]);
+  const ideas = useMemo(() => getRememberedIdeas(recalls, books, reviews), [recalls, books, reviews]);
   const [shown, setShown] = useState<string[]>([]);
   const strong = ideas.filter((i) => i.recall.retentionPct >= RECALL_PASS_THRESHOLD).length;
   const ready = ideas.filter((i) => i.ready).length;

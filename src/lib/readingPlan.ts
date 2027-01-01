@@ -11,6 +11,8 @@ export const SHORT_PART = 5;
 /** Put off this many times, a book is worth asking about */
 export const PUT_OFF_LIMIT = 3;
 const MAX_PER_DAY = 3;
+/** Ten hours. More than this is not a plan, it is a worry. */
+export const MAX_STUDY_DAY = 600;
 const DAY_MS = 86_400_000;
 
 export const NO_PLANNER: ReadingPlannerSettings = { minutesPerDay: null, daysOff: [], startOn: [], later: [] };
@@ -70,6 +72,10 @@ export function buildReadingPlan(params: {
   minutesReadToday: number;
   /** Reading times a day. Each has its own sitting. */
   sittings?: number;
+  /** Books for the exam, and the day they should all have been read once. They take turns, so no subject waits for weeks. */
+  exam?: { bookIds: string[]; readBy: string } | null;
+  /** When each book was last read, so the one read longest ago is next */
+  lastRead?: Record<string, string>;
   now?: Date;
 }): ReadingPlan {
   const { commitments, settings, minutesReadToday } = params;
@@ -83,7 +89,9 @@ export function buildReadingPlan(params: {
       .map(({ commitment }) => [commitment.bookId, commitment.targetDate as string]),
   );
   // The top priority, then what has a finish date, soonest first, then the best fit.
-  const turn = (b: Book) => (b.id === settings.top ? '0' : targets.get(b.id) || '9999');
+  const forExam = new Set(params.exam?.bookIds || []);
+  const turn = (b: Book) => (b.id === settings.top ? '0' : targets.get(b.id) || (forExam.has(b.id) ? params.exam!.readBy : '9999'));
+  const lastTurn = new Map(Object.entries(params.lastRead || {}));
   // Two for the same date: the shorter first, so that if time runs out, one of them is finished.
   const ranked = [...wanted].sort((a, b) => turn(a).localeCompare(turn(b)) || (targets.has(a.id) && targets.has(b.id) ? minutesToFinish(a) - minutesToFinish(b) : 0));
   const left = new Map(ranked.map((b) => [b.id, minutesToFinish(b)]));
@@ -116,6 +124,8 @@ export function buildReadingPlan(params: {
     let room = usual - (i === 0 ? minutesReadToday : 0);
     const isDone = i === 0 && minutesReadToday > 0 && room < MIN_SESSION;
     const items: PlanItem[] = [];
+    const subjects = ranked.filter((b) => forExam.has(b.id) && left.get(b.id)! > 0).length;
+    const share = Math.max(MAX_SESSION, Math.ceil(usual / Math.min(MAX_PER_DAY, Math.max(1, subjects))));
     if (!isRest && !isDone) {
       const isOtherDay = Math.floor(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / DAY_MS) % 3 === 2;
       while (room >= MIN_SESSION && items.length < MAX_PER_DAY) {
@@ -125,20 +135,23 @@ export function buildReadingPlan(params: {
         if (open.length === 0) break;
         const isLong = (b: Book) => left.get(b.id)! > LONG_READ;
         // Only among books nobody is waiting for: what the reader asked for keeps its days.
-        const isFree = open[0].id !== settings.top && !targets.has(open[0].id);
+        const isFree = open[0].id !== settings.top && !targets.has(open[0].id) && !forExam.has(open[0].id);
+        const takesTurn = (b: Book) => forExam.has(b.id) && !targets.has(b.id) && b.id !== settings.top;
+        const nextSubject = takesTurn(open[0]) ? open.filter(takesTurn).reduce((a, b) => ((lastTurn.get(b.id) || '') < (lastTurn.get(a.id) || '') ? b : a)) : undefined;
         const top = open.find((b) => b.id === settings.top);
         const other = isFree && isOtherDay && items.length === 0 ? open.find((b) => isLong(b) !== isLong(open[0])) : undefined;
         const chosen = open.find(isChosen);
-        const book = chosen || top || other || open[0];
+        const book = chosen || top || nextSubject || other || open[0];
         const remaining = left.get(book.id)!;
         // Never leave a scrap of a minute or two for another day.
         // A finish date needs the full time, so short parts wait until there is none.
-        const most = settings.short?.includes(book.id) && !targets.has(book.id) ? Math.min(room, SHORT_PART) : room;
+        const most = settings.short?.includes(book.id) && !targets.has(book.id) ? Math.min(room, SHORT_PART) : takesTurn(book) ? Math.min(room, share) : room;
         const minutes = remaining - most < MIN_SESSION ? remaining : most;
         const finishes_ = minutes >= remaining;
         left.set(book.id, remaining - minutes);
         room -= minutes;
         planned.add(book.id);
+        lastTurn.set(book.id, `${date}T23:59:${10 + items.length}`);
         if (finishes_) finishes.push({ book, date });
         items.push({ book, minutes, finishes: finishes_, chosenByReader: book === chosen });
       }
@@ -214,7 +227,8 @@ export function groupGoals(params: Parameters<typeof buildReadingPlan>[0], plan:
 /** The fewest minutes a day that finish every one of these books on time. Null when no sensible amount would. */
 export function minutesThatFit(params: Parameters<typeof buildReadingPlan>[0], bookIds: string[]): number | null {
   const start = params.settings.minutesPerDay ?? Math.min(params.minutes.weekday, params.minutes.weekend);
-  for (let minutesPerDay = start + 1; minutesPerDay <= MAX_SESSION * (params.sittings || 1); minutesPerDay += 1) {
+  const most = params.exam ? MAX_STUDY_DAY : MAX_SESSION * (params.sittings || 1);
+  for (let minutesPerDay = start + 1; minutesPerDay <= most; minutesPerDay += minutesPerDay < 60 ? 1 : 5) {
     const { late } = buildReadingPlan({ ...params, settings: { ...params.settings, minutesPerDay } });
     if (!late.some((x) => bookIds.includes(x.book.id))) return minutesPerDay;
   }

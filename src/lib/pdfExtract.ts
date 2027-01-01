@@ -1,3 +1,4 @@
+import { chaptersByPages } from './pageParts';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { BookChapter, ReaderBlock } from '../types/mempa';
@@ -148,10 +149,13 @@ function yieldToIdle(): Promise<void> {
   });
 }
 
+const MAX_TEXT_BYTES = 2_400_000;
+
 /**
  * Non-blocking background indexer for large PDFs:
  * Runs in small idle-yielded chunks using PDF.js's Web Worker (`pdf.worker.min.mjs`),
  * extracting remaining text pages & PDF outline chapters without ever blocking reading UI.
+ * False when this device does not have the file, or its pages hold no text.
  */
 export async function indexPdfInBackground(params: {
   pdfStorageKey: string;
@@ -162,7 +166,7 @@ export async function indexPdfInBackground(params: {
     chapters?: BookChapter[];
     estimatedMinutes: number;
   }) => void;
-}): Promise<void> {
+}): Promise<boolean> {
   try {
     let binary: ArrayBuffer | null = null;
     if (params.pdfStorageKey.startsWith('url:')) {
@@ -171,23 +175,25 @@ export async function indexPdfInBackground(params: {
         ? rawPath
         : `${import.meta.env.BASE_URL}${rawPath.replace(/^\/+/, '')}`;
       const res = await fetch(resolvedUrl);
-      if (!res.ok) return;
+      if (!res.ok) return false;
       binary = await res.arrayBuffer();
     } else {
       binary = await loadPdfBinary(params.pdfStorageKey);
     }
-    if (!binary) return;
+    if (!binary) return false;
 
     const pdf = await pdfjsLib.getDocument({ data: binary.slice(0) }).promise;
     const pageCount = pdf.numPages;
-    const limit = Math.min(pageCount, params.maxPagesToIndex || 250);
+    const limit = Math.min(pageCount, params.maxPagesToIndex || 700);
 
     // Try reading embedded PDF outline (bookmarks/TOC) to construct real chapters
     const outlineEntries: Array<{ title: string; startPage: number }> = [];
     try {
-      const outline = await pdf.getOutline();
+      let outline = await pdf.getOutline();
+      // Many textbooks put every chapter under one entry with the name of the book.
+      if (outline?.length === 1 && outline[0].items?.length >= 2) outline = outline[0].items as typeof outline;
       if (Array.isArray(outline) && outline.length >= 2) {
-        for (const item of outline.slice(0, 32)) {
+        for (const item of outline.slice(0, 80)) {
           const title = String(item.title || '').trim();
           if (!title) continue;
           let dest = item.dest;
@@ -204,10 +210,18 @@ export async function indexPdfInBackground(params: {
 
     const blocksByPage = new Map<number, ReaderBlock>();
     const BATCH_SIZE = 6;
+    let bytes = 0;
+    let lastPage = limit;
     for (let p = 1; p <= limit; p += 1) {
+      // A book has to fit in one save to the account. A Hindi letter takes three bytes.
+      if (bytes > MAX_TEXT_BYTES) {
+        lastPage = p - 1;
+        break;
+      }
       try {
         const text = await extractSinglePageText(pdf, p);
         if (text.length > 0) {
+          bytes += new Blob([text]).size;
           blocksByPage.set(p, { id: `pdf-p${p}`, type: 'paragraph', text });
         }
       } catch {
@@ -222,7 +236,7 @@ export async function indexPdfInBackground(params: {
       .sort((a, b) => a[0] - b[0])
       .map(([, blk]) => blk);
     const totalWords = allBlocks.reduce((s, b) => s + b.text.split(/\s+/).length, 0);
-    const estimatedMinutes = Math.max(5, Math.round((totalWords || pageCount * 220) / 200));
+    const estimatedMinutes = Math.max(5, Math.round(((totalWords / lastPage) * pageCount || pageCount * 220) / 200));
 
     let chapters: BookChapter[] | undefined;
     const sortedOutline = outlineEntries
@@ -250,6 +264,7 @@ export async function indexPdfInBackground(params: {
       }
       if (built.length >= 2) chapters = built;
     }
+    chapters ||= chaptersByPages(allBlocks);
 
     try {
       await (pdf as unknown as { destroy?: () => Promise<void> }).destroy?.();
@@ -260,7 +275,9 @@ export async function indexPdfInBackground(params: {
     if (allBlocks.length > 0) {
       params.onComplete({ pageCount, blocks: allBlocks, chapters, estimatedMinutes });
     }
+    return allBlocks.length > 0;
   } catch {
-    // non-fatal background indexing
+    // The book still opens and can be read. Only its text is missing.
+    return false;
   }
 }

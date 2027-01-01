@@ -20,7 +20,7 @@ export function PlanBox() {
             : t('Your free talks are used up. Reading, your plan and distraction detection stay free.', 'Free baatcheet khatam ho gayi. Padhna, plan aur distraction detection free rahenge.')
           : t(`${left}% of this month’s talks are left. They refill on the 1st.`, `Is mahine ki baatcheet ka ${left}% bacha hai. 1 tareekh ko phir bhar jaayega.`)}
       </p>
-      {use.calls && <p>{t(`${use.calls.used} of ${use.calls.of} phone calls used this month.`, `Is mahine ${use.calls.of} mein se ${use.calls.used} phone calls hue.`)}</p>}
+      {use.calls && <p>{t(`${`${use.calls.used}/${use.calls.of}`} phone calls used this month.`, `Is mahine ${`${use.calls.used}/${use.calls.of}`} phone calls use hue.`)}</p>}
       {use.plan === 'free' && (
         <a className="btn btn-primary" href={joinLink('Plus')}>
           {t('Join Plus', 'Plus join karo')}

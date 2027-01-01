@@ -221,20 +221,30 @@ export function landingCopy(audience: Audience, t: T, isUs: boolean): LandingCop
     stepsTitle: t('One study session, in three steps', 'Ek study session, teen steps mein'),
     steps: [
     [
-      t('Add your material and pick a time', 'Material daalo aur time chuno'),
-      t('Add your notes, a PDF or a textbook, and choose when you want to study.', 'Notes, PDF ya textbook daalo, aur padhne ka time chuno.'),
+      t('Set your exam date and add your books', 'Exam ki date aur books daalo'),
+      t('Mempa spreads your notes, PDFs and textbooks over the days you have, and keeps the last stretch for revision.', 'Mempa notes, PDF aur textbooks ko bache hue dinon mein baant deti hai, aur aakhri din revision ke liye rakhti hai.'),
     ],
     [
       t('Read one part with full attention', 'Ek hissa poore dhyan se padho'),
-      t('Your page opens where you stopped. Start with 8 minutes, and Mempa adjusts from there.', 'Page wahin khulta hai jahan chhoda tha. 8 minute se shuru karo, phir Mempa khud adjust karti hai.'),
+      t('Your page opens where you stopped. Subjects take turns, so none of them waits for weeks.', 'Page wahin khulta hai jahan chhoda tha. Subjects baari baari aate hain, koi hafton tak nahi rukta.'),
     ],
     [
       t('Say it without looking', 'Bina dekhe batao'),
-      t('Mempa asks one question, checks your answer against your own material, and asks again another day.', 'Mempa ek sawaal poochhti hai, jawab aapke material se milati hai, aur kisi aur din phir poochhti hai.'),
+      t('Mempa asks about each chapter and checks your answer against your own material. Every chapter comes back before the exam, weak ones sooner.', 'Mempa har chapter par poochhti hai aur jawab aapke material se milati hai. Har chapter exam se pehle wapas aata hai, kamzor wale jaldi.'),
     ],
     ],
     featuresTitle: t('From first reading to revision', 'Pehli reading se revision tak'),
-    features: sharedFeatures,
+    features: [
+      [
+        t('Know if you will finish in time', 'Pata rahe ki time par hoga ya nahi'),
+        t('See how many chapters are left and the day you will finish. If it will not fit, Mempa says so, and how long a day would.', 'Dekho kitne chapters baaki hain aur kis din poore honge. Time kam ho toh Mempa saaf batati hai, aur roz kitna padhna hoga.'),
+      ],
+      [
+        t('Every chapter in one list', 'Saare chapters ek list mein'),
+        t('Not read, read, remembered or worth another look. For a paper book, type the chapter names and tick them off.', 'Nahi padha, padh liya, yaad hai, ya phir dekhna hai. Paper book ke chapters ke naam likho aur tick karo.'),
+      ],
+      ...sharedFeatures,
+    ],
     pilot: {
       title: isUs ? t('Do you run a test prep center?', 'Test prep center chalate ho?') : t('Do you run a coaching centre?', 'Coaching centre chalate ho?'),
       lead: t('We are looking for the first few to try Mempa with one batch.', 'Hum pehle kuch centres dhoondh rahe hain jo ek batch ke saath Mempa try karein.'),
@@ -274,6 +284,13 @@ export function landingCopy(audience: Audience, t: T, isUs: boolean): LandingCop
       t(
         'No. Mempa helps you read, understand and remember your material. Keep your test series for timed practice.',
         'Nahi. Mempa material padhne, samajhne aur yaad rakhne mein madad karti hai. Timed practice ke liye apni test series rakho.',
+      ),
+    ],
+    [
+      t('Can it check answers from a paper book?', 'Kya paper book ke jawab check hote hain?'),
+      t(
+        'Only for pages you have added as photos, because Mempa checks against the text. For the rest, you say whether you remember it, and Mempa still brings the chapter back.',
+        'Sirf un pages ke jinki photo daali hai, kyunki Mempa text se milati hai. Baaki ke liye aap batao ki yaad hai ya nahi, chapter phir bhi wapas aayega.',
       ),
     ],
     [

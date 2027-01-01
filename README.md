@@ -62,6 +62,14 @@ browser, keeps you company while you read, and asks what you remember. It works 
 - **Help when you keep putting a book off.** Mempa asks what is in the way, and can offer shorter parts, a rest, or letting it go.
 - **Small parts.** Break a long book into checkpoints without changing its chapters.
 
+### Preparing for an exam
+
+- **Set the exam, the date and your hours a day.** Mempa plans the reading up to a day that leaves the last fifth of the time, 45 days at most, for revision.
+- **Subjects take turns**, and the one read longest ago comes next.
+- **It says plainly if it will not fit**, and how many minutes a day would.
+- **Every chapter in one list:** not read, read, remembered, or worth another look. Each chapter has its own revision date, and the gap is never longer than a quarter of the days left. A wrong answer comes back the next day.
+- **Long PDFs without chapters** are divided into parts of 20 pages. For a paper book, type the chapter names.
+
 ### Adding things to read
 
 - **Web articles** from a link, or by pasting the text.

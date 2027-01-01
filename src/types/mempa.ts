@@ -309,7 +309,19 @@ export type BookSkipReason = 'boring' | 'hard' | 'mood';
 /** "Not this one", and why. At most one per book. */
 export type BookSkip = { bookId: string; reason: BookSkipReason; at: string };
 
+/** The exam everything is being read for */
+export type ExamGoal = {
+  name: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** When the date was last set. The days kept for revision are worked out from here, so they do not shrink every day. */
+  setOn: string;
+  /** Books on the shelf that are not for this exam */
+  leftOut: string[];
+};
+
 export type ReadingPlannerSettings = {
+  exam?: ExamGoal | null;
   /** Null while Mempa chooses, from how they really read */
   minutesPerDay: number | null;
   /** 0=Sun..6=Sat */
@@ -498,6 +510,8 @@ export type ReviewEvent = {
   bookId: string;
   takeawayId?: string | null;
   reviewSurface: ReviewSurface;
+  /** The reader judged this themselves, because Mempa has no text to check it against */
+  isSelfChecked?: boolean;
   chapterOrSection?: string;
   pageNumber?: number;
   tags?: string[];

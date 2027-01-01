@@ -10,10 +10,11 @@
     "dev": "vite",
     "ws-relay": "node ws-relay/server.mjs",
     "build": "tsc --noEmit && vite build",
-    "build:site": "tsc --noEmit && VITE_BASE_PATH=/readloop/ vite build --outDir dist/readloop && cp -R site-pages/. dist/ && cp dist/readloop/index.html dist/ && node scripts/audience-pages.mjs",
+    "build:site": "vitest run && tsc --noEmit && VITE_BASE_PATH=/readloop/ vite build --outDir dist/readloop && cp -R site-pages/. dist/ && cp dist/readloop/index.html dist/ && node scripts/audience-pages.mjs",
     "preview": "vite preview",
     "db:migrate": "node db/migrate.mjs up",
-    "db:rollback": "node db/migrate.mjs down"
+    "db:rollback": "node db/migrate.mjs down",
+    "test": "vitest run"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "0.10.32",
@@ -41,6 +42,7 @@
     "@vitejs/plugin-react": "^4.4.1",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",
+    "vitest": "^5.1.2",
     "ws": "^8.23.4"
   }
 }

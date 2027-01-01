@@ -144,6 +144,8 @@ export function PlanGoals({ plan, weeks, books, top, minutesThatFit, formatDay, 
         const late = goals.filter((g) => g.status === 'late');
         // A minute or two left over is read in the sitting before, so it can all fit in slightly less.
         const minutesThere = late.length ? week.minutesThere : Math.max(week.minutesThere, minutesNeeded);
+        // One piece: translated apart, "5 of 30" can come out as "30 of 5".
+        const load = `${minutesNeeded}/${minutesThere}`;
         const fit = late.length > 0 ? minutesThatFit(late.map((g) => g.book.id)) : null;
         const movable = [...late].reverse().find((g) => g.book.id !== top?.id);
         const after = weeks[weeks.indexOf(week) + 1];
@@ -156,7 +158,7 @@ export function PlanGoals({ plan, weeks, books, top, minutesThatFit, formatDay, 
               {goals.length > 0 && (
                 <div className="plan-load" data-over={late.length > 0}>
                   <progress value={Math.min(minutesNeeded, minutesThere)} max={Math.max(1, minutesThere)} aria-hidden="true" />
-                  <span>{t(`${minutesNeeded} of ${minutesThere} minutes`, `${minutesThere} mein se ${minutesNeeded} minute`)}</span>
+                  <span>{t(`${load} minutes`, `${load} minute`)}</span>
                 </div>
               )}
             </header>

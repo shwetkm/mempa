@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Mic, Plus } from 'lucide-react';
+import { CalendarCheck, Mic, Plus } from 'lucide-react';
 import type { Book } from '../types/mempa';
 import { useT } from '../lib/uiText';
 
@@ -33,6 +33,7 @@ export function WelcomeDialog({
   onOpenBook,
   onAddBook,
   onTalk,
+  onExam,
 }: {
   open: boolean;
   books: Book[];
@@ -46,6 +47,8 @@ export function WelcomeDialog({
   onOpenBook: (bookId: string) => void;
   onAddBook: (title?: string) => void;
   onTalk: () => void;
+  /** Left out once an exam is set */
+  onExam?: () => void;
 }) {
   const t = useT();
   const ref = useRef<HTMLDialogElement>(null);
@@ -124,6 +127,11 @@ export function WelcomeDialog({
         ))}
       </div>
       <div className="welcome-more">
+        {onExam && (
+          <button type="button" className="btn" onClick={() => choose(onExam)}>
+            <CalendarCheck size={16} /> {t('I have an exam', 'Mera exam hai')}
+          </button>
+        )}
         <button type="button" className="btn" onClick={() => choose(() => onAddBook())}>
           <Plus size={16} /> {isEmpty ? t('Add a PDF or link', 'PDF ya link daalo') : t('Add my own', 'Apni book daalo')}
         </button>

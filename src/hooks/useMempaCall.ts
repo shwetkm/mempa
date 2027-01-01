@@ -9,6 +9,7 @@ import type {
   IntelligentQuestion,
   LanguagePreferences,
   RecallSession,
+  ReviewEvent,
   UserMemory,
   VoiceCompanionTurn,
 } from '../types/mempa';
@@ -28,6 +29,7 @@ import {
 } from '../lib/sarvamApi';
 import { computePrismRecallXp, getBookActiveChapter } from '../lib/gamification';
 import { computePrismSrsSchedule, isBookDueNow } from '../lib/srs';
+import { gapAfterAnswer, hasTextToCheck, passageToCheck } from '../lib/revision';
 
 export const SNOOZE_MINUTES = 30;
 /** With this little read, asking for more minutes changes the plan instead of adding to it. */
@@ -58,6 +60,12 @@ type Deps = {
   setDailyCall: (next: { enabled: boolean; times: string[] }) => void;
   scheduleCall: (inMinutes: number) => void;
   onSaveRecall: (session: RecallSession) => void;
+  /** Nothing right was said, so this chapter comes back tomorrow */
+  onMissedRecall: (miss: { bookId: string; chapterTitle: string; question: string; answer: string; isSpoken: boolean; missed?: string }) => void;
+  /** The last answer about this chapter, if it was ever asked about */
+  lastReview: (bookId: string, chapterTitle: string) => ReviewEvent | null;
+  /** Shorter when an exam is near */
+  fitGap: (days: number) => number;
   onSaveNote: (bookId: string, question: string, answer: string, chapterTitle: string) => void;
   onSaveQuestions: (bookId: string, questions: IntelligentQuestion[]) => void;
   voice: {
@@ -286,7 +294,7 @@ export function useMempaCall(deps: Deps) {
       const res = await generateIntelligentQuestions({
         book,
         chapterTitle: part.title,
-        excerpt: part.blocks.map((b) => b.text).join('\n').trim() || book.coverQuote,
+        excerpt: passageToCheck(part.blocks, book.chapters.length > 1 ? part.title : '').trim() || book.coverQuote,
         readingMode: book.readingMode || 'remember',
         excludeQuestions: [call.question || ''],
       }).catch(() => null);
@@ -306,12 +314,21 @@ export function useMempaCall(deps: Deps) {
     if (!call || !book) return { text: '' };
     const part = getBookActiveChapter(book);
     const question = call.question || '';
+    if (!hasTextToCheck(book, part)) {
+      // Without the book's own words, calling an answer right or wrong would be a guess.
+      ref.current.onSaveNote(book.id, question, text, part.title);
+      const line = say(
+        'I do not have the text of this part, so I cannot check it. I kept your words in the notes. Add a photo of the page and I can check next time.',
+        'मेरे पास इस हिस्से का text नहीं है, इसलिए जाँच नहीं सकता। आपके शब्द notes में रख लिए हैं। Page की photo जोड़ दें, तो अगली बार जाँच हो जाएगी।',
+      );
+      return { text: `${line} ${wrapUp()}` };
+    }
     const lang = toCode(ref.current.voice.talkLang());
     let isLimitReached = false;
     const grade = () => evaluateRecallWithPrismAndCompanion({
       bookTitle: book.title,
       chapterTitle: part.title,
-      sourcePassage: part.blocks.map((b) => b.text).join('\n'),
+      sourcePassage: passageToCheck(part.blocks, `${question} ${text}`),
       highlights: book.highlights,
       question,
       userRecall: text,
@@ -341,7 +358,9 @@ export function useMempaCall(deps: Deps) {
     const tries = callRef.current.tries + 1;
     const canTryAgain = tries < call.maxTries;
     update({ tries });
+    const miss = (missed?: string) => ref.current.onMissedRecall({ bookId: book.id, chapterTitle: part.title, question, answer: text, isSpoken, missed });
     if (res.verdict === 'no_answer') {
+      if (!canTryAgain) miss();
       return canTryAgain
         ? {
             text: say('I did not hear an idea from the book yet. What did it say?', 'इसमें किताब की कोई बात नहीं मिली। किताब में क्या कहा गया था?'),
@@ -351,16 +370,17 @@ export function useMempaCall(deps: Deps) {
     }
 
     const { companion, prism, verdict } = res;
-    const schedule = computePrismSrsSchedule(prism.answers, book.nextReviewDays);
-    const previous = previousRecall(book.id, part.title);
+    const last = ref.current.lastReview(book.id, part.title);
+    const schedule = computePrismSrsSchedule(prism.answers, last?.intervalAfterDays || 1);
     // The first explanation always comes back the next day; after that, spacing grows.
-    const nextReviewDays = previous ? schedule.nextReviewDays : 1;
+    const nextReviewDays = verdict === 'incorrect' ? 1 : ref.current.fitGap(gapAfterAnswer(last, schedule.nextReviewDays));
     update({
       outcome: { verdict, nextReviewDays },
     });
 
     if (verdict === 'incorrect') {
-      // A wrong answer is never kept as something the reader remembers.
+      // A wrong answer is never kept as something the reader remembers. It only brings the chapter back tomorrow.
+      miss(companion.missedNuance);
       return canTryAgain
         ? { text: `${companion.reply} ${say('Want to say it once more, in your own words?', 'एक बार फिर, अपने शब्दों में बताइए?')}`, listen: true }
         : { text: `${companion.reply} ${wrapUp()}` };

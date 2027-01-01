@@ -39,6 +39,8 @@ export type VoiceAgentToolHandlers = {
   /** Realistic defaults from the reader's own history */
   getPlanDefaults?: (book: Book) => { minutes: number; timeWindow: string };
   onStartRecall?: (bookId: string) => void;
+  /** Someone preparing for an exam may plan far more than one sitting */
+  maxMinutesADay?: number;
   onScheduleCall?: (inMinutes: number) => void;
   onAddBook?: (title: string) => void;
   onEndCall?: () => void;
@@ -458,7 +460,7 @@ export function executeVoiceAgentTools(
         const action = String(args.action || 'move');
         if (action === 'minutes') {
           const asked = Number(args.minutes);
-          const minutes = asked >= 1 ? Math.min(MAX_SESSION, Math.max(MIN_SESSION, Math.round(asked))) : null;
+          const minutes = asked >= 1 ? Math.min(h.maxMinutesADay || MAX_SESSION, Math.max(MIN_SESSION, Math.round(asked))) : null;
           h.onPlanReading({ action: 'minutes', minutes });
           receipts.push({ id: receiptId, tool: 'plan_reading', label: minutes ? `Plan: ${minutes} minutes a day` : 'Mempa chooses the minutes', tab: 'plan' });
           break;
@@ -1298,10 +1300,10 @@ export function executeVoiceAgentTools(
         const patch: Parameters<VoiceAgentToolHandlers['onUpdatePreferences']>[0] = {};
         const labels: string[] = [];
         if (typeof args.dailyGoalMinutes === 'number' && args.dailyGoalMinutes >= 5) {
-          patch.dailyGoalMinutes = Math.min(120, Math.round(args.dailyGoalMinutes));
+          patch.dailyGoalMinutes = Math.min(h.maxMinutesADay || 120, Math.round(args.dailyGoalMinutes));
           labels.push(`${patch.dailyGoalMinutes}m daily goal`);
           // Whichever way Mempa files it, minutes a day also shape the plan.
-          h.onPlanReading?.({ action: 'minutes', minutes: Math.min(MAX_SESSION, Math.max(MIN_SESSION, patch.dailyGoalMinutes)) });
+          h.onPlanReading?.({ action: 'minutes', minutes: Math.min(h.maxMinutesADay || MAX_SESSION, Math.max(MIN_SESSION, patch.dailyGoalMinutes)) });
         }
         if (typeof args.languageCode === 'string' && VALID_LANGS.has(args.languageCode as SupportedLanguageCode)) {
           patch.languageCode = args.languageCode as SupportedLanguageCode;

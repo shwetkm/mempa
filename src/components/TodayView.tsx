@@ -29,7 +29,8 @@ import { shortTitle, spokenTime, spokenTimes } from '../lib/mempaCall';
 import { nextCallTime } from '../lib/callTimes';
 import { getLastSevenDays, getWeeklyMinutes, MAX_SESSION, MIN_SESSION, type SessionPlan } from '../lib/sessionPlan';
 import { DailyCall, type DailyCallProps } from './DailyCall';
-import { getRememberedIdeas } from './RememberedIdeas';
+import { hasTextToCheck, type ChapterReview } from '../lib/revision';
+import { ExamCard, ExamInvite, type ExamCardProps } from './ExamCard';
 import type { CompanionVoiceState } from './MempaCompanionVisuals';
 
 type TodayViewProps = {
@@ -84,7 +85,13 @@ type TodayViewProps = {
   onSendVoiceText?: (text: string, focusBook: Book | null) => void;
   onInterruptVoice?: () => void;
   onRetryVoice?: () => void;
-  onStartRecall: (book: Book) => void;
+  onStartRecall: (book: Book, chapterId?: string) => void;
+  /** Every chapter asked about so far, the weak ones first */
+  reviews: ChapterReview[];
+  onSelfCheck: (bookId: string, chapterId: string, isKnown: boolean) => void;
+  exam: Omit<ExamCardProps, 'exam'> & { exam: ExamCardProps['exam'] | null };
+  /** Out of how many minutes planned for today. Only with an exam. */
+  minutesPlanned: number | null;
   onSnoozeRecall: (bookId: string, days: number) => void;
   onOpenReviewMore: () => void;
   onOpenAssistantForBook: (bookId: string) => void;
@@ -125,6 +132,10 @@ export function TodayView({
   onOpenBook,
   onSplitBookIntoParts,
   onStartRecall,
+  reviews,
+  onSelfCheck,
+  exam,
+  minutesPlanned,
   onOpenAddBook,
   onStartBlankShelf,
   onDismissSampleBanner,
@@ -132,12 +143,10 @@ export function TodayView({
   const t = useT();
   const activeLibrary = useMemo(() => books.filter((b) => !b.archived), [books]);
 
-  const readyIdea = useMemo(
-    () => getRememberedIdeas(recalls, books).find((i) => i.ready && i.book) || null,
-    [recalls, books],
-  );
-  const readyBook =
-    readyIdea?.book || activeLibrary.find((b) => b.progressPct > 0 && isBookDueNow(b)) || null;
+  const due = reviews.filter((r) => r.isDue);
+  const ready = due[0] || null;
+  // Read, but never asked about yet
+  const readyBook = ready?.book || activeLibrary.find((b) => b.progressPct > 0 && !reviews.some((r) => r.book.id === b.id) && isBookDueNow(b)) || null;
   const firstName = (() => {
     const raw = String(userName || '').trim();
     return !raw || /^(local reader|reader|guest|sarvam demo|demo reader)$/i.test(raw) ? '' : raw.split(/\s+/)[0];
@@ -153,6 +162,7 @@ export function TodayView({
   const days = getLastSevenDays(readingSessions, guidedSessions);
   const mostRead = Math.max(1, ...days.map((d) => d.minutes));
   const hasReadToday = days[6].minutes > 0;
+  const doneShare = `${days[6].minutes}/${minutesPlanned}`;
   const lang = useUiLang();
   const plainLang = lang === 'hinglish' ? 'en' : lang;
   const at = spokenTimes(dailyCall.times, plainLang);
@@ -203,6 +213,7 @@ export function TodayView({
             </button>
           </div>
         </section>
+        {!isSampleShelf && (exam.exam ? <ExamCard {...exam} exam={exam.exam} /> : <ExamInvite onOpen={exam.onChange} />)}
         {dailyCall.enabled && <DailyCall key={dailyCall.times.join()} {...dailyCall} />}
       </div>
     );
@@ -247,6 +258,8 @@ export function TodayView({
         <h1>{firstName ? t(`Hello, ${firstName}`, `Namaste, ${firstName}`) : t('Hello', 'Namaste')}</h1>
       </header>
 
+      {exam.exam ? <ExamCard {...exam} exam={exam.exam} /> : !isSampleShelf && step !== 'time' && <ExamInvite onOpen={exam.onChange} />}
+
       {book ? (
         <section className="today-date" aria-label={t('Read today', 'Aaj padho')}>
           <div className="today-date-main">
@@ -255,6 +268,8 @@ export function TodayView({
               <p className="today-when">
                 {hasReadToday && dailyCall.enabled && !next.isTomorrow && !saidNotToday
                   ? t(`You have read today. Next time: ${spokenTime(next.time, plainLang)}`, `Aaj padh liya. Agla time: ${spokenTime(next.time, plainLang)}`)
+                  : hasReadToday && minutesPlanned && days[6].minutes < minutesPlanned
+                  ? t(`${doneShare} minutes done today`, `Aaj ${doneShare} minute ho gaye`)
                   : hasReadToday
                   ? t('You have read today. More if you like.', 'Aaj padh liya. Mann ho toh aur.')
                   : dailyCall.enabled
@@ -341,13 +356,34 @@ export function TodayView({
           <div>
             <h2>{t('Do you still remember this?', 'Yeh abhi bhi yaad hai?')}</h2>
             <p>
-              {readyBook.title}.{' '}
+              {ready && ready.chapter.title !== readyBook.title ? `${shortTitle(readyBook.title)}: ${ready.chapter.title}` : readyBook.title}.{' '}
               {t('One minute, in your own words.', 'Ek minute, apne shabdon mein.')}
             </p>
+            {due.length > 1 && (
+              <p>
+                {t(`${due.length - 1} more to revise.`, `${due.length - 1} aur revise karne hain.`)}{' '}
+                {exam.onOpenChapters && exam.exam && (
+                  <button type="button" className="recall-link" onClick={exam.onOpenChapters}>
+                    {t('See all', 'Saare dekho')}
+                  </button>
+                )}
+              </p>
+            )}
           </div>
-          <button type="button" className="btn btn-primary" onClick={() => onStartRecall(readyBook)}>
-            <Mic size={16} aria-hidden="true" /> {t('Tell Mempa', 'Mempa ko batao')}
-          </button>
+          {ready && !hasTextToCheck(readyBook, ready.chapter) ? (
+            <div className="exam-actions">
+              <button type="button" className="btn btn-primary" onClick={() => onSelfCheck(readyBook.id, ready.chapter.id, true)}>
+                {t('I remember it', 'Yaad hai')}
+              </button>
+              <button type="button" className="btn" onClick={() => onSelfCheck(readyBook.id, ready.chapter.id, false)}>
+                {t('I forgot', 'Bhool gaye')}
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="btn btn-primary" onClick={() => onStartRecall(readyBook, ready?.chapter.id)}>
+              <Mic size={16} aria-hidden="true" /> {t('Tell Mempa', 'Mempa ko batao')}
+            </button>
+          )}
         </section>
       )}
 
