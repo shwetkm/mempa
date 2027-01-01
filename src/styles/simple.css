@@ -1007,6 +1007,20 @@ html[data-full-screen] .reader-shell:has(.pdf-page-card) { max-inline-size: 1080
   .lp-footer :is(nav, div) > a { min-block-size: 44px; }
 }
 
+/* Homepage: exams, and the people who teach for them */
+.lp-exams { margin: 1.1rem 0 0; font-weight: 600; line-height: 1.6; color: var(--brand-forest); }
+.lp-teach { margin: 1rem 0 0; }
+.lp-teach a { display: inline-flex; align-items: center; min-block-size: 44px; font-weight: 600; text-underline-offset: 0.3em; }
+.lp-partners { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; margin-block-start: 2rem; }
+.lp-partners article { display: flex; flex-direction: column; align-items: start; padding: 2rem; border: var(--rule); border-radius: 28px; background: var(--bg-card); }
+.lp-partners h3 { margin: 0; font: 600 1.6rem/1.25 var(--font-serif); color: var(--brand-forest); }
+.lp-partners p { margin: 0.5rem 0 0; line-height: 1.6; color: var(--ink-secondary); }
+.lp-partners ul { display: grid; gap: 0.7rem; margin: 1.25rem 0 1.75rem; padding-inline-start: 1.1rem; line-height: 1.55; }
+.lp-partners li::marker { color: var(--brand-coral); }
+.lp-partners .lp-cta { margin-block-start: auto; text-align: center; text-decoration: none; }
+.lp-partners-foot { max-inline-size: 68ch; margin: 1.5rem 0 0; line-height: 1.6; color: var(--ink-secondary); }
+@media (max-width: 760px) { .lp-partners { grid-template-columns: minmax(0, 1fr); } .lp-partners article { padding: 1.6rem; } }
+
 /* Homepage: get distracted on purpose */
 .lp-focus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5rem 3.5rem; align-items: center; }
 .lp-focus .lp-lead { margin-block-start: 0.8rem; }

@@ -1,46 +1,55 @@
-import { localeOf } from '../lib/region';
+import { localeOf, useRegion } from '../lib/region';
 import { useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
 import { buildReadingPlan, fromKey, NO_PLANNER } from '../lib/readingPlan';
 import { useT, useUiLang } from '../lib/uiText';
 import type { Book } from '../types/mempa';
 
-type Goal = 'team' | 'ai' | 'money';
-const MINUTES = [10, 20, 30];
-const WEEKEND = [0, 6];
+type Goal = 'one' | 'two' | 'three';
+/** More than 45 minutes is split over several study times in the app. */
+const MINUTES = [20, 45, 90];
+const SUNDAY = [0];
 
 /** Only what the planner looks at. */
 const item = (id: string, minutesLeft: number) => ({ id, title: id, minutesLeft, chapters: [], blocks: [] }) as unknown as Book;
 const SHELF: Array<{ goal: Goal; book: Book }> = [
-  { goal: 'team', book: item('team-book', 230) },
-  { goal: 'team', book: item('team-article', 12) },
-  { goal: 'ai', book: item('ai-pdf', 95) },
-  { goal: 'ai', book: item('ai-article', 18) },
-  { goal: 'money', book: item('money-book', 160) },
-  { goal: 'money', book: item('money-article', 14) },
+  { goal: 'one', book: item('one-book', 620) },
+  { goal: 'one', book: item('one-notes', 40) },
+  { goal: 'two', book: item('two-book', 480) },
+  { goal: 'two', book: item('two-notes', 55) },
+  { goal: 'three', book: item('three-book', 300) },
+  { goal: 'three', book: item('three-notes', 35) },
 ];
 
 /** Made-up reading, planned by the same code the app uses. */
 export function LandingPlanner() {
   const t = useT();
   const lang = useUiLang();
-  const [goal, setGoal] = useState<Goal>('team');
-  const [minutes, setMinutes] = useState(20);
-  const [weekendsOff, setWeekendsOff] = useState(true);
+  const isUs = useRegion() === 'us';
+  const [goal, setGoal] = useState<Goal>('one');
+  const [minutes, setMinutes] = useState(45);
+  const [sundaysOff, setSundaysOff] = useState(true);
 
-  const titles: Record<string, string> = {
-    'team-book': t('Book: Leading a small team', 'Book: Chhoti team ko lead karna'),
-    'team-article': t('Article: Better one-to-one meetings', 'Article: Behtar one-to-one meetings'),
-    'ai-pdf': t('PDF: Working with AI', 'PDF: AI ke saath kaam karna'),
-    'ai-article': t('Article: What an AI agent is', 'Article: AI agent kya hota hai'),
-    'money-book': t('Book: A plain guide to money', 'Book: Paise ki seedhi guide'),
-    'money-article': t('Article: How index funds work', 'Article: Index fund kaise chalta hai'),
-  };
-  const goals: Array<[Goal, string]> = [
-    ['team', t('Lead my team better', 'Team ko behtar lead karna')],
-    ['ai', t('Use AI at work', 'Kaam mein AI use karna')],
-    ['money', t('Understand money', 'Paise ko samajhna')],
-  ];
+  const titles: Record<string, string> = isUs
+    ? {
+        'one-book': t('Book: Biology review', 'Book: Biology review'),
+        'one-notes': t('Notes: Amino acids', 'Notes: Amino acids'),
+        'two-book': t('Book: Logical reasoning', 'Book: Logical reasoning'),
+        'two-notes': t('Notes: Common argument flaws', 'Notes: Common argument flaws'),
+        'three-book': t('Book: Reading and writing', 'Book: Reading and writing'),
+        'three-notes': t('Notes: Grammar rules', 'Notes: Grammar rules'),
+      }
+    : {
+        'one-book': t('Book: Indian polity', 'Book: Indian polity'),
+        'one-notes': t('Notes: Fundamental rights', 'Notes: Fundamental rights'),
+        'two-book': t('Book: Class 12 biology', 'Book: Class 12 biology'),
+        'two-notes': t('Notes: Human reproduction', 'Notes: Human reproduction'),
+        'three-book': t('Book: General awareness', 'Book: General awareness'),
+        'three-notes': t('Notes: Banking terms', 'Notes: Banking terms'),
+      };
+  const goals: Array<[Goal, string]> = isUs
+    ? [['one', 'MCAT'], ['two', 'LSAT'], ['three', 'SAT']]
+    : [['one', 'UPSC'], ['two', 'NEET'], ['three', t('SSC and banking', 'SSC aur banking')]];
 
   const { week, line } = useMemo(() => {
     const top = SHELF.find((x) => x.goal === goal)!.book;
@@ -48,7 +57,7 @@ export function LandingPlanner() {
       buildReadingPlan({
         ranked: [...SHELF].sort((a, b) => Number(b.goal === goal) - Number(a.goal === goal)).map((x) => x.book),
         commitments: [],
-        settings: { ...NO_PLANNER, minutesPerDay: perDay, daysOff: weekendsOff ? WEEKEND : [], top: top.id },
+        settings: { ...NO_PLANNER, minutesPerDay: perDay, daysOff: sundaysOff ? SUNDAY : [], top: top.id },
         minutes: { weekday: perDay, weekend: perDay },
         minutesReadToday: 0,
       });
@@ -56,7 +65,7 @@ export function LandingPlanner() {
     const now = endOf(minutes);
     const enough = now ? minutes : MINUTES.find((m) => endOf(m));
     return { week: plan(minutes).days.slice(0, 7), line: { top: top.id, date: now || (enough && endOf(enough)), enough, fits: Boolean(now) } };
-  }, [goal, minutes, weekendsOff]);
+  }, [goal, minutes, sundaysOff]);
 
   const locale = localeOf(lang);
   const weekday = (date: string) => new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric' }).format(fromKey(date));
@@ -65,15 +74,15 @@ export function LandingPlanner() {
 
   return (
     <section className="lp-planner" id="plan" aria-labelledby="lp-planner">
-      <h2 id="lp-planner">{t('A reading plan that fits your life', 'Aapki zindagi mein fit hone wala reading plan')}</h2>
+      <h2 id="lp-planner">{t('See how much syllabus fits in your day', 'Dekho, din mein kitna syllabus fit hota hai')}</h2>
       <p className="lp-lead">
-        {t('Tell Mempa what matters and how much time you have. It picks what to read each day, and changes the plan when your life does.', 'Batao kya zaroori hai aur kitna time hai. Mempa roz ka reading chunti hai, aur zindagi badle toh plan bhi badal deti hai.')}
+        {t('Choose an exam and how long you can read. Mempa lays out four weeks at a time, and changes them when your days change.', 'Exam chuno aur batao kitni der padh sakte ho. Mempa ek baar mein chaar hafte ka plan banati hai, aur din badlein toh plan bhi.')}
       </p>
 
       <div className="lp-planner-body">
         <div className="lp-planner-ask">
           <fieldset>
-            <legend>{t('What do you want to get better at?', 'Kismein behtar hona hai?')}</legend>
+            <legend>{t('What are you preparing for?', 'Kiski taiyaari kar rahe ho?')}</legend>
             {goals.map(([id, label]) => (
               <button key={id} type="button" aria-pressed={goal === id} onClick={() => setGoal(id)}>{label}</button>
             ))}
@@ -85,9 +94,9 @@ export function LandingPlanner() {
             ))}
           </fieldset>
           <fieldset>
-            <legend>{t('Do you read on weekends?', 'Weekend par padhte ho?')}</legend>
-            <button type="button" aria-pressed={!weekendsOff} onClick={() => setWeekendsOff(false)}>{t('Yes', 'Haan')}</button>
-            <button type="button" aria-pressed={weekendsOff} onClick={() => setWeekendsOff(true)}>{t('No, keep them free', 'Nahi, khaali rakho')}</button>
+            <legend>{t('Do you study on Sundays?', 'Sunday ko padhte ho?')}</legend>
+            <button type="button" aria-pressed={!sundaysOff} onClick={() => setSundaysOff(false)}>{t('Yes', 'Haan')}</button>
+            <button type="button" aria-pressed={sundaysOff} onClick={() => setSundaysOff(true)}>{t('No, keep them free', 'Nahi, khaali rakho')}</button>
           </fieldset>
         </div>
 
@@ -132,14 +141,14 @@ export function LandingPlanner() {
         </div>
         <div>
           <dt>{t('It explains things your way', 'Aapke tareeke se samjhati hai')}</dt>
-          <dd>{t('Say “keep it simple” or “use examples from work” once, and Plus remembers it.', 'Ek baar bolo “simple rakho” ya “kaam ke example do”, Plus yaad rakhta hai.')}</dd>
+          <dd>{t('Say “keep it simple” or “give me an example first” once, and Plus remembers it.', 'Ek baar bolo “simple rakho” ya “pehle example do”, Plus yaad rakhta hai.')}</dd>
         </div>
         <div>
           <dt>{t('You stay in charge', 'Control aapke paas')}</dt>
           <dd>{t('See, correct or delete anything Mempa has learned about you, or turn learning off.', 'Mempa ne jo seekha, dekho, theek karo ya hatao. Seekhna band bhi kar sakte ho.')}</dd>
         </div>
       </dl>
-      <p className="lp-note">{t('The titles are examples. The plan is worked out the same way as in Mempa.', 'Titles sirf example hain. Plan waise hi banta hai jaise Mempa mein.')}</p>
+      <p className="lp-note">{t('The titles and lengths are examples. The plan is worked out the same way as in Mempa.', 'Titles aur time sirf example hain. Plan waise hi banta hai jaise Mempa mein.')}</p>
     </section>
   );
 }

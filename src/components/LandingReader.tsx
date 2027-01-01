@@ -27,7 +27,7 @@ export function LandingReader() {
 
   return (
     <section className="lp-reader" aria-labelledby="lp-reader">
-      <h2 id="lp-reader">{t('A quiet place to read', 'Padhne ki ek shaant jagah')}</h2>
+      <h2 id="lp-reader">{t('A quiet place to study', 'Padhne ki ek shaant jagah')}</h2>
       <p className="lp-lead">
         {t('This is how a page feels in Mempa. Change it until it suits your eyes.', 'Mempa mein page aisa dikhta hai. Apni aankhon ke hisaab se badal kar dekho.')}
       </p>
@@ -51,7 +51,7 @@ export function LandingReader() {
           </div>
           <div className="lp-page-text" style={{ fontSize: `${SIZES[size]}rem` }}>
             <p>
-              {t('Nobody finishes a book in one evening. They finish a page, and then they come back.', 'Koi bhi ek shaam mein book poori nahi karta. Ek page poora karta hai, aur phir wapas aata hai.')}{' '}
+              {t('Nobody finishes a syllabus in one evening. They finish a page, and then they come back.', 'Koi bhi ek shaam mein syllabus poora nahi karta. Ek page poora karta hai, aur phir wapas aata hai.')}{' '}
               <button type="button" className="lp-page-line" aria-expanded={isAsked} onClick={() => setIsAsked((v) => !v)}>
                 {t('Coming back is the skill.', 'Wapas aana hi asli hunar hai.')}
               </button>{' '}

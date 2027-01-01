@@ -74,7 +74,7 @@ export function WelcomeDialog({
       <h1 id="welcome-title">
         {wishedBook
           ? t('Shall we start your book?', 'Aapki book shuru karein?')
-          : t('What have you been meaning to read?', 'Kaunsi cheez kab se padhni hai?')}
+          : t('What are you studying right now?', 'Abhi kya padh rahe ho?')}
       </h1>
       <p>
         {isEmpty
@@ -100,7 +100,7 @@ export function WelcomeDialog({
             if (name.trim()) choose(() => onAddBook(name.trim()));
           }}
         >
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('Name of the book', 'Book ka naam')} aria-label={t('Name of the book', 'Book ka naam')} />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('Name of the book or subject', 'Book ya subject ka naam')} aria-label={t('Name of the book', 'Book ka naam')} />
           <button type="submit" className="btn btn-primary" disabled={!name.trim()}>
             {t('Next', 'Aage')}
           </button>

@@ -8,6 +8,7 @@ import { useT, useUiLang } from '../lib/uiText';
 import { GoogleButton } from './GoogleButton';
 import { LandingFocus } from './LandingFocus';
 import { LandingFilm } from './LandingFilm';
+import { LandingInstitutes } from './LandingInstitutes';
 import { LandingPlanner } from './LandingPlanner';
 import { LandingPricing } from './LandingPricing';
 import { LandingReader } from './LandingReader';
@@ -23,7 +24,7 @@ type LandingPageViewProps = {
   onSignedIn: (user: AuthUser) => void;
 };
 
-const PLACES = ['how', 'focus', 'plan', 'features', 'privacy', 'pricing', 'questions'];
+const PLACES = ['how', 'focus', 'plan', 'features', 'institutes', 'privacy', 'pricing', 'questions'];
 
 /** Scrolls by itself, because clicking the same link twice does not change the address. */
 function JumpLink({ to, children }: { to: string; children: ReactNode }) {
@@ -64,44 +65,44 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
   );
 
   const facts = [
-    [t('Reads what you read', 'Jo aap padhte ho'), t('Web articles, PDFs, EPUBs and paper books', 'Web articles, PDF, EPUB aur paper books')],
+    [t('Reads what you read', 'Jo aap padhte ho'), t('Notes, PDFs, web articles, EPUBs and paper books', 'Notes, PDF, web articles, EPUB aur paper books')],
     isUs
-      ? [t('Talks with you', 'Aapse baat karti hai'), t('A voice you can ask, argue with and answer', 'Ek awaaz jisse poochho, behes karo, jawab do')]
+      ? [t('Talks with you', 'Aapse baat karti hai'), t('Ask a doubt aloud, and answer in your own words', 'Doubt bol kar poochho, aur apne shabdon mein jawab do')]
       : [t('Speaks your language', 'Aapki bhasha mein'), t('English, Hinglish and 10 Indian languages', 'English, Hinglish aur 10 Indian bhashaein')],
     [t('Works where you are', 'Kahin bhi'), t('Any modern browser, on a laptop or phone', 'Laptop ya phone, kisi bhi modern browser mein')],
   ];
 
   const steps = [
     [
-      t('Add it and pick a time', 'Daalo aur time chuno'),
-      t('Save the report, article or book, and choose when you want to read.', 'Report, article ya book save karo, aur padhne ka time chuno.'),
+      t('Add your material and pick a time', 'Material daalo aur time chuno'),
+      t('Add your notes, a PDF or a textbook, and choose when you want to study.', 'Notes, PDF ya textbook daalo, aur padhne ka time chuno.'),
     ],
     [
-      t('Read for a few minutes', 'Kuch minute padho'),
+      t('Read one part with full attention', 'Ek hissa poore dhyan se padho'),
       t('Your page opens where you stopped. Start with 8 minutes, and Mempa adjusts from there.', 'Page wahin khulta hai jahan chhoda tha. 8 minute se shuru karo, phir Mempa khud adjust karti hai.'),
     ],
     [
-      t('Say what you remember', 'Jo yaad raha, bolo'),
-      t('Mempa asks one question, checks your answer against the text, and asks again another day.', 'Mempa ek sawaal poochhti hai, jawab text se milati hai, aur kisi aur din phir poochhti hai.'),
+      t('Say it without looking', 'Bina dekhe batao'),
+      t('Mempa asks one question, checks your answer against your own material, and asks again another day.', 'Mempa ek sawaal poochhti hai, jawab aapke material se milati hai, aur kisi aur din phir poochhti hai.'),
     ],
   ];
 
   const features = [
     [
-      t('Read together, out loud', 'Bol kar saath padho'),
-      t('Talk to Mempa like a friend who has read the page with you. Ask, disagree, or say “explain that again”.', 'Mempa se aise baat karo jaise usne page saath mein padha ho. Poochho, asahmat ho, ya bolo “phir se samjhao”.'),
+      t('Ask the doubt when you have it', 'Doubt aate hi poochho'),
+      t('Ask what a line means, by voice or text, without leaving the page. Say “explain that again” as often as you need.', 'Page chhode bina, bol kar ya likh kar poochho. Jitni baar chaho bolo “phir se samjhao”.'),
     ],
     [
-      t('Easy to pick up again', 'Wapas shuru karna aasaan'),
-      t('Each session ends with one line in your own words. The next one starts by reminding you of it.', 'Har session aapki ek line par khatam hota hai. Agla usi ki yaad dila kar shuru hota hai.'),
+      t('Revision comes back on time', 'Revision sahi time par'),
+      t('A weak answer comes back the next day. What you know well waits longer.', 'Kamzor jawab agle din phir aata hai. Jo achhe se yaad hai, woh der se.'),
     ],
     [
-      t('Answers without leaving the page', 'Page chhode bina jawab'),
-      t('Ask what a line means, by voice or text. Highlight, take a note or translate a passage the same way.', 'Kisi line ka matlab poochho, bol kar ya likh kar. Highlight, note aur translate bhi aise hi.'),
+      t('Told honestly when you are wrong', 'Galat ho toh saaf batati hai'),
+      t('Your answer is compared with the text itself, so “almost right” is not counted as right.', 'Jawab text se milaya jaata hai, isliye “lagbhag sahi” ko sahi nahi maana jaata.'),
     ],
     [
-      t('Ideas that stay with you', 'Baatein jo yaad rahein'),
-      t('Reviews come back just before you forget, and links appear when a new page touches something you read before.', 'Bhoolne se pehle review aata hai, aur naya page kisi purani padhi cheez se jude toh link dikhta hai.'),
+      t('Easy to pick up after a break', 'Break ke baad bhi aasaan'),
+      t('Miss a day and the plan moves with you. After a few days away, the next session is shorter and starts where you stopped.', 'Ek din chhoot jaaye toh plan khud badal jaata hai. Kuch din ka break ho toh agla session chhota hota hai, aur wahin se shuru jahan chhoda tha.'),
     ],
   ];
 
@@ -121,10 +122,31 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
       ),
     ],
     [
-      t('Can I use it for work documents?', 'Kya office ke documents ke liye use kar sakte hain?'),
+      t('Which exams does it work for?', 'Kaunse exams ke liye hai?'),
       t(
-        'Yes. The PDF file stays on your device. When you ask a question, the text needed to answer it goes to our AI provider, and so does any page you scan. Check your company’s rules before adding anything confidential.',
-        'Haan. PDF file aapke device par rehti hai. Sawaal poochhne par zaroori text hamare AI provider ko jaata hai, aur scan kiya page bhi. Confidential cheez daalne se pehle company ke rules dekh lo.',
+        'Any exam with a lot to read. Mempa works from the notes, PDFs and books you add, so it is not tied to one syllabus. It is not connected to any exam body.',
+        'Har woh exam jismein bahut padhna hota hai. Mempa aapke daale notes, PDF aur books se kaam karti hai, kisi ek syllabus se nahi. Kisi exam body se juda nahi hai.',
+      ),
+    ],
+    [
+      t('Does it have mock tests or question papers?', 'Kya mock tests ya question papers hain?'),
+      t(
+        'No. Mempa helps you read, understand and remember your material. Keep your test series for timed practice.',
+        'Nahi. Mempa material padhne, samajhne aur yaad rakhne mein madad karti hai. Timed practice ke liye apni test series rakho.',
+      ),
+    ],
+    [
+      t('Can I add notes from my coaching?', 'Kya coaching ke notes daal sakte hain?'),
+      t(
+        'Yes, if you are allowed to use them. The PDF file stays on your device. When you ask a question, the text needed to answer it goes to our AI provider, and so does any page you scan.',
+        'Haan, agar aapko unhe use karne ki ijaazat hai. PDF file aapke device par rehti hai. Sawaal poochhne par zaroori text hamare AI provider ko jaata hai, aur scan kiya page bhi.',
+      ),
+    ],
+    [
+      t('I am under 18. Can I use it?', 'Meri umar 18 se kam hai. Use kar sakte hain?'),
+      t(
+        'Ask a parent or guardian first, and read the privacy policy with them. Mempa is not for children under 13. You can study with the camera off.',
+        'Pehle parent ya guardian se poochho, aur privacy policy saath mein padho. Mempa 13 se kam umar ke bachchon ke liye nahi hai. Camera band karke bhi padh sakte ho.',
       ),
     ],
     [
@@ -177,7 +199,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
           <JumpLink to="how">{t('How it works', 'Kaise kaam karta hai')}</JumpLink>
           <JumpLink to="focus">{t('Focus', 'Focus')}</JumpLink>
           <JumpLink to="plan">{t('Planning', 'Planning')}</JumpLink>
-          <JumpLink to="features">{t('Features', 'Features')}</JumpLink>
+          <JumpLink to="institutes">{t('For institutes', 'Institutes ke liye')}</JumpLink>
           <JumpLink to="pricing">{t('Pricing', 'Pricing')}</JumpLink>
         </nav>
         <div className="lp-header-side">
@@ -193,14 +215,15 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
       <main>
         <section className="lp-hero">
           <div>
-            <p className="lp-what">{t('The reading companion for busy professionals', 'Busy professionals ka reading companion')}</p>
-            <h1>{t('Finish what you saved to read', 'Jo padhne ke liye save kiya, ab poora karo')}</h1>
+            <p className="lp-what">{t('The study companion for competitive exams', 'Competitive exams ka study companion')}</p>
+            <h1>{t('Get through the syllabus, and remember it', 'Syllabus poora karo, aur yaad bhi rakho')}</h1>
             <p className="lp-lead">
               {t(
-                'Reports, articles and books pile up. Mempa plans a few minutes a day, notices when you get distracted, and helps you remember what mattered.',
-                'Reports, articles aur books jama hote rehte hain. Mempa roz ke kuch minute plan karti hai, dhyan bhatke toh pehchaan leti hai, aur zaroori baatein yaad rakhne mein madad karti hai.',
+                'Notes, PDFs and thick books pile up before an exam. Mempa plans what to read each day, notices when you get distracted, and checks what you remember.',
+                'Exam se pehle notes, PDF aur moti books jama ho jaati hain. Mempa roz ka reading plan banati hai, dhyan bhatke toh pehchaan leti hai, aur check karti hai ki kya yaad raha.',
               )}
             </p>
+            <p className="lp-exams">{isUs ? 'SAT · GRE · GMAT · LSAT · MCAT' : 'UPSC · NEET · JEE · GATE · CAT · SSC · Banking'}</p>
             <div className="lp-actions">{googleButton}</div>
             {problem}
             <dl className="lp-facts">
@@ -212,6 +235,9 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
                 </div>
               ))}
             </dl>
+            <p className="lp-teach">
+              <JumpLink to="institutes">{t('Do you teach? See Mempa for coaching centres and edtech', 'Aap padhate ho? Coaching centres aur edtech ke liye Mempa dekho')}</JumpLink>
+            </p>
           </div>
 
           <div className="lp-hero-film">
@@ -221,7 +247,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
         </section>
 
         <section className="lp-steps" id="how" aria-labelledby="lp-steps">
-          <h2 id="lp-steps">{t('A few minutes a day, in three steps', 'Roz ke kuch minute, teen steps mein')}</h2>
+          <h2 id="lp-steps">{t('One study session, in three steps', 'Ek study session, teen steps mein')}</h2>
           <ol>
             {steps.map(([title, body], i) => (
               <li key={title}>
@@ -237,7 +263,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
         <LandingPlanner />
 
         <section className="lp-features" id="features" aria-labelledby="lp-features">
-          <h2 id="lp-features">{t('What gets you to the last page', 'Jo aapko aakhri page tak le jaaye')}</h2>
+          <h2 id="lp-features">{t('From first reading to revision', 'Pehli reading se revision tak')}</h2>
           <dl>
             {features.map(([name, detail]) => (
               <div key={name}>
@@ -249,6 +275,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
         </section>
 
         <LandingReader />
+        <LandingInstitutes />
 
         <section className="lp-private" id="privacy" aria-labelledby="lp-private">
           <div>
@@ -295,12 +322,12 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
         </section>
 
         <section className="lp-close">
-          <h2>{t('What will you finish first?', 'Sabse pehle kya poora karoge?')}</h2>
+          <h2>{t('Which chapter will you finish first?', 'Sabse pehle kaunsa chapter poora karoge?')}</h2>
           {isUs ? (
             <p>{t('Start with the one you keep putting off.', 'Usi se shuru karo jo baar baar taalte ho.')}</p>
           ) : (
             <>
-              <p>{t('Read and talk in the language you prefer.', 'Jo bhasha pasand ho, usi mein padho aur baat karo.')}</p>
+              <p>{t('Ask and answer in the language you think in.', 'Jis bhasha mein sochte ho, usi mein poochho aur jawab do.')}</p>
               <p className="lp-tongues" lang="mul">{LANGUAGES.map((l) => l.native).join(' · ')}</p>
             </>
           )}
@@ -314,7 +341,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
           <span className="lp-brand">
             <MempaBookmarkLogo size={24} /> mempa
           </span>
-          <p>{t('Finish what you saved to read.', 'Jo save kiya, use poora padho.')}</p>
+          <p>{t('Get through the syllabus, and remember it.', 'Syllabus poora karo, aur yaad bhi rakho.')}</p>
         </div>
         <nav aria-label={t('Product', 'Product')}>
           <h2>{t('Product', 'Product')}</h2>
@@ -322,6 +349,7 @@ export function LandingPageView({ googleClientId, configured, onSignedIn }: Land
           <JumpLink to="focus">{t('Focus', 'Focus')}</JumpLink>
           <JumpLink to="plan">{t('Planning', 'Planning')}</JumpLink>
           <JumpLink to="features">{t('Features', 'Features')}</JumpLink>
+          <JumpLink to="institutes">{t('For institutes', 'Institutes ke liye')}</JumpLink>
           <JumpLink to="pricing">{t('Pricing', 'Pricing')}</JumpLink>
           <JumpLink to="questions">{t('Questions', 'Sawaal')}</JumpLink>
         </nav>
