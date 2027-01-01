@@ -7,10 +7,10 @@
   "scripts": {
     "translate": "node scripts/translate.mjs",
     "record": "node scripts/record-nudges.mjs",
-    "dev": "vite",
+    "dev": "node scripts/pdf-assets.mjs && vite",
     "ws-relay": "node ws-relay/server.mjs",
-    "build": "tsc --noEmit && vite build",
-    "build:site": "vitest run && tsc --noEmit && VITE_BASE_PATH=/readloop/ vite build --outDir dist/readloop && cp -R site-pages/. dist/ && cp dist/readloop/index.html dist/ && node scripts/audience-pages.mjs",
+    "build": "node scripts/pdf-assets.mjs && tsc --noEmit && vite build",
+    "build:site": "vitest run && node scripts/pdf-assets.mjs && tsc --noEmit && VITE_BASE_PATH=/readloop/ vite build --outDir dist/readloop && cp -R site-pages/. dist/ && cp dist/readloop/index.html dist/ && node scripts/audience-pages.mjs",
     "preview": "vite preview",
     "db:migrate": "node db/migrate.mjs up",
     "db:rollback": "node db/migrate.mjs down",

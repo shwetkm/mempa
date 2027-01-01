@@ -17,7 +17,7 @@ export function findChapterByNumber(chapters: BookChapter[], n: number): BookCha
 }
 
 const pageOf = (blockId?: string): number | null => {
-  const m = blockId?.match(/(?:-p|page-)(\d+)$/i);
+  const m = blockId?.match(/(?:-p|page-)(\d+)(?:\.\d+)?$/i);
   return m ? Number(m[1]) : null;
 };
 

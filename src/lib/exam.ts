@@ -90,7 +90,7 @@ export function markChapter(book: Book, chapterId: string, isRead: boolean): Boo
   const chapters = book.chapters.map((c) => (c.id === chapterId ? { ...c, completed: isRead } : c));
   const next: Book = { ...book, finished: false, chapters };
   if (!isRead && book.pdfPageCount) {
-    const pages = new Set((chapters.find((c) => c.id === chapterId)?.blocks || []).map((b) => Number(b.id.match(/(?:-p|page-)(\d+)$/i)?.[1] || 0)));
+    const pages = new Set((chapters.find((c) => c.id === chapterId)?.blocks || []).map((b) => Number(b.id.match(/(?:-p|page-)(\d+)(?:\.\d+)?$/i)?.[1] || 0)));
     const base = book.pdfReadBase || 0;
     // Spell out the pages counted together, so this chapter's can be taken away.
     const read = new Set([...Array.from({ length: base }, (_, i) => i + 1), ...(book.pdfReadPages || [])]);

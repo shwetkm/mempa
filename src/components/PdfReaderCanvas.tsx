@@ -19,7 +19,7 @@ import {
 import { OrganicThreadMark } from './BrandMarks';
 import type { Book, InlineNote, PdfHighlight, PdfHighlightRect, ReaderTheme } from '../types/mempa';
 import { loadPdfBinary } from '../lib/pdfStore';
-import { pdfjsLib } from '../lib/pdfExtract';
+import { openPdf, pdfjsLib } from '../lib/pdfExtract';
 import { formatTimestamp } from '../lib/srs';
 
 type PdfReaderCanvasProps = {
@@ -233,8 +233,7 @@ export function PdfReaderCanvas({
           setLoading(false);
           return;
         }
-        const task = pdfjsLib.getDocument({ data: binary.slice(0) });
-        loadedDoc = await task.promise;
+        loadedDoc = await openPdf(binary);
         if (!cancelled) {
           setPdfDoc(loadedDoc);
           const resumePage = Math.max(1, Math.min(loadedDoc.numPages, book.lastPdfPage || 1));

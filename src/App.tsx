@@ -873,7 +873,7 @@ export default function App() {
       ...prev,
       books: prev.books.map((b) => {
         if (b.id !== bookId) return b;
-        const pageRe = new RegExp(`(?:-p|page-)${clamped}$`, 'i');
+        const pageRe = new RegExp(`(?:-p|page-)${clamped}(?:\\.\\d+)?$`, 'i');
         const matchedChapter = (b.chapters || []).find((c) =>
           (c.blocks || []).some((blk) => pageRe.test(blk.id)),
         );
@@ -910,7 +910,7 @@ export default function App() {
           nextProgress >= 25
             ? true
             : b.dueForRecall;
-        const pageRe = new RegExp(`(?:-p|page-)${pageNumber}$`, 'i');
+        const pageRe = new RegExp(`(?:-p|page-)${pageNumber}(?:\\.\\d+)?$`, 'i');
         const matchedChapter = (b.chapters || []).find((c) =>
           (c.blocks || []).some((blk) => pageRe.test(blk.id)),
         );
@@ -2452,10 +2452,10 @@ export default function App() {
     // Kick off non-blocking background PDF indexing for large PDFs (using PDF.js Web Worker + idle batches)
     for (const added of stamped) {
       const totalPdfPages = added.pdfPageCount || added.totalPages || 0;
-      if (added.pdfStorageKey && totalPdfPages > (added.blocks?.length || 0)) {
+      if (added.pdfStorageKey && totalPdfPages > 1) {
         void indexPdfInBackground({
           pdfStorageKey: added.pdfStorageKey,
-          onComplete: ({ pageCount, blocks, chapters, estimatedMinutes }) => {
+          onComplete: ({ pageCount, blocks, chapters, estimatedMinutes, textKind }) => {
             setState((prev) => ({
               ...prev,
               books: prev.books.map((b) => {
@@ -2469,12 +2469,12 @@ export default function App() {
                 };
               }),
             }));
-            enqueueNotice(
-              `Indexed all ${pageCount} pages of “${added.title}”`,
-              chapters && chapters.length >= 2
-                ? `Extracted ${chapters.length} chapters in the background for Search, Recall & Checkpoints`
-                : 'Ready for Audio, Search, Recall & Checkpoints',
-            );
+            // For a scan, the Add dialog has already said what will not work.
+            if (textKind === 'text')
+              enqueueNotice(
+                t(`All ${pageCount} pages are ready`, `Saare ${pageCount} pages taiyaar hain`),
+                chapters && chapters.length >= 2 ? t(`${chapters.length} chapters found`, `${chapters.length} chapters mile`) : undefined,
+              );
           },
         });
       }
@@ -4481,7 +4481,7 @@ export default function App() {
             nextHighlights = [];
             nextPdfHighlights = [];
           } else if (opts.pageNumber && (!opts.quotes || opts.quotes.length === 0)) {
-            const pageRe = new RegExp(`(?:-p|page-)${opts.pageNumber}$`, 'i');
+            const pageRe = new RegExp(`(?:-p|page-)${opts.pageNumber}(?:\\.\\d+)?$`, 'i');
             const pageText = norm(
               [...(targetBook.chapters || []).flatMap((c) => c.blocks || []), ...(targetBook.blocks || [])]
                 .filter((blk) => pageRe.test(blk.id))

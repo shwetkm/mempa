@@ -1728,7 +1728,7 @@ export async function runVoiceAgentTurn(params: {
               ...chapters.flatMap((c) => c.blocks || []),
               ...(params.activeBook.blocks || []),
             ];
-            const pageRe = new RegExp(`(?:-p|page-)${activePdfPage}$`, 'i');
+            const pageRe = new RegExp(`(?:-p|page-)${activePdfPage}(?:\\.\\d+)?$`, 'i');
             const curPageBlk = allPdfBlocks.find((b) => pageRe.test(b.id));
             if (curPageBlk?.text) {
               // Strictly scope PDF verbatim text to the currently visible PDF page so Mempa NEVER

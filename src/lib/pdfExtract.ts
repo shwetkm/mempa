@@ -1,4 +1,5 @@
-import { chaptersByPages } from './pageParts';
+import { chaptersByPages, pageOfBlock } from './pageParts';
+import { blocksOf, kindOfText, linesOf, UNREADABLE, type PageLines, type PdfRun, type PdfTextKind } from './pdfText';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { BookChapter, ReaderBlock } from '../types/mempa';
@@ -7,6 +8,12 @@ import { loadPdfBinary } from './pdfStore';
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 export { pdfjsLib };
+
+/** Every PDF is opened here, so each one gets the decoders and fonts it may need. */
+export function openPdf(binary: ArrayBuffer): Promise<pdfjsLib.PDFDocumentProxy> {
+  const at = (folder: string) => new URL(`${import.meta.env.BASE_URL}pdfjs/${folder}/`, window.location.origin).href;
+  return pdfjsLib.getDocument({ data: binary.slice(0), wasmUrl: at('wasm'), cMapUrl: at('cmaps'), cMapPacked: true, standardFontDataUrl: at('standard_fonts'), iccUrl: at('iccs') }).promise;
+}
 
 export type ExtractedPdfInfo = {
   pageCount: number;
@@ -17,6 +24,7 @@ export type ExtractedPdfInfo = {
   detectedLanguage: 'en-IN' | 'hi-IN' | 'ta-IN' | 'bn-IN' | 'mr-IN';
   hasEmbeddedText: boolean;
   indexedPages: number;
+  textKind: PdfTextKind;
 };
 
 function detectLang(sample: string): 'en-IN' | 'hi-IN' | 'ta-IN' | 'bn-IN' | 'mr-IN' {
@@ -30,27 +38,12 @@ function detectLang(sample: string): 'en-IN' | 'hi-IN' | 'ta-IN' | 'bn-IN' | 'mr
   return 'en-IN';
 }
 
-async function extractSinglePageText(pdf: pdfjsLib.PDFDocumentProxy, pageNum: number): Promise<string> {
+async function readPage(pdf: pdfjsLib.PDFDocumentProxy, pageNum: number): Promise<PageLines> {
   const page = await pdf.getPage(pageNum);
-  const textContent = await page.getTextContent();
-  const lines: string[] = [];
-  let currentLine = '';
-  let lastY: number | null = null;
-
-  for (const item of textContent.items) {
-    if (!('str' in item)) continue;
-    const str = item.str;
-    const y = Array.isArray(item.transform) ? Math.round(item.transform[5]) : null;
-    if (lastY !== null && y !== null && Math.abs(y - lastY) > 6) {
-      if (currentLine.trim()) lines.push(currentLine.trim());
-      currentLine = str;
-    } else {
-      currentLine += (currentLine && !currentLine.endsWith(' ') && !str.startsWith(' ') ? ' ' : '') + str;
-    }
-    lastY = y;
-  }
-  if (currentLine.trim()) lines.push(currentLine.trim());
-  return lines.join(' ').replace(/\s+/g, ' ').trim();
+  const [x0, y0, x1, y1] = page.view;
+  const { items } = await page.getTextContent();
+  const runs = items.filter((i) => 'str' in i).map((i) => ({ ...i, transform: [...i.transform.slice(0, 4), i.transform[4] - x0, i.transform[5] - y0] })) as PdfRun[];
+  return linesOf({ page: pageNum, width: x1 - x0, height: y1 - y0, runs });
 }
 
 /**
@@ -64,8 +57,7 @@ export async function inspectPdfInBrowser(
   arrayBuffer: ArrayBuffer,
   filename: string,
 ): Promise<ExtractedPdfInfo> {
-  const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer.slice(0) });
-  const pdf = await loadingTask.promise;
+  const pdf = await openPdf(arrayBuffer);
   const pageCount = pdf.numPages;
 
   let metaTitle = '';
@@ -73,7 +65,8 @@ export async function inspectPdfInBrowser(
   try {
     const meta = await pdf.getMetadata();
     const info = (meta?.info || {}) as Record<string, unknown>;
-    if (typeof info.Title === 'string' && info.Title.trim().length > 2) metaTitle = info.Title.trim();
+    // Many files carry a leftover name from the program that made them.
+    if (typeof info.Title === 'string' && info.Title.trim().length > 2 && !/^(about:|untitled|microsoft word|document\d*$|.*\.(docx?|pptx?|indd|qxd|cdr|pmd|pdf)$)/i.test(info.Title.trim())) metaTitle = info.Title.trim();
     if (typeof info.Author === 'string' && info.Author.trim().length > 1) metaAuthor = info.Author.trim();
   } catch {
     // ignore missing metadata
@@ -97,25 +90,20 @@ export async function inspectPdfInBrowser(
   }
 
   // Extract first 12 pages immediately so import never stalls on large PDFs
-  const blocks: ReaderBlock[] = [];
+  const first: PageLines[] = [];
   const initialPages = Math.min(pageCount, 12);
   for (let p = 1; p <= initialPages; p += 1) {
     try {
-      const pageText = await extractSinglePageText(pdf, p);
-      if (pageText.length > 0) {
-        blocks.push({
-          id: `pdf-p${p}`,
-          type: 'paragraph',
-          text: pageText,
-        });
-      }
+      first.push(await readPage(pdf, p));
     } catch {
       // continue on next page
     }
   }
+  const textKind = kindOfText(first);
+  const blocks = textKind === 'text' ? blocksOf(first) : [];
 
   const cleanFilename = filename.replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').trim();
-  const sampleText = `${cleanFilename} ${blocks.slice(0, 4).map((b) => b.text).join(' ')}`;
+  const sampleText = `${cleanFilename} ${blocks.slice(0, 20).map((b) => b.text).join(' ')}`;
 
   try {
     await (pdf as unknown as { destroy?: () => Promise<void> }).destroy?.();
@@ -131,10 +119,11 @@ export async function inspectPdfInBrowser(
     blocks:
       blocks.length > 0
         ? blocks
-        : [{ id: 'pdf-p1', type: 'paragraph', text: `${cleanFilename} (${pageCount} pages)` }],
+        : [{ id: 'pdf-p1', type: 'paragraph', text: textKind === 'text' ? `${cleanFilename} (${pageCount} pages)` : UNREADABLE[textKind] }],
     detectedLanguage: detectLang(sampleText),
     hasEmbeddedText: blocks.reduce((sum, b) => sum + b.text.length, 0) >= 40,
     indexedPages: initialPages,
+    textKind,
   };
 }
 
@@ -165,6 +154,7 @@ export async function indexPdfInBackground(params: {
     blocks: ReaderBlock[];
     chapters?: BookChapter[];
     estimatedMinutes: number;
+    textKind: PdfTextKind;
   }) => void;
 }): Promise<boolean> {
   try {
@@ -182,7 +172,7 @@ export async function indexPdfInBackground(params: {
     }
     if (!binary) return false;
 
-    const pdf = await pdfjsLib.getDocument({ data: binary.slice(0) }).promise;
+    const pdf = await openPdf(binary);
     const pageCount = pdf.numPages;
     const limit = Math.min(pageCount, params.maxPagesToIndex || 700);
 
@@ -208,7 +198,7 @@ export async function indexPdfInBackground(params: {
       // optional outline
     }
 
-    const blocksByPage = new Map<number, ReaderBlock>();
+    const read: PageLines[] = [];
     const BATCH_SIZE = 6;
     let bytes = 0;
     let lastPage = limit;
@@ -219,11 +209,9 @@ export async function indexPdfInBackground(params: {
         break;
       }
       try {
-        const text = await extractSinglePageText(pdf, p);
-        if (text.length > 0) {
-          bytes += new Blob([text]).size;
-          blocksByPage.set(p, { id: `pdf-p${p}`, type: 'paragraph', text });
-        }
+        const lines = await readPage(pdf, p);
+        bytes += new Blob([lines.lines.map((l) => l.text).join(' ')]).size;
+        read.push(lines);
       } catch {
         // skip unreadable page
       }
@@ -232,10 +220,13 @@ export async function indexPdfInBackground(params: {
       }
     }
 
-    const allBlocks = Array.from(blocksByPage.entries())
-      .sort((a, b) => a[0] - b[0])
-      .map(([, blk]) => blk);
-    const totalWords = allBlocks.reduce((s, b) => s + b.text.split(/\s+/).length, 0);
+    const textKind = kindOfText(read);
+    // A scan still gets its chapters, so they can be read and ticked off.
+    const allBlocks: ReaderBlock[] =
+      textKind === 'text' ? blocksOf(read) : Array.from({ length: limit }, (_, i) => ({ id: `pdf-p${i + 1}`, type: 'paragraph', text: '' }));
+    const blocksByPage = new Map<number, ReaderBlock[]>();
+    for (const b of allBlocks) blocksByPage.set(pageOfBlock(b), [...(blocksByPage.get(pageOfBlock(b)) || []), b]);
+    const totalWords = textKind === 'text' ? allBlocks.reduce((s, b) => s + b.text.split(/\s+/).length, 0) : 0;
     const estimatedMinutes = Math.max(5, Math.round(((totalWords / lastPage) * pageCount || pageCount * 220) / 200));
 
     let chapters: BookChapter[] | undefined;
@@ -249,8 +240,7 @@ export async function indexPdfInBackground(params: {
         const end = i + 1 < sortedOutline.length ? Math.max(start, sortedOutline[i + 1].startPage - 1) : limit;
         const chBlocks: ReaderBlock[] = [];
         for (let p = start; p <= end; p += 1) {
-          const blk = blocksByPage.get(p);
-          if (blk) chBlocks.push(blk);
+          chBlocks.push(...(blocksByPage.get(p) || []));
         }
         if (chBlocks.length === 0) continue;
         const wc = chBlocks.reduce((s, b) => s + b.text.split(/\s+/).length, 0);
@@ -265,6 +255,12 @@ export async function indexPdfInBackground(params: {
       if (built.length >= 2) chapters = built;
     }
     chapters ||= chaptersByPages(allBlocks);
+    let blocks = allBlocks;
+    if (textKind !== 'text') {
+      const standIn = (list: ReaderBlock[]): ReaderBlock[] => [{ ...list[0], text: UNREADABLE[textKind] }];
+      chapters = chapters?.map((c) => ({ ...c, minutes: Math.max(3, Math.round(c.blocks.length * 1.5)), blocks: standIn(c.blocks) }));
+      blocks = standIn(allBlocks);
+    }
 
     try {
       await (pdf as unknown as { destroy?: () => Promise<void> }).destroy?.();
@@ -272,10 +268,8 @@ export async function indexPdfInBackground(params: {
       // ignore
     }
 
-    if (allBlocks.length > 0) {
-      params.onComplete({ pageCount, blocks: allBlocks, chapters, estimatedMinutes });
-    }
-    return allBlocks.length > 0;
+    if (blocks.length > 0) params.onComplete({ pageCount, blocks, chapters, estimatedMinutes, textKind });
+    return blocks.length > 0;
   } catch {
     // The book still opens and can be read. Only its text is missing.
     return false;

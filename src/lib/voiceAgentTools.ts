@@ -271,7 +271,7 @@ function snapQuoteToBookText(
     ? [
         ...(book.chapters || []).flatMap((c) => c.blocks || []),
         ...(book.blocks || []),
-      ].filter((b) => new RegExp(`(?:-p|page-)${activePdfPage}$`, 'i').test(b.id))
+      ].filter((b) => new RegExp(`(?:-p|page-)${activePdfPage}(?:\\.\\d+)?$`, 'i').test(b.id))
     : [];
   const allBlocks = [
     ...currentPdfPageBlocks,
@@ -579,7 +579,7 @@ export function executeVoiceAgentTools(
           } else if (targetPage !== null && book.chapters.length > 1) {
             // Also sync matching chapter if blocks carry page IDs like sw-p75 or pdf-p75
             const pageBlockMatch = book.chapters.find((c) =>
-              (c.blocks || []).some((blk) => new RegExp(`(?:-p|page-)${targetPage}$`, 'i').test(blk.id)),
+              (c.blocks || []).some((blk) => new RegExp(`(?:-p|page-)${targetPage}(?:\\.\\d+)?$`, 'i').test(blk.id)),
             );
             if (pageBlockMatch) targetCh = pageBlockMatch;
           }

@@ -18,7 +18,7 @@
       "destination": "/readloop/index.html"
     },
     {
-      "source": "/readloop/((?!assets/|brand/|demo/|vad/|voice/|landing/|focus/|mempa-sw\\.js|manifest\\.webmanifest|favicon\\.svg).*)",
+      "source": "/readloop/((?!assets/|brand/|demo/|vad/|voice/|landing/|focus/|pdfjs/|mempa-sw\\.js|manifest\\.webmanifest|favicon\\.svg).*)",
       "destination": "/readloop/index.html"
     },
     {

@@ -2,7 +2,7 @@ import type { Book, BookChapter } from '../types/mempa';
 
 const wordsIn = (blocks: Array<{ text?: string }>) => blocks.reduce((sum, b) => sum + (b.text || '').split(/\s+/).filter(Boolean).length, 0);
 
-const pageOf = (blockId: string) => Number(blockId.match(/(?:-p|page-)(\d+)$/i)?.[1] || 0);
+const pageOf = (blockId: string) => Number(blockId.match(/(?:-p|page-)(\d+)(?:\.\d+)?$/i)?.[1] || 0);
 /** The printed pages a chapter covers. Empty for anything that is not a PDF. */
 export const pagesOf = (chapter: Pick<BookChapter, 'blocks'>) => (chapter.blocks || []).map((b) => pageOf(b.id)).filter(Boolean);
 

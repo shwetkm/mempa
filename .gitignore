@@ -9,3 +9,6 @@ dist/
 .vercel
 
 .data/
+
+# Copied from pdfjs-dist by scripts/pdf-assets.mjs
+public/pdfjs/

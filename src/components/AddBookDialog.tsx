@@ -131,6 +131,8 @@ export function AddBookDialog({
   const [isOver, setIsOver] = useState(false);
   /** Several books in one file: worth a look before they all land on the shelf */
   const [batch, setBatch] = useState<Book[]>([]);
+  /** The last PDF added holds no words Mempa can use */
+  const [unreadable, setUnreadable] = useState<'scan' | 'garbled' | null>(null);
   const [added, setAdded] = useState<Array<Pick<Book, 'id' | 'title' | 'minutesLeft' | 'finished'>>>([]);
 
   const collectionOptions = flattenCollectionOptions(collections, books);
@@ -155,6 +157,7 @@ export function AddBookDialog({
     setError('');
     setBatch([]);
     setAdded([]);
+    setUnreadable(null);
   };
 
   useEffect(() => {
@@ -340,7 +343,14 @@ export function AddBookDialog({
       const name = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
       if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
         const buffer = await file.arrayBuffer();
-        const info = await inspectPdfInBrowser(buffer, file.name);
+        const info = await inspectPdfInBrowser(buffer, file.name).catch((err: unknown) => {
+          throw new Error(
+            (err as Error)?.name === 'PasswordException'
+              ? t('This PDF has a password. Save a copy without one, then add that.', 'Is PDF par password hai. Bina password wali copy save karke daalo.')
+              : t('This PDF would not open. It may be damaged or only partly downloaded.', 'Yeh PDF nahi khuli. Shayad file kharab hai ya poori download nahi hui.'),
+          );
+        });
+        setUnreadable(info.textKind === 'text' ? null : info.textKind);
         const key = `pdf-${Date.now()}`;
         await savePdfBinary(key, buffer);
         await addReading({ ...info, chapterTitle: `${info.pageCount} pages · PDF`, pdfStorageKey: key }, 'pdf', isCurrent);
@@ -468,6 +478,13 @@ export function AddBookDialog({
                 {t(`About ${addedMinutes} minutes to read.`, `Padhne mein lagbhag ${addedMinutes} minute.`)}{' '}
                 {firstPlanned && t(`It is in your plan for ${firstPlanned}.`, `Aapke plan mein hai: ${firstPlanned}.`)}
               </p>
+              {unreadable && (
+                <p role="status">
+                  {unreadable === 'scan'
+                    ? t('The pages of this PDF are pictures. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.', 'Is PDF ke pages photos hain. Aap padh sakte ho aur chapters tick kar sakte ho, par Mempa ise sunaa nahi sakti, sawaalon ke jawab nahi de sakti, aur aapka jawab check nahi kar sakti.')
+                    : t('The font in this PDF shows Mempa scrambled letters. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.', 'Is PDF ke font mein Mempa ko akshar ulte-pulte dikhte hain. Aap padh sakte ho aur chapters tick kar sakte ho, par Mempa ise sunaa nahi sakti, sawaalon ke jawab nahi de sakti, aur aapka jawab check nahi kar sakti.')}
+                </p>
+              )}
             </div>
           ) : (
             <p>{t('Mempa has spread them over your reading plan.', 'Mempa ne inhe aapke reading plan mein baant diya hai.')}</p>

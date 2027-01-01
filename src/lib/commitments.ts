@@ -302,7 +302,7 @@ export function splitBookIntoSections(
 function extractChapterPageBounds(chapter: Book['chapters'][number]): { start?: number; end?: number } {
   const nums: number[] = [];
   for (const blk of chapter.blocks || []) {
-    const m = String(blk.id || '').match(/(?:-p|page-)(\d+)$/i);
+    const m = String(blk.id || '').match(/(?:-p|page-)(\d+)(?:\.\d+)?$/i);
     if (m) nums.push(Number(m[1]));
   }
   if (nums.length === 0) return {};
