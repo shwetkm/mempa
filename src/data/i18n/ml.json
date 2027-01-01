@@ -41,6 +41,7 @@
  "About {0} minutes to read.": "വായിക്കാൻ ഏകദേശം {0} മിനിറ്റ് എടുക്കും.",
  "It is in your plan for {0}.": "ഇത് {0}-നുള്ള നിങ്ങളുടെ പ്ലാനിലുണ്ട്.",
  "The pages of this PDF are pictures. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "ഈ PDF-ലെ പേജുകൾ ചിത്രങ്ങളാണ്. നിങ്ങൾക്ക് ഇത് വായിക്കാനും അധ്യായങ്ങൾ ടിക്ക് ചെയ്യാനും കഴിയും, എന്നാൽ Mempa-യ്ക്ക് ഇത് ഉറക്കെ വായിക്കാനോ ചോദ്യങ്ങൾക്ക് ഉത്തരം നൽകാനോ നിങ്ങൾ എന്താണ് ഓർമ്മിച്ചതെന്ന് പരിശോധിക്കാനോ കഴിയില്ല.",
+ "The font in this PDF shows Mempa scrambled letters. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "ഈ PDF-ലെ ഫോണ്ടിൽ Mempa-യ്ക്ക് അക്ഷരങ്ങൾ കുഴഞ്ഞുമറിഞ്ഞാണ് കാണുന്നത്. നിങ്ങൾക്ക് ഇത് വായിക്കാനും ചാപ്റ്ററുകൾ ടിക്ക് ചെയ്യാനും കഴിയും, പക്ഷേ Mempa-യ്ക്ക് ഇത് വായിച്ചു കേൾപ്പിക്കാനോ ചോദ്യങ്ങൾക്ക് ഉത്തരം നൽകാനോ നിങ്ങൾ എന്താണ് ഓർക്കുന്നത് എന്ന് പരിശോധിക്കാനോ കഴിയില്ല.",
  "Mempa has spread them over your reading plan.": "Mempa അവയെ നിങ്ങളുടെ റീഡിങ് പ്ലാനിൽ വ്യാപിച്ചിരിക്കുന്നു.",
  "Open it": "അത് ഓപ്പൺ ചെയ്യുക",
  "Add another": "മറ്റൊന്ന് ആഡ് ചെയ്യുക",
@@ -1080,5 +1081,5 @@
  "This is enough to finish it.": "ഇത് തീർക്കാൻ ഇത് മതി.",
  "The time you set in your plan.": "നിങ്ങളുടെ പ്ലാനിൽ സെറ്റ് ചെയ്ത സമയം.",
  "A short part, as you asked.": "നിങ്ങൾ ആവശ്യപ്പെട്ടതുപോലെ ഒരു ചെറിയ ഭാഗം.",
- "The font in this PDF shows Mempa scrambled letters. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "ഈ PDF-ലെ ഫോണ്ടിൽ Mempa-യ്ക്ക് അക്ഷരങ്ങൾ കുഴഞ്ഞുമറിഞ്ഞാണ് കാണുന്നത്. നിങ്ങൾക്ക് ഇത് വായിക്കാനും ചാപ്റ്ററുകൾ ടിക്ക് ചെയ്യാനും കഴിയും, പക്ഷേ Mempa-യ്ക്ക് ഇത് വായിച്ചു കേൾപ്പിക്കാനോ ചോദ്യങ്ങൾക്ക് ഉത്തരം നൽകാനോ നിങ്ങൾ എന്താണ് ഓർക്കുന്നത് എന്ന് പരിശോധിക്കാനോ കഴിയില്ല."
+ "Mempa’s voice and answers are not switched on here yet. You can still read, plan and tick off chapters.": "Mempa-യുടെ വോയ്‌സും ഉത്തരങ്ങളും ഇതുവരെ ഇവിടെ ഓൺ ആയിട്ടില്ല. നിങ്ങൾക്ക് ഇപ്പോഴും വായിക്കാനും പ്ലാൻ ചെയ്യാനും ചാപ്റ്ററുകൾ ടിക്ക് ചെയ്യാനും സാധിക്കും."
 }

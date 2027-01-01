@@ -1,11 +1,13 @@
 import { limitCodeOf } from '../lib/sarvamApi';
 import { useT } from '../lib/uiText';
 
-/** What went wrong with the voice, in the reader's language when it is the daily limit. */
+/** What went wrong with the voice, in the reader's language when it is a daily limit or the AI is off. */
 export function useProblemText() {
   const t = useT();
   return (message: string) => {
     const code = limitCodeOf(message);
+    if (code === 'off')
+      return t('Mempa’s voice and answers are not switched on here yet. You can still read, plan and tick off chapters.', 'Mempa ki awaaz aur jawab yahan abhi chalu nahi hain. Aap padh sakte ho, plan bana sakte ho aur chapters tick kar sakte ho.');
     if (code === 'plus') return t('This is part of Plus. You can see your plan in Settings.', 'Yeh Plus mein milta hai. Apna plan Settings mein dekho.');
     if (code === 'trial')
       return t('You have used your free talks with Mempa. Reading, your plan and distraction detection stay free. Join Plus in Settings to keep talking.', 'Mempa se free baatcheet khatam. Padhna, plan aur distraction detection free rahenge. Baat jaari rakhne ke liye Settings mein Plus join karo.');

@@ -41,6 +41,7 @@
  "About {0} minutes to read.": "ಓದಲು ಸುಮಾರು {0} ನಿಮಿಷಗಳು ಬೇಕಾಗುತ್ತದೆ.",
  "It is in your plan for {0}.": "ಇದು {0} ಗಾಗಿ ನಿಮ್ಮ ಪ್ಲಾನ್‌ನಲ್ಲಿದೆ.",
  "The pages of this PDF are pictures. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "ಈ PDF ನ ಪುಟಗಳು ಫೋಟೋಗಳಾಗಿವೆ. ನೀವು ಇದನ್ನು ಓದುತ್ತಾ ಚಾಪ್ಟರ್‌ಗಳನ್ನು ಟಿಕ್ ಮಾಡಬಹುದು, ಆದರೆ Mempa ಇದನ್ನು ಜೋರಾಗಿ ಓದಿ ಹೇಳಲು, ಪ್ರಶ್ನೆಗಳಿಗೆ ಉತ್ತರಿಸಲು ಅಥವಾ ನಿಮಗೆ ಏನು ನೆನಪಿದೆ ಎಂದು ಚೆಕ್ ಮಾಡಲು ಸಾಧ್ಯವಿಲ್ಲ.",
+ "The font in this PDF shows Mempa scrambled letters. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "ಈ PDF ನಲ್ಲಿರುವ ಫಾಂಟ್‌ನಲ್ಲಿ Mempa ಅಕ್ಷರಗಳು ಅದಲುಬದಲಾಗಿ ಕಾಣಿಸುತ್ತೆ. ನೀವು ಇದನ್ನು ಓದಿ ಚಾಪ್ಟರ್‌ಗಳನ್ನು ಟಿಕ್ ಮಾಡಬಹುದು, ಆದರೆ Mempa ಇದನ್ನು ಜೋರಾಗಿ ಓದಿ ಹೇಳಲು, ಪ್ರಶ್ನೆಗಳಿಗೆ ಉತ್ತರಿಸಲು ಅಥವಾ ನಿಮಗೆ ಏನು ನೆನಪಿದೆ ಅಂತ ಚೆಕ್ ಮಾಡಲು ಆಗಲ್ಲ.",
  "Mempa has spread them over your reading plan.": "Mempa ಅವುಗಳನ್ನು ನಿಮ್ಮ ರೀಡಿಂಗ್ ಪ್ಲಾನ್‌ನಲ್ಲಿ ಹಂಚಿದೆ.",
  "Open it": "ಅದನ್ನು ಓಪನ್ ಮಾಡಿ",
  "Add another": "ಇನ್ನೊಂದನ್ನು ಸೇರಿಸಿ",
@@ -1080,5 +1081,5 @@
  "This is enough to finish it.": "ಇದನ್ನು ಮುಗಿಸಲು ಇದು ಸಾಕಾಗುತ್ತದೆ.",
  "The time you set in your plan.": "ನಿಮ್ಮ ಪ್ಲಾನ್‌ನಲ್ಲಿ ನೀವು ಸೆಟ್ ಮಾಡಿದ ಸಮಯ.",
  "A short part, as you asked.": "ನೀವು ಕೇಳಿದ ಹಾಗೆ, ಒಂದು ಚಿಕ್ಕ ಭಾಗ.",
- "The font in this PDF shows Mempa scrambled letters. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "ಈ PDF ನಲ್ಲಿರುವ ಫಾಂಟ್‌ನಲ್ಲಿ Mempa ಅಕ್ಷರಗಳು ಅದಲುಬದಲಾಗಿ ಕಾಣಿಸುತ್ತೆ. ನೀವು ಇದನ್ನು ಓದಿ ಚಾಪ್ಟರ್‌ಗಳನ್ನು ಟಿಕ್ ಮಾಡಬಹುದು, ಆದರೆ Mempa ಇದನ್ನು ಜೋರಾಗಿ ಓದಿ ಹೇಳಲು, ಪ್ರಶ್ನೆಗಳಿಗೆ ಉತ್ತರಿಸಲು ಅಥವಾ ನಿಮಗೆ ಏನು ನೆನಪಿದೆ ಅಂತ ಚೆಕ್ ಮಾಡಲು ಆಗಲ್ಲ."
+ "Mempa’s voice and answers are not switched on here yet. You can still read, plan and tick off chapters.": "Mempa ದ ವಾಯ್ಸ್ ಮತ್ತು ಉತ್ತರಗಳು ಇಲ್ಲಿ ಇನ್ನೂ ಆನ್ ಆಗಿಲ್ಲ. ನೀವು ಈಗಲೂ ಓದಬಹುದು, ಪ್ಲಾನ್ ಮಾಡಬಹುದು ಮತ್ತು ಚಾಪ್ಟರ್‌ಗಳನ್ನು ಟಿಕ್ ಮಾಡಬಹುದು."
 }

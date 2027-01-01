@@ -41,6 +41,7 @@
  "About {0} minutes to read.": "পড়তে প্রায় {0} মিনিট সময় লাগবে।",
  "It is in your plan for {0}.": "এটি আপনার প্ল্যানে {0}-এর জন্য আছে।",
  "The pages of this PDF are pictures. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "এই PDF-এর পেজগুলো ছবি। আপনি এটা পড়তে পারেন এবং চ্যাপ্টারগুলো টিক করে দিতে পারেন, কিন্তু Mempa এটা পড়ে শোনাতে, প্রশ্নের উত্তর দিতে বা আপনার কী মনে আছে তা চেক করতে পারবে না।",
+ "The font in this PDF shows Mempa scrambled letters. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "এই PDF-এর ফন্টে Mempa-র অক্ষরগুলো এলোমেলো দেখায়। আপনি এটা পড়তে পারেন এবং চ্যাপ্টারগুলোতে টিক দিতে পারেন, কিন্তু Mempa এটা পড়ে শোনাতে পারে না, প্রশ্নের উত্তর দিতে পারে না, বা আপনার মনে কী আছে তা চেক করতে পারে না।",
  "Mempa has spread them over your reading plan.": "Mempa এগুলোকে আপনার রিডিং প্ল্যানে ছড়িয়ে দিয়েছে।",
  "Open it": "এটি খুলুন",
  "Add another": "আরও একটি যোগ করুন",
@@ -1080,5 +1081,5 @@
  "This is enough to finish it.": "এটা শেষ করার জন্য এটাই যথেষ্ট।",
  "The time you set in your plan.": "আপনার প্ল্যানে সেট করা সময়টা।",
  "A short part, as you asked.": "আপনি যেমনটা বলেছেন, একটা ছোট অংশ।",
- "The font in this PDF shows Mempa scrambled letters. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "এই PDF-এর ফন্টে Mempa-র অক্ষরগুলো এলোমেলো দেখায়। আপনি এটা পড়তে পারেন এবং চ্যাপ্টারগুলোতে টিক দিতে পারেন, কিন্তু Mempa এটা পড়ে শোনাতে পারে না, প্রশ্নের উত্তর দিতে পারে না, বা আপনার মনে কী আছে তা চেক করতে পারে না।"
+ "Mempa’s voice and answers are not switched on here yet. You can still read, plan and tick off chapters.": "Mempa-র ভয়েস আর উত্তরগুলো এখনো এখানে চালু করা হয়নি। আপনি এখনো পড়া, প্ল্যান করা আর চ্যাপ্টারগুলোতে টিক দিতে পারবেন।"
 }

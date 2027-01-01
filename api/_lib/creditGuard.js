@@ -4,7 +4,7 @@ import zlib from 'node:zlib';
 import { getVerifiedSession } from './authSession.js';
 import { getLocalSql } from './localDb.js';
 import { getMempaSqlClient } from './mempaDb.js';
-import { readJsonBody } from './sarvamClient.js';
+import { getSarvamConfig, readJsonBody } from './sarvamClient.js';
 import { PLANS, planAllows, planOf, settingFor } from './plans.js';
 
 /**
@@ -230,6 +230,7 @@ export async function reserveCredits(url, options) {
 }
 
 const MESSAGES = {
+  off: 'Mempa’s voice and answers are not switched on here yet. You can still read, plan and tick off chapters.',
   signin: 'Please sign in first.',
   plus: 'This is part of Plus. You can see the plans in Settings.',
   trial: 'You have used your free talks with Mempa. Reading, your plan and distraction detection stay free. Join Plus in Settings to keep talking.',
@@ -251,9 +252,10 @@ const isOtherSite = (req) => {
 
 /**
  * Wraps a request that spends Sarvam credits.
+ * Without an AI key it says so, and never hands back a sample as if it were real. `worksWithoutAi` is for what has an honest answer of its own.
  * `needs` names the plan it takes, for everyone or by what was asked. `otherwise` is a quiet answer for things that run by themselves.
  */
-export function withCredits(handler, { needs = null, otherwise = null } = {}) {
+export function withCredits(handler, { needs = null, otherwise = null, worksWithoutAi = false } = {}) {
   return async (req, res) => {
     if (req.method === 'OPTIONS') return handler(req, res);
     const refuse = (status, code) => res.status(status).json({ error: MESSAGES[code] || code, code });
@@ -264,6 +266,8 @@ export function withCredits(handler, { needs = null, otherwise = null } = {}) {
     const plan = planOf(session);
     const needed = typeof needs === 'function' ? needs(readJsonBody(req)) : needs;
     if (needed && !ownKey && !planAllows(plan, needed)) return otherwise ? res.status(200).json(otherwise) : refuse(403, needed);
+
+    if (!worksWithoutAi && !getSarvamConfig(req).hasKey) return otherwise ? res.status(200).json(otherwise) : refuse(503, 'off');
 
     const ctx = { rows: peopleFor(req, session), plan, ownKey, paid: 0, refused: null, pending: [] };
     // Nothing could be done for them, so say why instead of whatever the handler makes of it.

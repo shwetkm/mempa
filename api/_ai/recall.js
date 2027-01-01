@@ -263,4 +263,4 @@ ${String(userRecall).slice(0, 2000)}`,
   });
 }
 
-export default withCredits(handler);
+export default withCredits(handler, { worksWithoutAi: true });

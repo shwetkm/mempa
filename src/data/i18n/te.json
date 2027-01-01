@@ -41,6 +41,7 @@
  "About {0} minutes to read.": "చదవడానికి సుమారు {0} నిమిషాలు పడుతుంది.",
  "It is in your plan for {0}.": "ఇది మీ ప్లాన్ లో {0} కి ఉంది.",
  "The pages of this PDF are pictures. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "ఈ PDF లోని పేజీలు ఫోటోలు. మీరు దీన్ని చదివి చాప్టర్లను టిక్ చేయొచ్చు, కానీ Mempa దీన్ని చదివి వినిపించలేదు, ప్రశ్నలకు సమాధానం ఇవ్వలేదు లేదా మీకు ఏది గుర్తుందో చెక్ చేయలేదు.",
+ "The font in this PDF shows Mempa scrambled letters. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "ఈ PDF లో ఉన్న ఫాంట్ వల్ల Mempa కి అక్షరాలు తారుమారైనట్లు కనిపిస్తాయి. మీరు దీన్ని చదివి చాప్టర్స్ టిక్ చేసుకోవచ్చు, కానీ Mempa దీన్ని చదివి వినిపించలేదు, ప్రశ్నలకు సమాధానం ఇవ్వలేదు లేదా మీకు గుర్తుందో లేదో చెక్ చేయలేదు.",
  "Mempa has spread them over your reading plan.": "Mempa వాటిని మీ రీడింగ్ ప్లాన్ లో పంచుకుంది.",
  "Open it": "దీన్ని ఓపెన్ చేయండి",
  "Add another": "ఇంకొకటి యాడ్ చేయండి",
@@ -1080,5 +1081,5 @@
  "This is enough to finish it.": "దీన్ని పూర్తి చేయడానికి ఇంత సరిపోతుంది.",
  "The time you set in your plan.": "మీరు మీ ప్లాన్‌లో సెట్ చేసిన సమయం.",
  "A short part, as you asked.": "మీరు అడిగినట్లుగా ఒక చిన్న భాగం.",
- "The font in this PDF shows Mempa scrambled letters. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "ఈ PDF లో ఉన్న ఫాంట్ వల్ల Mempa కి అక్షరాలు తారుమారైనట్లు కనిపిస్తాయి. మీరు దీన్ని చదివి చాప్టర్స్ టిక్ చేసుకోవచ్చు, కానీ Mempa దీన్ని చదివి వినిపించలేదు, ప్రశ్నలకు సమాధానం ఇవ్వలేదు లేదా మీకు గుర్తుందో లేదో చెక్ చేయలేదు."
+ "Mempa’s voice and answers are not switched on here yet. You can still read, plan and tick off chapters.": "Mempa వాయిస్, సమాధానాలు ఇంకా ఇక్కడ ఆన్ చేయలేదు. మీరు ఇంకా చదువుకోవచ్చు, ప్లాన్ చేసుకోవచ్చు, చాప్టర్లను టిక్ చేసుకోవచ్చు."
 }

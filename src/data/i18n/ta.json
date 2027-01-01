@@ -41,6 +41,7 @@
  "About {0} minutes to read.": "{0} நிமிஷம் படிக்கலாம்.",
  "It is in your plan for {0}.": "இது {0}-க்கான உங்க plan-ல இருக்கு.",
  "The pages of this PDF are pictures. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "இந்த PDF-இன் பக்கங்கள் படங்கள். நீங்கள் இதைப் படித்து அத்தியாயங்களை டிக் செய்யலாம், ஆனால் Mempa-வால் இதை சத்தமாகப் படிக்கவோ, கேள்விகளுக்குப் பதிலளிக்கவோ அல்லது நீங்கள் எதை நினைவில் வைத்திருக்கிறீர்கள் என்பதைச் சரிபார்க்கவோ முடியாது.",
+ "The font in this PDF shows Mempa scrambled letters. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "இந்த PDF-ல இருக்குற எழுத்துக்கள் Mempa-க்கு குழப்பமா இருக்கு. நீங்க இதைப் படிச்சு chapters-ல tick பண்ணிக்கலாம், ஆனா Mempa-வால் இத சத்தமா படிக்கவோ, கேள்விகளுக்கு பதில் சொல்லவோ, நீங்க என்ன ஞாபகம் வெச்சிருக்கீங்கன்னு செக் பண்ணவோ முடியாது.",
  "Mempa has spread them over your reading plan.": "Mempa அவற்றை உங்க reading plan-ல பிரிச்சு வெச்சிருக்கு.",
  "Open it": "அதை open பண்ணுங்க",
  "Add another": "இன்னொன்னு சேர்",
@@ -1080,5 +1081,5 @@
  "This is enough to finish it.": "இதை முடிக்க இதுவே போதும்.",
  "The time you set in your plan.": "உங்க பிளான்ல நீங்க செட் பண்ணியிருக்கிற நேரம்.",
  "A short part, as you asked.": "நீங்கள் கேட்டபடி, ஒரு சிறிய பகுதி",
- "The font in this PDF shows Mempa scrambled letters. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "இந்த PDF-ல இருக்குற எழுத்துக்கள் Mempa-க்கு குழப்பமா இருக்கு. நீங்க இதைப் படிச்சு chapters-ல tick பண்ணிக்கலாம், ஆனா Mempa-வால் இத சத்தமா படிக்கவோ, கேள்விகளுக்கு பதில் சொல்லவோ, நீங்க என்ன ஞாபகம் வெச்சிருக்கீங்கன்னு செக் பண்ணவோ முடியாது."
+ "Mempa’s voice and answers are not switched on here yet. You can still read, plan and tick off chapters.": "Mempa-வோட குரலும் பதில்களும் இன்னும் இங்க ஆன் ஆகல. நீங்க தொடர்ந்து படிக்கலாம், பிளான் பண்ணலாம், அப்புறம் சாப்டர்களை டிக் பண்ணலாம்."
 }

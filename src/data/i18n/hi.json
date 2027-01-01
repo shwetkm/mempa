@@ -41,6 +41,7 @@
  "About {0} minutes to read.": "पढ़ने में लगभग {0} मिनट लगेंगे।",
  "It is in your plan for {0}.": "ये आपके प्लान में {0} के लिए है।",
  "The pages of this PDF are pictures. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "इस PDF के पेज तस्वीरें हैं। आप इसे पढ़ सकते हैं और चैप्टर्स को टिक कर सकते हैं, लेकिन Mempa इसे पढ़कर नहीं सुना सकती, सवालों के जवाब नहीं दे सकती, या आपको क्या याद है यह चेक नहीं कर सकती।",
+ "The font in this PDF shows Mempa scrambled letters. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "इस PDF के फ़ॉन्ट में Mempa को अक्षर उलटे-पुलटे दिखते हैं। आप इसे पढ़ सकते हैं और chapters को टिक कर सकते हैं, लेकिन Mempa इसे ज़ोर से पढ़ नहीं सकती, सवालों के जवाब नहीं दे सकती, या आपको क्या याद है, ये चेक नहीं कर सकती।",
  "Mempa has spread them over your reading plan.": "Mempa ने इन्हें आपके रीडिंग प्लान में बाँट दिया है।",
  "Open it": "इसे खोलें",
  "Add another": "एक और जोड़ें",
@@ -1080,5 +1081,5 @@
  "This is enough to finish it.": "इतना काफी है इसे खत्म करने के लिए।",
  "The time you set in your plan.": "आपके प्लान में जो टाइम सेट किया है।",
  "A short part, as you asked.": "एक छोटा हिस्सा, जैसा आपने कहा।",
- "The font in this PDF shows Mempa scrambled letters. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "इस PDF के फ़ॉन्ट में Mempa को अक्षर उलटे-पुलटे दिखते हैं। आप इसे पढ़ सकते हैं और chapters को टिक कर सकते हैं, लेकिन Mempa इसे ज़ोर से पढ़ नहीं सकती, सवालों के जवाब नहीं दे सकती, या आपको क्या याद है, ये चेक नहीं कर सकती।"
+ "Mempa’s voice and answers are not switched on here yet. You can still read, plan and tick off chapters.": "Mempa की आवाज़ और जवाब यहाँ अभी चालू नहीं हैं। आप फिर भी पढ़, प्लान और चैप्टर्स टिक कर सकते हैं।"
 }

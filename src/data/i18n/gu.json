@@ -41,6 +41,7 @@
  "About {0} minutes to read.": "વાંચવામાં લગભગ {0} મિનિટ લાગશે.",
  "It is in your plan for {0}.": "તે તમારા પ્લાન મુજબ {0} માટે છે.",
  "The pages of this PDF are pictures. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "આ PDF ના પેજ ચિત્રો છે. તમે તેને વાંચી શકો છો અને ચેપ્ટર પર ટિક કરી શકો છો, પણ Mempa તેને મોટેથી વાંચી શકતી નથી, પ્રશ્નોના જવાબ આપી શકતી નથી અથવા તમને શું યાદ છે તે ચેક કરી શકતી નથી.",
+ "The font in this PDF shows Mempa scrambled letters. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "આ PDF ના ફોન્ટમાં Mempa ને અક્ષરો આડાઅવળા દેખાય છે. તમે તેને વાંચી શકો છો અને ચેપ્ટર્સ પર ટીક કરી શકો છો, પણ Mempa તેને મોટેથી વાંચી શકતી નથી, પ્રશ્નોના જવાબ આપી શકતી નથી, કે તમને શું યાદ છે તે ચેક કરી શકતી નથી.",
  "Mempa has spread them over your reading plan.": "Mempa એ તેને તમારા રીડિંગ પ્લાનમાં વહેંચી દીધા છે.",
  "Open it": "તેને ખોલો",
  "Add another": "બીજું ઉમેરો",
@@ -1080,5 +1081,5 @@
  "This is enough to finish it.": "આટલું પૂરતું છે તેને પૂરું કરવા માટે.",
  "The time you set in your plan.": "તમારા પ્લાન માં તમે જે ટાઈમ સેટ કર્યો છે.",
  "A short part, as you asked.": "તમે કહ્યું તેમ, એક ટૂંકો ભાગ.",
- "The font in this PDF shows Mempa scrambled letters. You can read it and tick off chapters, but Mempa cannot read it aloud, answer questions or check what you remember.": "આ PDF ના ફોન્ટમાં Mempa ને અક્ષરો આડાઅવળા દેખાય છે. તમે તેને વાંચી શકો છો અને ચેપ્ટર્સ પર ટીક કરી શકો છો, પણ Mempa તેને મોટેથી વાંચી શકતી નથી, પ્રશ્નોના જવાબ આપી શકતી નથી, કે તમને શું યાદ છે તે ચેક કરી શકતી નથી."
+ "Mempa’s voice and answers are not switched on here yet. You can still read, plan and tick off chapters.": "Mempa નું વોઈસ અને જવાબ અહીં હજી ચાલુ નથી. તમે હજી પણ વાંચી શકો છો, પ્લાન કરી શકો છો અને ચેપ્ટર પૂરા કર્યાના ટીક કરી શકો છો."
 }

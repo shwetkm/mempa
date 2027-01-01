@@ -14,7 +14,6 @@ async function handler(req, res) {
     languageCode = 'auto',
     mode = 'codemix',
     keyterms = [],
-    bookTitle = '',
   } = body;
 
   const cleanKeyterms = Array.isArray(keyterms)
@@ -23,27 +22,6 @@ async function handler(req, res) {
         .filter(Boolean)
         .slice(0, 50)
     : [];
-
-  if (!cfg.hasKey) {
-    const previewTranscript = bookTitle.toLowerCase().includes('chanakya')
-      ? 'Basically Chanakya bolte hain ki knowledge hi true wealth hai — jab hum unfamiliar jagah jaate hain tab bhi viveka aur discipline saath rehta hai, aur roz thoda seekhna long-term mein compound hota hai.'
-      : bookTitle.toLowerCase().includes('antifragile')
-        ? 'Taleb ka main idea hai ki fragile cheezein shocks se toot jaati hain, par antifragile systems volatility se aur strong bante hain — isliye barbell strategy mein safe base aur small high-upside bets rakhte hain.'
-        : 'Kahneman explains ki hamara brain do systems mein kaam karta hai — System 1 fast, intuitive aur automatic hai, aur System 2 slow aur deliberate hai. Mostly hum System 1 pe rely kar lete hain jisse cognitive biases aate hain.';
-
-    return res.status(200).json({
-      mode: 'preview',
-      awaitingKey: true,
-      model: 'saaras:v4',
-      endpoint: '/speech-to-text',
-      latencyMs: 210,
-      transcript: previewTranscript,
-      detectedLanguage: 'hi-IN',
-      sttMode: mode,
-      keytermsCount: cleanKeyterms.length,
-      note: 'AI is not set up on this server, so this is a sample.',
-    });
-  }
 
   if (!audioBase64) {
     return res.status(400).json({ error: 'Missing audioBase64 payload.' });

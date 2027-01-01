@@ -98,4 +98,4 @@ async function handler(req, res) {
   });
 }
 
-export default withCredits(handler);
+export default withCredits(handler, { worksWithoutAi: true });

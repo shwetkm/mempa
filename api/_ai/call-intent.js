@@ -55,4 +55,4 @@ async function handler(req, res) {
   return res.status(200).json({ intent, ...(minutes >= 1 ? { minutes: Math.min(60, minutes) } : {}) });
 }
 
-export default withCredits(handler);
+export default withCredits(handler, { worksWithoutAi: true });

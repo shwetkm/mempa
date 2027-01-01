@@ -202,6 +202,9 @@ function offsetIso(todayIso, deltaDays) {
  * Deterministic fallback tool-planner when API key is missing or network fails.
  * Keeps core voice actions responsive without fabricating data.
  */
+const NO_ANSWER = 'Mempa could not answer just now. Please try again in a moment.';
+
+/** Simple requests, such as opening a book, that can be carried out when the model does not answer. Null for everything else. */
 function buildDeterministicFallback(body) {
   const message = String(body.message || '').trim();
   const lower = message.toLowerCase();
@@ -599,14 +602,8 @@ function buildDeterministicFallback(body) {
     };
   }
 
-  // Default warm grounded response
-  return {
-    reply: targetBook
-      ? `I’m here with ${targetBook.title} (${targetBook.progressPct || 0}% read). Ask me to open it, save a note, adjust your plan, or talk through an idea.`
-      : 'I’m here whenever you want to pick a read, save a thought, organize your library, or talk through an idea.',
-    toolCalls,
-    citations: targetBook ? [{ bookId: targetBook.id, title: targetBook.title }] : [],
-  };
+  // Nothing it can do without the model. Saying something friendly instead would look like an answer.
+  return null;
 }
 
 async function handler(req, res) {
@@ -619,16 +616,6 @@ async function handler(req, res) {
 
   if (!message) {
     return res.status(400).json({ error: 'Speak or type a message for Mempa.' });
-  }
-
-  if (!cfg.hasKey) {
-    const fb = buildDeterministicFallback(body);
-    return res.status(200).json({
-      mode: 'preview',
-      model: 'sarvam-105b',
-      latencyMs: 90,
-      ...fb,
-    });
   }
 
   const {
@@ -1154,6 +1141,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
 
     if (!resp.ok) {
       const fb = buildDeterministicFallback(body);
+      if (!fb) return res.status(502).json({ error: NO_ANSWER });
       return res.status(200).json({
         mode: 'preview',
         model: 'sarvam-105b',
@@ -1583,7 +1571,8 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
           ? plainReply
           : safeRaw && !looksLikeRawJson(safeRaw)
             ? safeRaw
-            : fb.reply;
+            : fb?.reply;
+      if (!finalReply) return res.status(502).json({ error: NO_ANSWER });
       const hadExplicitToolCalls = Array.isArray(parsed?.toolCalls);
       const outcome = applyConversationRules({
           language: effectiveLangCode,
@@ -1597,7 +1586,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
           sessionInProgress: Boolean(preferences.sessionInProgress),
         callContext: String(preferences.callContext || ''),
           isReading: String(preferences.callContext || '').includes('Part: reading'),
-          toolCalls: hadExplicitToolCalls ? sanitizedTools : fb.toolCalls,
+          toolCalls: hadExplicitToolCalls ? sanitizedTools : fb?.toolCalls || [],
           reply: finalReply,
         });
       await settleReply(cfg, outcome, effectiveLangCode, surface === 'reader' ? String(preferences.pageLook || '') : '', message, Array.isArray(books) ? books : [], Array.isArray(personalizationProfile?.priorities) ? personalizationProfile.priorities : []);
@@ -1606,7 +1595,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
         model: 'sarvam-105b',
         latencyMs: resp.latencyMs,
         ...outcome,
-        citations: fb.citations,
+        citations: fb?.citations || [],
       });
     }
 
@@ -1648,6 +1637,7 @@ Example 2 (sleep): {"reply": "Going quiet now — tap my mic whenever you need m
     });
   } catch (err) {
     const fb = buildDeterministicFallback(body);
+    if (!fb) return res.status(502).json({ error: NO_ANSWER });
     return res.status(200).json({
       mode: 'preview',
       model: 'sarvam-105b',
