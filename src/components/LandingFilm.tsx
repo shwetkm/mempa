@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import type { Audience } from '../lib/audience';
 import { useRegion } from '../lib/region';
 import { useT, useUiLang } from '../lib/uiText';
 
@@ -9,12 +10,12 @@ const SKIP_SECONDS = 5;
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 /** The film that explains Mempa. It plays with sound where the browser allows it, and otherwise from the first tap on the page. */
-export function LandingFilm() {
+export function LandingFilm({ audience }: { audience: Audience }) {
   const t = useT();
   const lang = useUiLang();
   const region = useRegion();
   // The US film has an American voice, and a calendar reminder where the others show a phone call.
-  const name = region === 'us' ? 'film-us' : lang === 'hi' || lang === 'hinglish' ? 'film-v3-hi' : 'film-v3-en';
+  const name = region === 'us' ? 'film-us' : `film-${{ exams: 'exam', schools: 'school', pro: 'v3' }[audience]}-${lang === 'hi' || lang === 'hinglish' ? 'hi' : 'en'}`;
   const film = `${import.meta.env.BASE_URL}landing/${name}`;
   const videoRef = useRef<HTMLVideoElement>(null);
   const pausedByReader = useRef(false);

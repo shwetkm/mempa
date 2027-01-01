@@ -47,7 +47,7 @@ const START_SECONDS = 8 * 60;
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 /** Visitors get distracted on purpose. The poses are drawn, but leaving this tab is really noticed. */
-export function LandingFocus() {
+export function LandingFocus({ inPlans }: { inPlans: boolean }) {
   const t = useT();
   const [pose, setPose] = useState<Pose>('here');
   const [left, setLeft] = useState(START_SECONDS);
@@ -107,7 +107,7 @@ export function LandingFocus() {
   return (
     <section className="lp-focus" id="focus" aria-labelledby="lp-focus">
       <div>
-        <p className="lp-what">{t('Distraction detection, in every plan', 'Distraction detection, har plan mein')}</p>
+        <p className="lp-what">{inPlans ? t('Distraction detection, in every plan', 'Distraction detection, har plan mein') : t('Distraction detection', 'Distraction detection')}</p>
         <h2 id="lp-focus">{t('Mempa notices when you drift off', 'Dhyan bhatke, toh Mempa ko pata chal jaata hai')}</h2>
         <p className="lp-lead">
           {t(

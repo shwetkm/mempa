@@ -7,7 +7,7 @@ import { MempaBookmarkLogo } from './MempaCompanionVisuals';
 const SIZES = { S: 1, M: 1.12, L: 1.3, XL: 1.5 };
 
 /** A page visitors can really change, because a calm reader is easier to feel than to describe. */
-export function LandingReader() {
+export function LandingReader({ isCourse }: { isCourse: boolean }) {
   const t = useT();
   const [theme, setTheme] = useState<ReaderTheme>('paper');
   const [size, setSize] = useState<keyof typeof SIZES>('M');
@@ -51,7 +51,9 @@ export function LandingReader() {
           </div>
           <div className="lp-page-text" style={{ fontSize: `${SIZES[size]}rem` }}>
             <p>
-              {t('Nobody finishes a syllabus in one evening. They finish a page, and then they come back.', 'Koi bhi ek shaam mein syllabus poora nahi karta. Ek page poora karta hai, aur phir wapas aata hai.')}{' '}
+              {isCourse
+                ? t('Nobody finishes a course in one evening. They finish a page, and then they come back.', 'Koi bhi ek shaam mein course poora nahi karta. Ek page poora karta hai, aur phir wapas aata hai.')
+                : t('Nobody finishes a syllabus in one evening. They finish a page, and then they come back.', 'Koi bhi ek shaam mein syllabus poora nahi karta. Ek page poora karta hai, aur phir wapas aata hai.')}{' '}
               <button type="button" className="lp-page-line" aria-expanded={isAsked} onClick={() => setIsAsked((v) => !v)}>
                 {t('Coming back is the skill.', 'Wapas aana hi asli hunar hai.')}
               </button>{' '}

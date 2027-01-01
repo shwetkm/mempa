@@ -1,3 +1,4 @@
+import type { Audience } from '../lib/audience';
 import { localeOf, useRegion } from '../lib/region';
 import { useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
@@ -22,7 +23,7 @@ const SHELF: Array<{ goal: Goal; book: Book }> = [
 ];
 
 /** Made-up reading, planned by the same code the app uses. */
-export function LandingPlanner() {
+export function LandingPlanner({ audience }: { audience: Audience }) {
   const t = useT();
   const lang = useUiLang();
   const isUs = useRegion() === 'us';
@@ -30,26 +31,33 @@ export function LandingPlanner() {
   const [minutes, setMinutes] = useState(45);
   const [sundaysOff, setSundaysOff] = useState(true);
 
-  const titles: Record<string, string> = isUs
-    ? {
-        'one-book': t('Book: Biology review', 'Book: Biology review'),
-        'one-notes': t('Notes: Amino acids', 'Notes: Amino acids'),
-        'two-book': t('Book: Logical reasoning', 'Book: Logical reasoning'),
-        'two-notes': t('Notes: Common argument flaws', 'Notes: Common argument flaws'),
-        'three-book': t('Book: Reading and writing', 'Book: Reading and writing'),
-        'three-notes': t('Notes: Grammar rules', 'Notes: Grammar rules'),
-      }
-    : {
-        'one-book': t('Book: Indian polity', 'Book: Indian polity'),
-        'one-notes': t('Notes: Fundamental rights', 'Notes: Fundamental rights'),
-        'two-book': t('Book: Class 12 biology', 'Book: Class 12 biology'),
-        'two-notes': t('Notes: Human reproduction', 'Notes: Human reproduction'),
-        'three-book': t('Book: General awareness', 'Book: General awareness'),
-        'three-notes': t('Notes: Banking terms', 'Notes: Banking terms'),
-      };
-  const goals: Array<[Goal, string]> = isUs
-    ? [['one', 'MCAT'], ['two', 'LSAT'], ['three', 'SAT']]
-    : [['one', 'UPSC'], ['two', 'NEET'], ['three', t('SSC and banking', 'SSC aur banking')]];
+  /** For each choice: its name, a book and some notes. */
+  const shelves: Record<Audience, Record<Goal, [string, string, string]>> = {
+    exams: isUs
+      ? {
+          one: ['MCAT', t('Book: Biology review', 'Book: Biology review'), t('Notes: Amino acids', 'Notes: Amino acids')],
+          two: ['LSAT', t('Book: Logical reasoning', 'Book: Logical reasoning'), t('Notes: Common argument flaws', 'Notes: Common argument flaws')],
+          three: ['SAT', t('Book: Reading and writing', 'Book: Reading and writing'), t('Notes: Grammar rules', 'Notes: Grammar rules')],
+        }
+      : {
+          one: ['UPSC', t('Book: Indian polity', 'Book: Indian polity'), t('Notes: Fundamental rights', 'Notes: Fundamental rights')],
+          two: ['NEET', t('Book: Class 12 biology', 'Book: Class 12 biology'), t('Notes: Human reproduction', 'Notes: Human reproduction')],
+          three: [t('SSC and banking', 'SSC aur banking'), t('Book: General awareness', 'Book: General awareness'), t('Notes: Banking terms', 'Notes: Banking terms')],
+        },
+    schools: {
+      one: [t('Science', 'Science'), t('Book: Science textbook', 'Book: Science textbook'), t('Notes: Photosynthesis', 'Notes: Photosynthesis')],
+      two: [t('History', 'History'), t('Book: History textbook', 'Book: History textbook'), t('Notes: Important dates', 'Notes: Zaroori dates')],
+      three: [t('English', 'English'), t('Book: English reader', 'Book: English reader'), t('Notes: Poems', 'Notes: Poems')],
+    },
+    pro: {
+      one: [t('Cloud certification', 'Cloud certification'), t('Book: Cloud basics', 'Book: Cloud basics'), t('Notes: Storage and networks', 'Notes: Storage aur networks')],
+      two: [t('Project management', 'Project management'), t('Book: Running a project', 'Book: Project chalana'), t('Notes: Planning terms', 'Notes: Planning terms')],
+      three: [t('Data skills', 'Data skills'), t('Book: Statistics for work', 'Book: Kaam ke liye statistics'), t('Notes: Reading a chart', 'Notes: Chart padhna')],
+    },
+  };
+  const shelf = Object.entries(shelves[audience]) as Array<[Goal, [string, string, string]]>;
+  const titles = Object.fromEntries(shelf.flatMap(([id, [, book, notes]]) => [[`${id}-book`, book], [`${id}-notes`, notes]])) as Record<string, string>;
+  const goals = shelf.map(([id, [label]]): [Goal, string] => [id, label]);
 
   const { week, line } = useMemo(() => {
     const top = SHELF.find((x) => x.goal === goal)!.book;
@@ -74,15 +82,15 @@ export function LandingPlanner() {
 
   return (
     <section className="lp-planner" id="plan" aria-labelledby="lp-planner">
-      <h2 id="lp-planner">{t('See how much syllabus fits in your day', 'Dekho, din mein kitna syllabus fit hota hai')}</h2>
+      <h2 id="lp-planner">{audience === 'pro' ? t('See how a course fits around work', 'Dekho, kaam ke beech course kaise fit hota hai') : t('See how much syllabus fits in your day', 'Dekho, din mein kitna syllabus fit hota hai')}</h2>
       <p className="lp-lead">
-        {t('Choose an exam and how long you can read. Mempa lays out four weeks at a time, and changes them when your days change.', 'Exam chuno aur batao kitni der padh sakte ho. Mempa ek baar mein chaar hafte ka plan banati hai, aur din badlein toh plan bhi.')}
+        {t('Choose a subject and how long you can read. Mempa lays out four weeks at a time, and changes them when your days change.', 'Subject chuno aur batao kitni der padh sakte ho. Mempa ek baar mein chaar hafte ka plan banati hai, aur din badlein toh plan bhi.')}
       </p>
 
       <div className="lp-planner-body">
         <div className="lp-planner-ask">
           <fieldset>
-            <legend>{t('What are you preparing for?', 'Kiski taiyaari kar rahe ho?')}</legend>
+            <legend>{audience === 'exams' ? t('What are you preparing for?', 'Kiski taiyaari kar rahe ho?') : t('What are you studying?', 'Kya padh rahe ho?')}</legend>
             {goals.map(([id, label]) => (
               <button key={id} type="button" aria-pressed={goal === id} onClick={() => setGoal(id)}>{label}</button>
             ))}
@@ -141,7 +149,9 @@ export function LandingPlanner() {
         </div>
         <div>
           <dt>{t('It explains things your way', 'Aapke tareeke se samjhati hai')}</dt>
-          <dd>{t('Say “keep it simple” or “give me an example first” once, and Plus remembers it.', 'Ek baar bolo “simple rakho” ya “pehle example do”, Plus yaad rakhta hai.')}</dd>
+          <dd>{audience === 'exams'
+            ? t('Say “keep it simple” or “give me an example first” once, and Plus remembers it.', 'Ek baar bolo “simple rakho” ya “pehle example do”, Plus yaad rakhta hai.')
+            : t('Say “keep it simple” or “give me an example first” once, and Mempa remembers it.', 'Ek baar bolo “simple rakho” ya “pehle example do”, Mempa yaad rakhti hai.')}</dd>
         </div>
         <div>
           <dt>{t('You stay in charge', 'Control aapke paas')}</dt>
